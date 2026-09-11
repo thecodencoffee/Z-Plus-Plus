@@ -1,0 +1,289 @@
+//! Minimal LSP 3.17 transport: full document synchronization and shared frontend diagnostics.
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    io::{self, BufRead, Write},
+    path::{Path, PathBuf},
+};
+use zpp::source::{MAX_SOURCE_BYTES, SourceFile};
+
+fn send(out: &mut impl Write, value: Value) -> io::Result<()> {
+    let bytes = serde_json::to_vec(&value)?;
+    write!(out, "Content-Length: {}\r\n\r\n", bytes.len())?;
+    out.write_all(&bytes)?;
+    out.flush()
+}
+fn receive(input: &mut impl BufRead) -> io::Result<Option<Value>> {
+    let mut length = None;
+    let mut total = 0;
+    loop {
+        let mut line = String::new();
+        if input.read_line(&mut line)? == 0 {
+            return Ok(None);
+        }
+        total += line.len();
+        if total > 8192 {
+            return Err(io::Error::other("oversized LSP headers"));
+        }
+        if line == "\r\n" || line == "\n" {
+            break;
+        }
+        if let Some((key, value)) = line.split_once(':')
+            && key.eq_ignore_ascii_case("Content-Length")
+        {
+            length = Some(value.trim().parse::<usize>().map_err(io::Error::other)?);
+        }
+    }
+    let size = length.ok_or_else(|| io::Error::other("missing Content-Length"))?;
+    if size > MAX_SOURCE_BYTES * 8 {
+        return Err(io::Error::other("oversized LSP message"));
+    }
+    let mut bytes = vec![0; size];
+    input.read_exact(&mut bytes)?;
+    Ok(Some(serde_json::from_slice(&bytes)?))
+}
+fn file_path(uri: &str) -> PathBuf {
+    let Some(raw) = uri.strip_prefix("file://") else {
+        return PathBuf::from(uri);
+    };
+    let raw = raw
+        .strip_prefix("localhost/")
+        .map(|s| format!("/{s}"))
+        .unwrap_or_else(|| raw.into());
+    let bytes = raw.as_bytes();
+    let mut decoded = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(a), Some(b)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            )
+        {
+            decoded.push((a * 16 + b) as u8);
+            i += 3;
+        } else {
+            decoded.push(bytes[i]);
+            i += 1;
+        }
+    }
+    let mut path = String::from_utf8_lossy(&decoded).into_owned();
+    if cfg!(windows) && path.starts_with('/') && path.as_bytes().get(2) == Some(&b':') {
+        path.remove(0);
+    } else if !path.starts_with('/') {
+        path = format!("//{path}");
+    }
+    let path = PathBuf::from(path);
+    std::fs::canonicalize(&path).unwrap_or(path)
+}
+fn file_uri(path: &Path) -> String {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    let raw = raw
+        .strip_prefix("//?/UNC/")
+        .map(|s| format!("//{s}"))
+        .unwrap_or_else(|| raw.strip_prefix("//?/").unwrap_or(&raw).into());
+    let mut encoded = String::new();
+    for b in raw.bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~:".contains(&b) {
+            encoded.push(b as char)
+        } else {
+            encoded.push_str(&format!("%{b:02X}"));
+        }
+    }
+    if encoded.starts_with("//") {
+        format!("file:{encoded}")
+    } else if encoded.starts_with('/') {
+        format!("file://{encoded}")
+    } else {
+        format!("file:///{encoded}")
+    }
+}
+fn diagnostics(
+    out: &mut impl Write,
+    documents: &HashMap<String, (i64, String)>,
+    published: &mut HashSet<String>,
+) -> io::Result<()> {
+    let overlays: HashMap<_, _> = documents
+        .iter()
+        .map(|(uri, (_, text))| (file_path(uri), text.clone()))
+        .collect();
+    let uris: HashMap<_, _> = documents
+        .keys()
+        .map(|uri| (file_path(uri), uri.clone()))
+        .collect();
+    let mut grouped: BTreeMap<String, Vec<Value>> = documents
+        .keys()
+        .map(|uri| (uri.clone(), Vec::new()))
+        .collect();
+    for (uri, (_, text)) in documents {
+        let project = zpp::project::compile_with_overlays(
+            SourceFile::new(0, file_path(uri), text.clone()),
+            &overlays,
+        );
+        if let Err(errors) = project.compilation {
+            for error in errors {
+                let source = &project.sources[error.span.source as usize];
+                let target = uris
+                    .get(&source.path)
+                    .cloned()
+                    .unwrap_or_else(|| file_uri(&source.path));
+                let list = grouped.entry(target).or_default();
+                let diagnostic = error.json(source);
+                if !list.contains(&diagnostic) {
+                    list.push(diagnostic);
+                }
+            }
+        }
+    }
+    let next = grouped.keys().cloned().collect();
+    for stale in published.iter() {
+        grouped.entry(stale.clone()).or_default();
+    }
+    for (uri, diagnostics) in grouped {
+        let mut params = json!({"uri":uri,"diagnostics":diagnostics});
+        if let Some((version, _)) = documents.get(&uri) {
+            params["version"] = json!(version);
+        }
+        send(
+            out,
+            json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":params}),
+        )?;
+    }
+    *published = next;
+    Ok(())
+}
+fn run() -> io::Result<u8> {
+    let mut input = io::BufReader::new(io::stdin());
+    let mut out = io::stdout().lock();
+    let mut documents = HashMap::<String, (i64, String)>::new();
+    let mut published = HashSet::new();
+    let mut shutdown = false;
+    let mut initialized = false;
+    while let Some(message) = receive(&mut input)? {
+        let method = message["method"].as_str().unwrap_or("");
+        let id = message.get("id");
+        let params = &message["params"];
+        if method == "exit" {
+            return Ok(if shutdown { 0 } else { 1 });
+        }
+        if shutdown {
+            if let Some(id) = id {
+                send(
+                    &mut out,
+                    json!({"jsonrpc":"2.0","id":id,"error":{"code":-32600,"message":"server has shut down"}}),
+                )?;
+            }
+            continue;
+        }
+        match method {
+            "initialize" => {
+                initialized = true;
+                send(
+                    &mut out,
+                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1},"positionEncoding":"utf-16"},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
+                )?;
+            }
+            "shutdown" => {
+                shutdown = true;
+                send(&mut out, json!({"jsonrpc":"2.0","id":id,"result":null}))?;
+            }
+            "initialized" | "$/cancelRequest" | "$/setTrace" => {}
+            "textDocument/didOpen" | "textDocument/didChange" if initialized => {
+                let doc = &params["textDocument"];
+                let Some(uri) = doc["uri"].as_str() else {
+                    continue;
+                };
+                let Some(version) = doc["version"].as_i64() else {
+                    continue;
+                };
+                let text = if method == "textDocument/didOpen" {
+                    doc["text"].as_str()
+                } else {
+                    params["contentChanges"]
+                        .as_array()
+                        .and_then(|a| a.last())
+                        .filter(|v| v.get("range").is_none())
+                        .and_then(|v| v["text"].as_str())
+                };
+                if let Some(text) = text {
+                    if documents.get(uri).is_some_and(|(v, _)| *v >= version) {
+                        continue;
+                    }
+                    documents.insert(uri.into(), (version, text.into()));
+                    diagnostics(&mut out, &documents, &mut published)?;
+                }
+            }
+            "textDocument/didClose" => {
+                if let Some(uri) = params["textDocument"]["uri"].as_str() {
+                    documents.remove(uri);
+                    diagnostics(&mut out, &documents, &mut published)?;
+                }
+            }
+            _ => {
+                if let Some(id) = id {
+                    send(
+                        &mut out,
+                        json!({"jsonrpc":"2.0","id":id,"error":{"code":if initialized{-32601}else{-32002},"message":if initialized{"method not implemented"}else{"server not initialized"}}}),
+                    )?;
+                }
+            }
+        }
+    }
+    Ok(if shutdown { 0 } else { 1 })
+}
+fn main() {
+    match run() {
+        Ok(code) => std::process::exit(code.into()),
+        Err(e) => {
+            eprintln!("Z++ language server: {e}");
+            std::process::exit(2);
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn unsaved_imports_and_uri_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let dependency = dir.path().join("helper with spaces.z");
+        std::fs::write(
+            &dependency,
+            "Export transform.\nFunction transform using n.\nReturn n.\nEnd function.",
+        )
+        .unwrap();
+        let root = dir.path().join("root.z");
+        std::fs::write(&root, "").unwrap();
+        let root_uri = file_uri(&root);
+        let dependency_uri = file_uri(&dependency);
+        assert_eq!(
+            file_path(&dependency_uri),
+            std::fs::canonicalize(&dependency).unwrap()
+        );
+        let mut docs = HashMap::from([(
+            root_uri.clone(),
+            (
+                1,
+                "Use \"helper with spaces.z\" as h.\nPrint call transform from h with 7.".into(),
+            ),
+        )]);
+        let mut published = HashSet::new();
+        let mut out = Vec::new();
+        diagnostics(&mut out, &docs, &mut published).unwrap();
+        assert!(!String::from_utf8(out).unwrap().contains("Z2001"));
+        docs.insert(
+            dependency_uri.clone(),
+            (
+                2,
+                "Export transform.\nFunction transform using n.\nReturn unknown.\nEnd function."
+                    .into(),
+            ),
+        );
+        let mut out = Vec::new();
+        diagnostics(&mut out, &docs, &mut published).unwrap();
+        let output = String::from_utf8(out).unwrap();
+        assert!(output.contains("Z2001"));
+        assert!(output.contains(&dependency_uri));
+    }
+}

@@ -1,0 +1,169 @@
+# Algorithms implemented by the programmer, using ordinary Z++.
+Structure Edge with destination, cost.
+Structure Route with distance, vertices.
+Structure Job with label, duration, deadline, importance.
+Structure Schedule with elapsed, late, weightedDelay, order.
+Export Edge.
+Export Route.
+Export Job.
+Export Schedule.
+Export shortestRoute.
+Export orderJobs.
+Export scheduleJobs.
+Export primeNumbers.
+Export greatestDivisor.
+
+Function filled using count, value.
+    Let result be empty list.
+    For each index in (call range with 0, count).
+        Set result to call append with result, value.
+    End for.
+    Return result.
+End function.
+
+Function reverse using values.
+    Let result be empty list.
+    Let cursor be (call length with values) - 1.
+    While cursor >= 0.
+        Set result to call append with result, (item cursor of values).
+        Set cursor to cursor - 1.
+    End while.
+    Return result.
+End function.
+
+# Dijkstra search with validation, unreachable vertices, and path reconstruction.
+Function shortestRoute using graph, start, goal.
+    Let size be call length with graph.
+    If start < 0 or start >= size or goal < 0 or goal >= size.
+        Return call failure with (call error with "InvalidVertex", "Vertex is outside this graph").
+    End if.
+    For each neighbors in graph.
+        For each edge in neighbors.
+            Let destination be field destination of edge.
+            If destination < 0 or destination >= size or destination % 1 != 0.
+                Return call failure with (call error with "InvalidEdge", "Edge destination is outside this graph").
+            End if.
+            If (field cost of edge) < 0.
+                Return call failure with (call error with "NegativeCost", "Dijkstra requires nonnegative edges").
+            End if.
+        End for.
+    End for.
+    Let distance be call filled with size, nothing.
+    Let previous be call filled with size, nothing.
+    Let visited be call filled with size, false.
+    Set item start of distance to 0.
+    While true.
+        Let best be nothing.
+        For each vertex in (call range with 0, size).
+            If item vertex of visited.
+                Continue.
+            End if.
+            Let candidate be item vertex of distance.
+            If candidate == nothing.
+                Continue.
+            End if.
+            If best == nothing.
+                Set best to vertex.
+            Else.
+                If candidate < (item best of distance).
+                    Set best to vertex.
+                End if.
+            End if.
+        End for.
+        If best == nothing.
+            Return call failure with (call error with "Unreachable", "No route connects these vertices").
+        End if.
+        If best == goal.
+            Break.
+        End if.
+        Set item best of visited to true.
+        For each edge in (item best of graph).
+            Let next be field destination of edge.
+            If item next of visited.
+                Continue.
+            End if.
+            Let proposal be (item best of distance) + (field cost of edge).
+            Let old be item next of distance.
+            If old == nothing or proposal < old.
+                Set item next of distance to proposal.
+                Set item next of previous to best.
+            End if.
+        End for.
+    End while.
+    Let path be empty list.
+    Let cursor be goal.
+    While cursor != nothing.
+        Set path to call append with path, cursor.
+        Set cursor to item cursor of previous.
+    End while.
+    Let route be new Route with (item goal of distance), (call reverse with path).
+    Return call success with route.
+End function.
+
+# Stable insertion sort. There is no sorting primitive in the compiler.
+Function orderJobs using jobs.
+    Let result be jobs.
+    For each cursor in (call range with 1, (call length with result)).
+        Let selected be item cursor of result.
+        Let position be cursor - 1.
+        While position >= 0.
+            Let earlier be item position of result.
+            If (field importance of earlier) >= (field importance of selected).
+                Break.
+            End if.
+            Set item (position + 1) of result to earlier.
+            Set position to position - 1.
+        End while.
+        Set item (position + 1) of result to selected.
+    End for.
+    Return result.
+End function.
+
+Function scheduleJobs using jobs, capacity.
+    If capacity <= 0.
+        Return call failure with (call error with "InvalidCapacity", "Capacity must be positive").
+    End if.
+    Let clock be 0.
+    Let late be 0.
+    Let weighted be 0.
+    Let labels be empty list.
+    For each job in jobs.
+        Set clock to clock + (field duration of job) / capacity.
+        Set labels to call append with labels, (field label of job).
+        Let delay be clock - (field deadline of job).
+        If delay > 0.
+            Set late to late + 1.
+            Set weighted to weighted + delay * (field importance of job).
+        End if.
+    End for.
+    Return call success with (new Schedule with clock, late, weighted, labels).
+End function.
+
+# Trial division uses exact remainder and short-circuit loop conditions.
+Function primeNumbers using limit.
+    Let primes be empty list.
+    For each candidate in (call range with 2, limit + 1).
+        Let prime be true.
+        For each divisor in primes.
+            If divisor * divisor > candidate.
+                Break.
+            End if.
+            If candidate % divisor == 0.
+                Set prime to false.
+                Break.
+            End if.
+        End for.
+        If prime.
+            Set primes to call append with primes, candidate.
+        End if.
+    End for.
+    Return primes.
+End function.
+
+# Recursive Euclidean algorithm with a programmer-chosen function name.
+Function greatestDivisor using left, right.
+    If right == 0.
+        Return call absolute with left.
+    End if.
+    Return call greatestDivisor with right, left % right.
+End function.

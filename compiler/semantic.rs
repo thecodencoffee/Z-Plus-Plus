@@ -1,0 +1,412 @@
+//! Resolve lexical names, function calls, and legal control flow without execution.
+use crate::{abi::Builtin, ast, diagnostic::Diagnostic, source::Span};
+use std::collections::HashMap;
+#[derive(Debug)]
+pub struct Module {
+    pub functions: Vec<Function>,
+}
+#[derive(Debug)]
+pub struct Function {
+    pub name: String,
+    pub parameters: usize,
+    pub slots: usize,
+    pub body: Block,
+    pub span: Span,
+}
+#[derive(Debug)]
+pub struct Block {
+    pub statements: Vec<Statement>,
+    pub locals: Vec<usize>,
+}
+#[derive(Debug)]
+pub struct Statement {
+    pub kind: StatementKind,
+    pub span: Span,
+}
+#[derive(Debug)]
+pub enum StatementKind {
+    Store(usize, Expr),
+    SetItem(usize, Expr, Expr),
+    Print(Expr),
+    Evaluate(Expr),
+    If(Expr, Block, Block),
+    While(Expr, Block),
+    For(usize, usize, Expr, Block),
+    Return(Option<Expr>),
+    Break,
+    Continue,
+}
+#[derive(Clone, Copy, Debug)]
+pub enum Callee {
+    User(usize),
+    Builtin(Builtin),
+}
+#[derive(Debug)]
+pub struct Expr {
+    pub kind: ExprKind,
+    pub span: Span,
+}
+#[derive(Debug)]
+pub enum ExprKind {
+    Number(String),
+    Text(String),
+    Boolean(bool),
+    Nothing,
+    Local(usize),
+    Unary(ast::UnaryOp, Box<Expr>),
+    Binary(ast::BinaryOp, Box<Expr>, Box<Expr>),
+    Call(Callee, Vec<Expr>),
+    List(Vec<Expr>),
+    Item(Box<Expr>, Box<Expr>),
+}
+pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
+    let mut names = HashMap::new();
+    let mut errors = Vec::new();
+    let mut structures = HashMap::new();
+    let mut exports = std::collections::HashSet::new();
+    for (name, span) in &program.exports {
+        if !exports.insert(name)
+            || (!program.functions.iter().any(|f| &f.name == name)
+                && !program.structures.iter().any(|s| &s.name == name))
+        {
+            errors.push(Diagnostic::new(
+                "Z2103",
+                "duplicate export or unknown exported name",
+                *span,
+            ));
+        }
+    }
+    for structure in &program.structures {
+        let unique: std::collections::HashSet<_> = structure.fields.iter().collect();
+        if unique.len() != structure.fields.len()
+            || structures
+                .insert(structure.name.clone(), structure.fields.clone())
+                .is_some()
+        {
+            errors.push(Diagnostic::new(
+                "Z2002",
+                "duplicate structure or field",
+                structure.span,
+            ));
+        }
+    }
+    for (i, f) in program.functions.iter().enumerate() {
+        if structures.contains_key(&f.name)
+            || Builtin::from_name(&f.name).is_some()
+            || names
+                .insert(f.name.clone(), (i + 1, f.parameters.len()))
+                .is_some()
+        {
+            errors.push(Diagnostic::new(
+                "Z2002",
+                format!("function '{}' is already defined or reserved", f.name),
+                f.span,
+            ));
+        }
+    }
+    let origin = program
+        .statements
+        .first()
+        .map(|s| s.span)
+        .or_else(|| program.functions.first().map(|f| f.span))
+        .unwrap_or(Span {
+            source: 0,
+            start: 0,
+            end: 0,
+        });
+    let mut functions = Vec::new();
+    let mut resolve = Resolver::new(&names, &structures, false);
+    match resolve.block(&program.statements, false) {
+        Ok(body) => functions.push(Function {
+            name: "main".into(),
+            parameters: 0,
+            slots: resolve.slots,
+            body,
+            span: origin,
+        }),
+        Err(e) => errors.push(e),
+    }
+    for function in &program.functions {
+        let mut r = Resolver::new(&names, &structures, true);
+        for parameter in &function.parameters {
+            if let Err(e) = r.declare(parameter, function.span) {
+                errors.push(e);
+            }
+        }
+        match r.block(&function.body, false) {
+            Ok(body) => functions.push(Function {
+                name: function.name.clone(),
+                parameters: function.parameters.len(),
+                slots: r.slots,
+                body,
+                span: function.span,
+            }),
+            Err(e) => errors.push(e),
+        }
+    }
+    if errors.is_empty() {
+        Ok(Module { functions })
+    } else {
+        Err(errors)
+    }
+}
+struct Resolver<'a> {
+    structures: &'a HashMap<String, Vec<String>>,
+    functions: &'a HashMap<String, (usize, usize)>,
+    scopes: Vec<HashMap<String, usize>>,
+    slots: usize,
+    in_function: bool,
+    loops: usize,
+}
+impl<'a> Resolver<'a> {
+    fn new(
+        functions: &'a HashMap<String, (usize, usize)>,
+        structures: &'a HashMap<String, Vec<String>>,
+        in_function: bool,
+    ) -> Self {
+        Self {
+            structures,
+            functions,
+            scopes: vec![HashMap::new()],
+            slots: 0,
+            in_function,
+            loops: 0,
+        }
+    }
+    fn lookup(&self, name: &str, span: Span) -> Result<usize, Diagnostic> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|s| s.get(name).copied())
+            .ok_or_else(|| Diagnostic::new("Z2001", format!("unknown variable '{name}'"), span))
+    }
+    fn declare(&mut self, name: &str, span: Span) -> Result<usize, Diagnostic> {
+        let scope = self.scopes.last_mut().unwrap();
+        if scope.contains_key(name) {
+            return Err(Diagnostic::new(
+                "Z2002",
+                format!("name '{name}' is already declared or reserved"),
+                span,
+            ));
+        }
+        let slot = self.slots;
+        self.slots += 1;
+        scope.insert(name.into(), slot);
+        Ok(slot)
+    }
+    fn block(&mut self, body: &[ast::Statement], nested: bool) -> Result<Block, Diagnostic> {
+        if nested {
+            self.scopes.push(HashMap::new());
+        }
+        let mut statements = Vec::new();
+        let mut locals = Vec::new();
+        for statement in body {
+            let span = statement.span;
+            let kind = match &statement.kind {
+                ast::StatementKind::Title(_) => continue,
+                ast::StatementKind::Solve(e) => StatementKind::Print(Expr {
+                    kind: ExprKind::Text(crate::math::solve(e)?),
+                    span,
+                }),
+                ast::StatementKind::Let(name, expr) => {
+                    let expr = self.expr(expr)?;
+                    let slot = self.declare(name, span)?;
+                    locals.push(slot);
+                    StatementKind::Store(slot, expr)
+                }
+                ast::StatementKind::Set(name, expr) => {
+                    StatementKind::Store(self.lookup(name, span)?, self.expr(expr)?)
+                }
+                ast::StatementKind::SetField(name, field, expr) => {
+                    let slot = self.lookup(name, span)?;
+                    StatementKind::Store(
+                        slot,
+                        Expr {
+                            kind: ExprKind::Call(
+                                Callee::Builtin(Builtin::ReplaceField),
+                                vec![
+                                    Expr {
+                                        kind: ExprKind::Local(slot),
+                                        span,
+                                    },
+                                    Expr {
+                                        kind: ExprKind::Text(field.clone()),
+                                        span,
+                                    },
+                                    self.expr(expr)?,
+                                ],
+                            ),
+                            span,
+                        },
+                    )
+                }
+                ast::StatementKind::SetItem(name, index, expr) => StatementKind::SetItem(
+                    self.lookup(name, span)?,
+                    self.expr(index)?,
+                    self.expr(expr)?,
+                ),
+                ast::StatementKind::Print(e) => StatementKind::Print(self.expr(e)?),
+                ast::StatementKind::Evaluate(e) => StatementKind::Evaluate(self.expr(e)?),
+                ast::StatementKind::If(c, y, n) => {
+                    StatementKind::If(self.expr(c)?, self.block(y, true)?, self.block(n, true)?)
+                }
+                ast::StatementKind::For(name, collection, body) => {
+                    let collection = self.expr(collection)?;
+                    let iterator = self.slots;
+                    self.slots += 1;
+                    self.scopes.push(HashMap::new());
+                    let item = self.declare(name, span)?;
+                    self.loops += 1;
+                    let mut body = self.block(body, false)?;
+                    self.loops -= 1;
+                    body.locals.push(item);
+                    self.scopes.pop();
+                    StatementKind::For(iterator, item, collection, body)
+                }
+                ast::StatementKind::While(c, b) => {
+                    let c = self.expr(c)?;
+                    self.loops += 1;
+                    let b = self.block(b, true)?;
+                    self.loops -= 1;
+                    StatementKind::While(c, b)
+                }
+                ast::StatementKind::Return(e) => {
+                    if !self.in_function {
+                        return Err(Diagnostic::new(
+                            "Z2004",
+                            "Return is only valid inside a function",
+                            span,
+                        ));
+                    }
+                    StatementKind::Return(e.as_ref().map(|e| self.expr(e)).transpose()?)
+                }
+                ast::StatementKind::Break | ast::StatementKind::Continue => {
+                    if self.loops == 0 {
+                        return Err(Diagnostic::new(
+                            "Z2004",
+                            "Break and Continue require an enclosing While loop",
+                            span,
+                        ));
+                    }
+                    if matches!(statement.kind, ast::StatementKind::Break) {
+                        StatementKind::Break
+                    } else {
+                        StatementKind::Continue
+                    }
+                }
+            };
+            statements.push(Statement { kind, span });
+        }
+        if nested {
+            self.scopes.pop();
+        }
+        Ok(Block { statements, locals })
+    }
+    fn expr(&self, e: &ast::Expr) -> Result<Expr, Diagnostic> {
+        let kind = match &e.kind {
+            ast::ExprKind::New(name, args) => {
+                let fields = self.structures.get(name).ok_or_else(|| {
+                    Diagnostic::new("Z2003", format!("unknown structure '{name}'"), e.span)
+                })?;
+                if fields.len() != args.len() {
+                    return Err(Diagnostic::new(
+                        "Z2003",
+                        format!(
+                            "structure '{name}' expects {} fields, received {}",
+                            fields.len(),
+                            args.len()
+                        ),
+                        e.span,
+                    ));
+                }
+                ExprKind::Call(
+                    Callee::Builtin(Builtin::Record),
+                    vec![
+                        Expr {
+                            kind: ExprKind::Text(name.clone()),
+                            span: e.span,
+                        },
+                        Expr {
+                            kind: ExprKind::List(
+                                fields
+                                    .iter()
+                                    .map(|f| Expr {
+                                        kind: ExprKind::Text(f.clone()),
+                                        span: e.span,
+                                    })
+                                    .collect(),
+                            ),
+                            span: e.span,
+                        },
+                        Expr {
+                            kind: ExprKind::List(
+                                args.iter()
+                                    .map(|a| self.expr(a))
+                                    .collect::<Result<_, _>>()?,
+                            ),
+                            span: e.span,
+                        },
+                    ],
+                )
+            }
+            ast::ExprKind::Field(record, name) => ExprKind::Call(
+                Callee::Builtin(Builtin::Field),
+                vec![
+                    self.expr(record)?,
+                    Expr {
+                        kind: ExprKind::Text(name.clone()),
+                        span: e.span,
+                    },
+                ],
+            ),
+            ast::ExprKind::Number(s) => ExprKind::Number(s.clone()),
+            ast::ExprKind::Text(s) => ExprKind::Text(s.clone()),
+            ast::ExprKind::Boolean(b) => ExprKind::Boolean(*b),
+            ast::ExprKind::Nothing => ExprKind::Nothing,
+            ast::ExprKind::Name(n) => ExprKind::Local(self.lookup(n, e.span)?),
+            ast::ExprKind::Unary(op, x) => ExprKind::Unary(*op, Box::new(self.expr(x)?)),
+            ast::ExprKind::Binary(op, l, r) => {
+                ExprKind::Binary(*op, Box::new(self.expr(l)?), Box::new(self.expr(r)?))
+            }
+            ast::ExprKind::List(items) => ExprKind::List(
+                items
+                    .iter()
+                    .map(|i| self.expr(i))
+                    .collect::<Result<_, _>>()?,
+            ),
+            ast::ExprKind::Item(c, i) => {
+                ExprKind::Item(Box::new(self.expr(c)?), Box::new(self.expr(i)?))
+            }
+            ast::ExprKind::Call(name, args) => {
+                let (callee, arity) = if let Some(b) = Builtin::from_name(name) {
+                    (Callee::Builtin(b), b.arity())
+                } else if let Some((id, count)) = self.functions.get(name) {
+                    (Callee::User(*id), *count)
+                } else {
+                    return Err(Diagnostic::new(
+                        "Z2003",
+                        format!("unknown function '{name}'"),
+                        e.span,
+                    ));
+                };
+                if args.len() != arity {
+                    return Err(Diagnostic::new(
+                        "Z2003",
+                        format!(
+                            "'{name}' expects {arity} arguments, received {}",
+                            args.len()
+                        ),
+                        e.span,
+                    ));
+                }
+                ExprKind::Call(
+                    callee,
+                    args.iter()
+                        .map(|a| self.expr(a))
+                        .collect::<Result<_, _>>()?,
+                )
+            }
+        };
+        Ok(Expr { kind, span: e.span })
+    }
+}

@@ -1,0 +1,56 @@
+(* English core 0.2; each statement is a physical period-terminated line. *)
+program = { title | statement | function | structure | import | export | blank } ;
+statement = declaration | assignment | field_assignment | print | conditional
+          | loop | for_loop | return | break | continue | call_statement | compatibility ;
+body = { title | statement | blank } ;
+title = "#", title_text, newline ;
+blank = newline ;
+(* title_text is nonempty text preceded by whitespace. Each statement or block
+   header/closer consumes a newline or EOF after its period. *)
+import = "Use", quoted_text, "as", name, "." ;
+export = "Export", name, "." ;
+structure = "Structure", name, ["with", names], "." ;
+constructor = "new", name, ["from", name], ["with", arguments] ;
+field = "field", name, "of", primary ;
+field_assignment = "Set", "field", name, "of", name, "to", expression, "." ;
+compatibility = "Find", "inequalities", "of", symbolic_comparison, "." ;
+(* symbolic_comparison uses the shared arithmetic/comparison grammar, with
+   adjacent number+single-letter unknown allowed only in this context. *)
+declaration = "Let", name, "be", expression, "." ;
+assignment = "Set", (name | "item", expression, "of", name), "to", expression, "." ;
+print = "Print", expression, "." ;
+conditional = "If", expression, ".", body, ["Else", ".", body], "End", "if", "." ;
+loop = "While", expression, ".", body, "End", "while", "." ;
+for_loop = "For", "each", name, "in", expression, ".", body, "End", "for", "." ;
+function = "Function", name, ["using", names], ".", body, "End", "function", "." ;
+names = name, {",", name} ;
+return = "Return", [expression], "." ;
+break = "Break", "." ;
+continue = "Continue", "." ;
+call_statement = "Call", name, ["from", name], ["with", arguments], "." ;
+call_expression = "call", name, ["from", name], ["with", arguments] ;
+arguments = expression, {",", expression} ;
+list = "empty", "list" | "list", "of", arguments ;
+item = "item", expression, "of", primary ;
+primary = number | quoted_text | name | "true" | "false" | "nothing"
+        | "(", expression, ")" | call_expression | constructor | field | list | item ;
+unary = ("+" | "-"), unary | primary ;
+product = unary, {("*" | "/" | "%"), unary} ;
+sum = product, {("+" | "-"), product} ;
+comparison = sum, [comparator, sum] ;
+negation = "not", negation | comparison ;
+conjunction = negation, {"and", negation} ;
+expression = conjunction, {"or", conjunction} ;
+comparator = "==" | "!=" | ">" | ">=" | "<" | "<="
+           | "is", ["not"], "equal", "to"
+           | "is", ("greater" | "less"), "than"
+           | "is", "at", ("least" | "most") ;
+number = digit, {digit}, [".", digit, {digit}] ;
+name = (letter | "_"), {letter | digit | "_"} ;
+letter = "A" ... "Z" | "a" ... "z" ;
+digit = "0" ... "9" ;
+(* quoted_text is a JSON double-quoted string token; newline is LF, CRLF, or CR.
+   name excludes reserved grammar words listed in parser::name. *)
+(* English words require lexical separation. Calls/lists consume full expression
+   arguments; parentheses delimit them in larger expressions. Titles preserve
+   text. Whitespace is trivia; LF, CRLF, CR are physical line boundaries. *)

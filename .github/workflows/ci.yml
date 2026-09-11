@@ -1,0 +1,27 @@
+name: Compiler gates
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  compiler:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Native backend acceptance
+        shell: pwsh
+        run: |
+          $env:ZPP_CLANG = (Get-Command clang.exe).Source
+          ./scripts/acceptance.ps1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix editor/vscode --ignore-scripts
+      - run: npm run package --prefix editor/vscode

@@ -1,0 +1,1548 @@
+# Z++ — GENERAL-PURPOSE LANGUAGE ENGINEERING DIRECTIVE
+
+You are continuing development of the existing Z++ programming language repository.
+
+This directive is authoritative for the next stage of Z++ development.
+
+Do not restart the project. Do not create a second compiler. Do not replace working compiler architecture merely because another design is easier. Do not convert Z++ into Python. Do not transpile Z++ into Python. Do not embed Python. Do not use Python, JavaScript, an LLM, a database, a command-matching engine, or a collection of predefined programs as the execution model.
+
+Your objective from this point forward is to transform the existing Z++ implementation into a genuinely general-purpose programming language.
+
+The key requirement is simple:
+
+**Z++ must provide reusable programming primitives. The programmer must create the program.**
+
+The compiler must not contain knowledge of every application a programmer may want to create.
+
+A Z++ programmer must eventually be able to invent an application, algorithm, library, data model, simulation, CLI tool, server, game system, mathematical algorithm, automation system, or other program that has never appeared anywhere in the Z++ repository, and the compiler must still compile it because it understands the language constructs from which that program is composed.
+
+This is the central requirement of this entire development stage.
+
+---
+
+# 1. WHAT “REACH PYTHON-LEVEL PROGRAMMABILITY” MEANS
+
+Python is being used only as a reference for the level of freedom programmers receive.
+
+Do not copy Python's syntax.
+
+Do not copy Python's parser.
+
+Do not copy Python's runtime.
+
+Do not make Z++ dependent on Python.
+
+Do not make Z++ a Python frontend.
+
+Do not turn Z++ into Python written with English words.
+
+“Python-level programmability” means that a programmer using Z++ should eventually possess the fundamental tools required to construct arbitrary software instead of being limited to operations specifically implemented by the Z++ developers.
+
+A mature Z++ programmer should be able to create variables, manipulate values, evaluate expressions, make decisions, repeat operations, create their own functions, call those functions, pass arguments, return values, organize code into modules, create their own data abstractions, use collections, work with files, handle errors, install libraries, communicate over networks, perform asynchronous work, and combine all of those capabilities into programs whose purpose the compiler does not know or care about.
+
+The compiler understands syntax and semantics.
+
+The programmer defines purpose.
+
+This distinction must remain absolute.
+
+---
+
+# 2. Z++ MUST NEVER BECOME A DATABASE OF PROGRAMS
+
+Immediately inspect the current implementation for architecture that resembles a database, registry, map, dictionary, array, switch statement, regular-expression collection, sentence table, task table, command table, intent table, or other structure whose purpose is to associate complete user instructions with predefined program behavior.
+
+If such architecture exists for general program execution, stop expanding it.
+
+Do not add more entries.
+
+Do not attempt to make Z++ powerful by adding increasingly large numbers of supported commands.
+
+Do not implement programming like this:
+
+```text
+"calculate marks" → marks implementation
+
+"create calculator" → calculator implementation
+
+"find inequality" → inequality implementation
+
+"make server" → server implementation
+
+"sort numbers" → sorting implementation
+```
+
+That architecture is prohibited.
+
+Changing the name from “database” to “registry,” “handler,” “intent system,” “operation table,” or “command map” does not make it acceptable.
+
+The problem is architectural, not terminological.
+
+A programming language does not know what application the programmer is building.
+
+It provides general operations from which applications emerge.
+
+---
+
+# 3. LEGITIMATE COMPILER TABLES ARE DIFFERENT FROM A PROGRAM DATABASE
+
+Do not misunderstand the previous section.
+
+A real compiler may legitimately contain deterministic tables for lexical and grammatical purposes.
+
+A keyword table is legitimate.
+
+An operator-precedence table is legitimate.
+
+A token-kind table is legitimate.
+
+A diagnostic-code registry is legitimate.
+
+A standard-library symbol table is legitimate.
+
+A grammar-production dispatch table can be legitimate.
+
+Those structures describe the programming language itself.
+
+The forbidden architecture is a table containing the programs, tasks, applications, sentences, or outcomes that users are allowed to create.
+
+For example, recognizing the reserved keyword representing a loop is normal compiler design.
+
+Recognizing the complete sentence “calculate the average marks of five students” and dispatching it to hardcoded logic is not.
+
+Maintain this distinction throughout development.
+
+---
+
+# 4. FREEZE INEQUALITY EXPANSION AS A PRIMARY DEVELOPMENT DIRECTION
+
+The current inequality capability was useful because it proved that Z++ could tokenize, parse, understand, and execute structured source.
+
+It must no longer dominate development.
+
+Do not continue spending the majority of language-development effort adding additional inequality variations, mathematical sentence patterns, or similar predefined operations while basic programming constructs remain missing.
+
+Preserve existing working inequality functionality.
+
+Do not deliberately break existing `.z` programs.
+
+However, treat symbolic inequality solving as a specialized capability rather than the central programming model of Z++.
+
+If the existing implementation stores individual inequalities or complete inequality statements in a database, registry, lookup table, or collection of predefined cases, remove that architecture and replace it with genuine expression parsing and algorithmic solving.
+
+For example, different valid linear inequalities must work because the expression parser constructs mathematical syntax trees and the solver operates on those trees.
+
+They must not work because their text exists in a collection.
+
+After that architecture is correct, stop expanding the specialized inequality feature and move development toward general-purpose programming.
+
+---
+
+# 5. GENERALITY IS THE PRIMARY ACCEPTANCE TEST
+
+Every language feature added from this point forward must pass a generality test.
+
+Ask one question:
+
+**Can a programmer use this feature in a way the Z++ developers never anticipated?**
+
+If the answer is no, the implementation is probably too specialized.
+
+A variable implementation must not care whether the value represents age, temperature, game health, money, velocity, a database ID, a physics quantity, or something invented tomorrow.
+
+A loop must not care whether it processes students, files, particles, network messages, numbers, or game objects.
+
+A function must not care whether it performs mathematics, formatting, validation, simulation, networking, or an algorithm invented by the programmer.
+
+A module system must not require module names to have been predefined.
+
+A user-defined type must not require the compiler to know what that type represents.
+
+The compiler handles structure.
+
+The user's program provides meaning.
+
+---
+
+# 6. DO NOT IMPLEMENT THE ENTIRE LANGUAGE AS ONE GIANT PATCH
+
+Do not attempt to add every general-purpose feature simultaneously.
+
+That will create an unstable parser, incomplete semantics, disconnected AST nodes, runtime hacks, and tests that only demonstrate superficial syntax recognition.
+
+General-purpose Z++ must be built incrementally.
+
+Each major capability must travel through the entire compiler pipeline before the next major capability depends on it.
+
+That means a feature is not considered implemented merely because the lexer recognizes a word or the parser creates an AST node.
+
+A completed feature must have the required lexical representation, grammar, AST representation, semantic analysis, HIR or equivalent lowering, IR/control-flow representation where applicable, backend/runtime behavior, diagnostics, tests, specification updates, and real executable examples.
+
+Do not accumulate parser-only features.
+
+Do not accumulate runtime-only hacks.
+
+Build vertically through the compiler.
+
+---
+
+# 7. CONTINUE FROM THE EXISTING REPOSITORY
+
+Before changing architecture, inspect the actual current repository.
+
+Do not rely solely on README claims or earlier plans.
+
+Determine what currently exists in the source code for tokenization, parsing, expressions, AST construction, semantic analysis, HIR, IR, backend execution, runtime values, diagnostics, modules, scopes, tests, CLI behavior, and editor tooling.
+
+Preserve working components when their architecture is compatible with the new general-purpose direction.
+
+Refactor components that are excessively tied to inequality-specific execution.
+
+Do not replace a functioning lexer simply because writing another lexer is easier.
+
+Do not create parallel compiler pipelines.
+
+There must remain one authoritative Z++ compiler frontend.
+
+The command:
+
+```text
+z++ main.z
+```
+
+must continue to execute through that real compiler.
+
+---
+
+# 8. LANGUAGE DESIGN AUTHORIZATION FOR THIS STAGE
+
+Previous Z++ instructions restricted agents from inventing major syntax without authorization.
+
+This directive grants authorization to implement the foundational general-purpose constructs described here.
+
+This authorization applies specifically to values, variables, assignment, scopes, conditions, loops, loop control, functions, function calls, parameters, returns, collections, modules, imports, user-defined data structures, and foundational error handling.
+
+Do not use this authorization to randomly redesign unrelated existing Z++ syntax.
+
+The language must remain recognizably Z++.
+
+Its current English-oriented philosophy and mandatory normal-statement full-stop behavior must remain important design constraints unless an unavoidable grammar conflict is discovered and documented.
+
+Do not blindly introduce Python indentation blocks.
+
+Do not blindly introduce Python colons.
+
+Do not blindly introduce C-style braces and semicolons.
+
+Do not blindly introduce Rust syntax.
+
+Design one coherent Z++ grammar.
+
+All newly introduced constructs must feel as though they belong to the same language.
+
+---
+
+# 9. BLOCK STRUCTURE MUST BE DETERMINISTIC
+
+Loops, functions, conditions, and future structures require blocks.
+
+Design one deterministic Z++ block model and use it consistently.
+
+Do not create one block syntax for functions, another unrelated block syntax for loops, and another for conditions.
+
+The parser must know exactly where a block begins and ends without AI, guessing, fuzzy matching, or arbitrary indentation interpretation unless indentation is intentionally made part of the formal grammar.
+
+Nested blocks must work naturally.
+
+A function must be able to contain a conditional.
+
+A conditional must be able to contain a loop.
+
+A loop must be able to contain another loop.
+
+A loop body must be able to call functions.
+
+A function body must be able to declare variables.
+
+All of these constructs must compose through the same block representation.
+
+Internally, there should be a reusable structure conceptually equivalent to:
+
+```text
+Block
+    statements[]
+```
+
+rather than separate hardcoded body representations for every feature.
+
+---
+
+# 10. BUILD A GENERAL VALUE MODEL BEFORE ADVANCED FEATURES
+
+Z++ cannot become general-purpose while its runtime only understands mathematical inequality operands.
+
+Create or complete a general value model.
+
+The architecture must be capable of representing ordinary computational values rather than treating arbitrary runtime data as text.
+
+Initial fundamental runtime and semantic values should include integers, floating-point or decimal numeric values according to Z++ numeric semantics, booleans, and strings.
+
+If the language requires an absence/null-like value, define it deliberately rather than accidentally relying on a host-language null.
+
+Future value categories must be able to integrate without redesigning the entire runtime.
+
+Collections, functions, user-defined instances, iterators, modules, native resources, and other values must eventually fit into the same coherent runtime/type architecture.
+
+Do not create a different unrelated value system for every subsystem.
+
+---
+
+# 11. GENERAL EXPRESSIONS MUST BECOME A CORE LANGUAGE SYSTEM
+
+The existing expression subsystem must evolve from mathematics-specific parsing into a reusable expression system.
+
+An expression should be capable of representing literal values, programmer-defined identifiers, unary operations, binary operations, comparisons, logical operations, function calls, indexing, member access when user-defined data is introduced, and other expressions added later.
+
+Do not represent arbitrary expressions as raw source strings.
+
+Do not call host-language `eval()`.
+
+Do not send expressions to another language runtime.
+
+Do not implement one expression parser for mathematics and another unrelated parser for ordinary programming unless there is a very strong architectural reason.
+
+Share foundational expression infrastructure wherever semantics overlap.
+
+Operator precedence and associativity must be formally defined.
+
+Malformed expressions must produce compiler diagnostics rather than runtime crashes.
+
+---
+
+# 12. IDENTIFIERS MUST BELONG TO THE PROGRAMMER
+
+Implement proper programmer-defined identifiers.
+
+The compiler must not assign hidden domain-specific meaning to arbitrary names.
+
+The following names should all be ordinary identifiers if they follow Z++ identifier rules:
+
+```text
+x
+counter
+score
+playerHealth
+gravity
+banana
+nebula
+quantumValue
+myOwnThing
+calculateAnything
+```
+
+The compiler must not contain logic such as:
+
+```text
+if identifier == "age"
+if identifier == "marks"
+if identifier == "student"
+if identifier == "player"
+```
+
+unless one of those words has deliberately been declared a reserved language keyword, which normally they should not be.
+
+Programmers must be free to name their own abstractions.
+
+This is essential to creative programming.
+
+---
+
+# 13. PHASE ONE — VARIABLES AND ASSIGNMENT
+
+The first major general-purpose feature after the value/expression foundation is variables.
+
+Implement real variable declarations and variable references.
+
+A variable declaration must create a binding between a user-selected identifier and a value or storage location according to Z++ semantics.
+
+A variable reference must resolve through the semantic symbol system.
+
+Assignment must modify the appropriate binding when the language allows mutation.
+
+Do not represent assignment as text replacement.
+
+Do not use arbitrary global dictionaries as the final semantic implementation.
+
+The compiler architecture must distinguish declaration, reference, initialization, reassignment, and invalid assignment.
+
+A program must be able to calculate an expression, store its result, later read that value, combine it with another expression, modify it, pass it to a function, use it in a condition, and place it in collections.
+
+After variables work end-to-end, create tests using random or unusual identifier names to demonstrate that no variable-specific database exists.
+
+Only after this phase is stable should later control-flow constructs depend on variables.
+
+---
+
+# 14. PHASE TWO — SYMBOLS AND LEXICAL SCOPE
+
+Implement a proper symbol and scope system.
+
+The compiler needs explicit concepts equivalent to symbols, declarations, bindings, scopes, parent scopes, and name resolution.
+
+Module-level declarations must not be confused with local declarations.
+
+Function-local names must remain local unless language semantics explicitly expose them.
+
+Nested blocks must support lexical lookup.
+
+The architecture should be capable of resolving a name by searching the current scope and then appropriate parent scopes.
+
+Do not solve scoping through string substitution.
+
+Do not keep every variable in one global runtime map.
+
+That approach will become incorrect as soon as Z++ has nested functions, recursion, modules, and local state.
+
+Diagnostics must distinguish undefined names, illegal duplicate declarations, invalid assignments, and other name-resolution errors.
+
+---
+
+# 15. PHASE THREE — CONDITIONAL EXECUTION
+
+After variables and scopes work, implement general conditional control flow.
+
+A conditional must evaluate an arbitrary valid boolean-producing expression and choose which block executes.
+
+The compiler must not have special condition implementations for mathematics, games, students, files, or other domains.
+
+Expressions such as comparisons between arbitrary variables must all use the same conditional machinery.
+
+Internally, conditional execution should lower into real control flow.
+
+The IR must eventually represent branches and merge points rather than delegating to a string-based interpreter.
+
+Nested conditionals must work.
+
+Conditions inside loops must work.
+
+Function calls inside conditions must work once functions exist.
+
+Variables defined according to block-scope rules must behave correctly across branches.
+
+---
+
+# 16. PHASE FOUR — WHILE LOOPS
+
+Implement a true general while-loop construct after conditions work.
+
+The semantic model of a while loop is straightforward: evaluate an expression, execute the body while that expression produces the required truth value, and exit when it does not.
+
+The loop body is a normal block.
+
+It may contain declarations, assignments, expressions, conditionals, function calls, nested loops, and future language statements.
+
+The compiler must not contain specialized loop types such as counting loops for marks, numbers, games, or mathematical sequences.
+
+There is one general while-loop language construct.
+
+The user's program determines why it repeats.
+
+HIR and IR should represent the control-flow cycle explicitly.
+
+The backend must generate real branching behavior.
+
+Do not emulate loops by generating repeated source text.
+
+Do not artificially cap legitimate loops merely because infinite-loop bugs are possible.
+
+Testing infrastructure may use execution timeouts, but language semantics must permit intentionally long-running loops.
+
+---
+
+# 17. PHASE FIVE — LOOP CONTROL
+
+Add loop-control behavior after general while loops work.
+
+Z++ needs semantics equivalent to terminating the current loop early and skipping directly to the next iteration.
+
+The public vocabulary should follow Z++ language design rather than blindly copying another language, but internally these should become explicit control-flow operations equivalent to break and continue.
+
+Semantic analysis must know whether the current statement exists inside a valid loop.
+
+Using loop control outside a loop must be rejected during compilation.
+
+Nested loops must target the correct loop.
+
+Lowering must resolve loop exit and loop continuation targets structurally rather than using textual searching.
+
+---
+
+# 18. PHASE SIX — ITERABLES AND FOR LOOPS
+
+Do not implement the Z++ for loop as a numeric counting trick.
+
+Build an iteration abstraction first.
+
+A general-purpose language should be capable of iterating over different kinds of values without requiring a separate for-loop implementation for each collection type.
+
+Design an iterable/iterator protocol or equivalent internal abstraction.
+
+The conceptual model should allow a value to provide an iterator and allow that iterator to repeatedly produce the next element until iteration ends.
+
+Ranges can implement this system.
+
+Lists can implement this system.
+
+Strings can eventually implement this system.
+
+Maps and sets can implement this system according to their defined semantics.
+
+User-created iterable types should eventually be able to participate as well.
+
+The language-level for loop should operate against the iteration abstraction.
+
+Do not lower the language concept exclusively into `start`, `end`, and `counter`.
+
+A numeric range is one iterable, not the definition of iteration.
+
+This decision is important because it determines whether Z++ remains extensible.
+
+---
+
+# 19. PHASE SEVEN — USER-DEFINED FUNCTIONS
+
+After general control flow works, implement genuine user-defined functions.
+
+A programmer must be able to create functions with arbitrary valid names.
+
+The compiler must not maintain a database of available user functions.
+
+A function declaration should introduce a symbol representing callable behavior.
+
+Its compiler representation must include its identifier, parameters, body, return semantics, source location, and type information where applicable.
+
+A function call must be represented as a call expression or equivalent structured node.
+
+The callee must be resolved semantically.
+
+Arguments must be evaluated according to Z++ evaluation rules.
+
+A function body must receive its own appropriate scope.
+
+Functions must be able to contain variables, conditions, loops, function calls, and returns.
+
+Functions must be able to call other user-created functions.
+
+No compiler modification should be necessary when a programmer invents another function.
+
+---
+
+# 20. PHASE EIGHT — PARAMETERS, ARGUMENTS, AND RETURNS
+
+Function parameters must behave as ordinary local bindings initialized from supplied arguments.
+
+Parameter names belong to the programmer.
+
+No name such as `number`, `student`, `value`, `player`, or `name` should receive special function semantics.
+
+Implement argument-count checking.
+
+Implement argument type compatibility according to the Z++ type model.
+
+Implement default arguments later only if the language design deliberately adopts them; do not accidentally inherit Python semantics.
+
+Return behavior must be represented explicitly in control flow.
+
+A return inside nested loops or conditions must correctly exit the active function.
+
+Do not implement return using a special global variable.
+
+Do not continue executing statements after a return has transferred control out of the function.
+
+---
+
+# 21. PHASE NINE — RECURSION
+
+Functions must be architected so recursion is possible.
+
+A programmer should eventually be able to implement algorithms such as recursive tree processing, mathematical recursion, search algorithms, directory traversal, parsers, and other recursive designs without compiler-specific implementations for those algorithms.
+
+Test direct recursion.
+
+Prepare semantic/runtime architecture for mutual recursion where the module and declaration model allows it.
+
+Do not hardcode factorial or Fibonacci as special recursive demonstrations.
+
+Use them only as tests of the general function machinery.
+
+The reason those examples work must be recursion itself.
+
+---
+
+# 22. PHASE TEN — COLLECTIONS
+
+After functions and control flow are stable, build foundational collections.
+
+Z++ needs general-purpose collection abstractions rather than application-specific containers.
+
+Provide a sequence/list-like collection capable of storing multiple values according to Z++ type semantics.
+
+Provide a map/dictionary-like abstraction for key/value association.
+
+Provide set-like uniqueness semantics if consistent with the language design.
+
+A tuple or fixed product type can be introduced where appropriate.
+
+Do not call the compiler type `StudentList`, `NumberList`, `PlayerList`, or any other domain-specific concept.
+
+A collection represents structure.
+
+Programmers choose what its elements mean.
+
+Collections must integrate with variables, functions, iteration, indexing, module boundaries, errors, and the type system.
+
+---
+
+# 23. COLLECTION OPERATIONS MUST BELONG TO GENERAL ABSTRACTIONS
+
+Collections need reusable operations such as obtaining length, accessing elements, adding elements where mutable, removing elements where supported, checking membership, retrieving map values, and iterating.
+
+Do not implement application operations such as `AddStudent`, `AddPlayer`, `AddProduct`, or `RemoveEnemy` in the compiler.
+
+A programmer can create those functions themselves.
+
+The standard library provides primitive reusable operations.
+
+User programs compose those primitives into domain behavior.
+
+That is the architecture required throughout Z++.
+
+---
+
+# 24. PHASE ELEVEN — MODULES
+
+Once functions and data can exist independently, implement a real module system.
+
+A module must correspond to source-level program organization, not a predefined compiler command.
+
+A programmer should eventually be able to create arbitrary files such as:
+
+```text
+main.z
+physics.z
+world.z
+network.z
+banana.z
+algorithm.z
+anything_valid.z
+```
+
+and use them according to Z++ module rules.
+
+The compiler should not require these names to exist in advance.
+
+Implement explicit module identity, source ownership, symbol visibility, dependency relationships, and module loading.
+
+Do not concatenate every `.z` file into one giant source string.
+
+Each source file must preserve its own source identity so diagnostics remain accurate.
+
+---
+
+# 25. PHASE TWELVE — IMPORTS
+
+Implement imports on top of the module system.
+
+An import must resolve another module according to deterministic Z++ module-resolution rules.
+
+The compiler should then make the appropriate exported declarations available according to Z++ visibility rules.
+
+Do not implement:
+
+```text
+if import == "math"
+if import == "network"
+if import == "graphics"
+```
+
+as the general module-resolution mechanism.
+
+Standard-library modules may have a known standard-library root, but they should still participate in the module abstraction cleanly.
+
+User-created modules must be first-class.
+
+Implement useful diagnostics for missing modules, invalid imports, duplicate imports where relevant, inaccessible symbols, cyclic module dependencies where unsupported, and ambiguous resolution.
+
+---
+
+# 26. PHASE THIRTEEN — MULTI-FILE PROGRAMS
+
+The compiler must eventually compile real projects rather than assuming every Z++ application is `main.z`.
+
+A project may contain dozens, hundreds, or thousands of `.z` source files.
+
+Create or complete a compilation-unit/module graph.
+
+Only reanalyze or rebuild what is necessary as the compiler evolves toward incremental compilation.
+
+Do not design core compilation around one-file assumptions that will later require a full rewrite.
+
+The canonical command:
+
+```text
+z++ main.z
+```
+
+must remain convenient.
+
+However, `main.z` should be capable of depending on other Z++ modules.
+
+---
+
+# 27. PHASE FOURTEEN — USER-DEFINED DATA STRUCTURES
+
+After modules, functions, values, and collections are stable, allow programmers to define their own structured data.
+
+The exact Z++ abstraction may ultimately be called a structure, record, type, object, class, or another Z++-specific term.
+
+Do not choose terminology merely because Python uses classes.
+
+What matters is capability.
+
+A programmer must be able to define a new kind of data containing named fields and create instances of it.
+
+The compiler must not know the real-world meaning of those user-defined types.
+
+These names should be equally valid user abstractions:
+
+```text
+Player
+Student
+Vehicle
+Planet
+HTTPRequest
+Vector
+NeuralLayer
+Banana
+MyNewIdea
+```
+
+The compiler knows fields, types, construction, access, methods or associated behavior if supported, and other language semantics.
+
+It does not know what a `Planet` means.
+
+---
+
+# 28. METHODS AND USER-DEFINED BEHAVIOR
+
+When the user-defined type system is sufficiently stable, support attaching reusable behavior according to the Z++ object/type model.
+
+Do not blindly copy Python's `self`, decorators, dunder methods, metaclasses, or inheritance model.
+
+Design a coherent Z++ model.
+
+The architecture should allow user-defined types to interact naturally with functions, collections, iteration, errors, modules, and standard-library interfaces.
+
+Where protocol-based behavior is useful, such as iteration or formatting, design explicit language/runtime contracts rather than compiler checks against specific type names.
+
+---
+
+# 29. PHASE FIFTEEN — ERROR HANDLING
+
+A general-purpose language needs structured error handling.
+
+Separate compile-time diagnostics from runtime program errors.
+
+Compilation errors include invalid syntax, unresolved identifiers, invalid types, inaccessible symbols, and impossible language operations.
+
+Runtime errors are failures that occur while executing otherwise valid programs.
+
+Develop a Z++ error/result/exception model deliberately.
+
+Do not simply inherit the host language's exception behavior.
+
+User code must eventually be able to detect, propagate, transform, and handle recoverable failures according to Z++ semantics.
+
+File operations, networking, parsing, conversions, and external resources will all depend on this capability.
+
+---
+
+# 30. PHASE SIXTEEN — ITERATORS AS USER-EXTENSIBLE ABSTRACTIONS
+
+After user-defined types exist, complete the iteration design by allowing programmer-created types to participate where appropriate.
+
+A user should eventually be able to define a data structure whose values can be iterated using the ordinary Z++ for-loop mechanism.
+
+The compiler should not require a new loop implementation.
+
+This is an important demonstration of language composability.
+
+The same iterator protocol used by standard collections should be available through properly defined language/library contracts.
+
+Do not special-case every standard collection inside the parser.
+
+---
+
+# 31. PHASE SEVENTEEN — HIGHER-ORDER PROGRAMMING
+
+Once functions become stable runtime values, consider first-class function capability.
+
+A mature general-purpose language benefits when functions can be passed as arguments, stored where appropriate, returned from other functions where semantics permit, and used as callbacks.
+
+If Z++ adopts closures, implement lexical capture deliberately.
+
+Do not accidentally capture every surrounding variable using host-language behavior.
+
+Do not implement this phase before basic functions and scopes are correct.
+
+The purpose is to increase programmer expressiveness, not to imitate Python syntax.
+
+---
+
+# 32. PHASE EIGHTEEN — STANDARD LIBRARY FOUNDATION
+
+The Z++ standard library should expand only after the underlying language constructs can express ordinary software reliably.
+
+Keep the compiler core small.
+
+Functionality that can reasonably live in a library should not automatically become a compiler keyword.
+
+The standard library should eventually cover foundational areas such as text processing, mathematics, collections, input/output, files, paths, time, dates, processes, encoding, serialization, JSON, networking, system information, random generation, and other core utilities.
+
+These are engineering areas rather than permission to invent unstable import syntax independently.
+
+Standard-library APIs must use ordinary Z++ language abstractions wherever possible.
+
+A standard-library function should look like a function to the programmer.
+
+A standard collection should participate in ordinary iteration.
+
+A standard error should participate in ordinary error handling.
+
+Avoid compiler magic unless genuinely necessary.
+
+---
+
+# 33. FILESYSTEM PROGRAMMING
+
+Python-level general programmability requires real filesystem access.
+
+Provide reusable filesystem APIs through the Z++ standard library/runtime.
+
+Programmers should eventually be able to open files, read data, write data, inspect paths, create directories, iterate directory contents, obtain file metadata, and perform other legitimate filesystem operations.
+
+Do not implement predefined commands such as:
+
+```text
+Read my config.
+Create my game file.
+Open student marks.
+```
+
+Expose general filesystem primitives.
+
+Then programmers construct whatever file-based application they need.
+
+---
+
+# 34. TEXT AND STRING PROGRAMMING
+
+Strings must be ordinary general-purpose values.
+
+Provide robust Unicode-aware text behavior.
+
+Programmers need fundamental operations such as length semantics, concatenation or equivalent composition, searching, slicing where adopted, splitting, joining, formatting, conversion, comparison, and encoding/decoding APIs.
+
+Do not special-case strings for predefined sentences.
+
+Text operations must work on arbitrary programmer-created values.
+
+Keep Unicode representation and indexing semantics explicit so behavior is deterministic across platforms.
+
+---
+
+# 35. SERIALIZATION AND JSON
+
+A mature Z++ ecosystem should include structured serialization facilities.
+
+JSON support should eventually be available as a normal standard-library/package capability built upon Z++ values, collections, strings, user-defined data, and error handling.
+
+Do not turn JSON into compiler syntax unless the language design deliberately requires literals.
+
+The important capability is that a programmer can parse arbitrary valid JSON into structured values and serialize appropriate Z++ data back into JSON.
+
+This capability will later support APIs, configuration, storage, web systems, and tooling.
+
+---
+
+# 36. NETWORKING
+
+Networking must come from reusable socket/protocol abstractions rather than commands such as `Create server.`
+
+Build low-level networking foundations in the runtime/standard library.
+
+The architecture should eventually support TCP, UDP where appropriate, socket addresses, DNS resolution, connection lifecycle, reads, writes, timeouts, and structured network errors.
+
+Higher-level HTTP and WebSocket functionality should be implemented on top of genuine networking infrastructure or through well-designed native integrations.
+
+This is how Z++ will eventually support a FastAPI-like framework.
+
+The framework must be built using Z++ capabilities, not through a special compiler command called `Create API.`
+
+---
+
+# 37. FUTURE Z++ WEB FRAMEWORK
+
+Do not build the complete Z++ FastAPI-equivalent before the language can support ordinary functions, modules, collections, errors, networking, async operations, and user-defined data.
+
+When the language reaches that stage, the framework should be a Z++ package or official library built using those general capabilities.
+
+Its router should operate on functions.
+
+Its request and response representations should use Z++ user-defined data.
+
+Its JSON behavior should use Z++ serialization.
+
+Its asynchronous behavior should use the Z++ runtime.
+
+Its modules should use the normal Z++ module system.
+
+This is another important architectural test.
+
+If a FastAPI-like framework requires special parser commands such as:
+
+```text
+Create API route ...
+```
+
+inside the compiler core, the language foundation is probably insufficient.
+
+The framework should be possible because Z++ is powerful enough to implement frameworks.
+
+---
+
+# 38. ASYNCHRONOUS PROGRAMMING
+
+After synchronous functions, errors, modules, networking, and resource handling are stable, introduce asynchronous programming.
+
+Do not implement async merely by launching arbitrary OS threads.
+
+Design an explicit asynchronous computation model.
+
+The compiler/runtime should eventually support tasks or futures, suspension, resumption, an event loop or equivalent scheduler, asynchronous I/O integration, cancellation behavior, and structured error propagation.
+
+The surface syntax must remain Z++-specific and deterministic.
+
+Do not copy Python `async def` and `await` automatically.
+
+Comparable capability is required.
+
+Identical grammar is not.
+
+---
+
+# 39. CONCURRENCY
+
+Async I/O and parallel computation are different concerns.
+
+Keep that distinction clear.
+
+After foundational runtime stability, provide concurrency primitives appropriate for Z++.
+
+Threading, task scheduling, synchronization, channels, actors, shared-state primitives, or other mechanisms must be selected deliberately.
+
+Do not accidentally expose unsafe host-runtime details directly as Z++ semantics.
+
+Concurrency should integrate with the type system, runtime, error model, and resource lifecycle.
+
+---
+
+# 40. PACKAGE ECOSYSTEM
+
+Python's power comes not only from language syntax but from reusable libraries.
+
+Z++ therefore needs a real package ecosystem eventually.
+
+Do not implement this as a database of application templates.
+
+A package contains reusable Z++ code and potentially native components according to documented package rules.
+
+The architecture needs package identity, versions, dependencies, deterministic resolution, lock information, local development dependencies, registries, integrity verification, and reproducible builds.
+
+The exact public package-manager command may be decided according to Z++ tooling design.
+
+Do not rush package distribution before modules and imports work correctly.
+
+---
+
+# 41. FOREIGN FUNCTION INTERFACE
+
+A new language cannot recreate every operating-system and native library from zero.
+
+Maintain a serious FFI strategy.
+
+Prioritize interoperability with the C ABI because of its importance throughout operating systems and native libraries.
+
+Z++ should eventually be capable of calling supported native functions, exchanging primitive values, passing structured ABI-compatible data, working with strings through documented representations, and managing native handles safely.
+
+Do not implement FFI using generated shell commands.
+
+Do not make FFI semantics depend on arbitrary text execution.
+
+The FFI should expand what Z++ developers can build without making Z++ a wrapper around another high-level language.
+
+---
+
+# 42. TYPE SYSTEM
+
+Continue building a coherent internal type system.
+
+Do not let unrelated compiler subsystems invent their own concepts of type compatibility.
+
+At minimum, the compiler needs one authoritative representation for primitive types, function types, collection types, user-defined types, and future runtime/resource types.
+
+Whether Z++ exposes explicit type annotations everywhere, relies significantly on inference, uses a hybrid model, or adopts another approach is a language-design decision.
+
+Do not imitate Python's dynamic model automatically.
+
+Do not imitate Rust's type syntax automatically.
+
+The requirement is consistency, safety where intended, useful diagnostics, and enough expressiveness to write serious software.
+
+Type information should flow through semantic analysis and lowering rather than being rediscovered independently inside the backend.
+
+---
+
+# 43. BOOLEAN AND LOGICAL SEMANTICS
+
+Do not treat every arbitrary runtime value as boolean simply because Python supports truthiness.
+
+Define Z++ boolean semantics explicitly.
+
+If Z++ supports conversions or truth-like behavior for collections, numbers, strings, or user-defined values, document those rules.
+
+Do not inherit host-language truthiness accidentally.
+
+Conditions and loops must rely on Z++ semantics.
+
+Compiler diagnostics should identify invalid condition types when required.
+
+---
+
+# 44. NUMERIC MODEL
+
+Separate ordinary runtime numeric computation from symbolic mathematics.
+
+The inequality solver may require exact rational representations.
+
+Ordinary program arithmetic may require integers and floating-point values with different performance and overflow behavior.
+
+Do not force every runtime number through a symbolic algebra system.
+
+Do not convert every exact mathematical value immediately into floating point.
+
+Define numeric categories deliberately.
+
+If integer overflow behavior, arbitrary precision, checked arithmetic, numeric conversion, or additional numeric types are introduced, specify them explicitly.
+
+The numeric model should eventually support serious general computation without being tied to the original inequality feature.
+
+---
+
+# 45. GENERAL CONTROL-FLOW IR
+
+The existing HIR/MIR/IR architecture must evolve to represent general program control flow.
+
+It should eventually be capable of expressing value creation, variable loads and stores, function calls, returns, branches, merge points, loops, iterator advancement, error paths, and other ordinary program operations.
+
+Do not lower every new statement into a bespoke command interpreted by a giant runtime switch.
+
+That merely moves the command database from the parser into the backend.
+
+The IR should represent computation.
+
+---
+
+# 46. COMPILER PIPELINE MUST REMAIN REAL
+
+Every `.z` program must continue through a genuine compiler pipeline conceptually equivalent to:
+
+```text
+Z++ source
+        ↓
+source management
+        ↓
+lexer
+        ↓
+tokens
+        ↓
+parser
+        ↓
+syntax tree / AST
+        ↓
+semantic analysis
+        ↓
+typed/resolved representation
+        ↓
+HIR
+        ↓
+MIR / IR
+        ↓
+backend
+        ↓
+runtime / native executable
+```
+
+Do not bypass this pipeline when a new feature becomes difficult.
+
+Do not execute some statements using compiler code and other statements using generated Python.
+
+Do not send unsupported statements to AI.
+
+Do not run arbitrary source through `eval()`.
+
+There must be one coherent language.
+
+---
+
+# 47. NATIVE EXECUTION REMAINS THE TARGET
+
+Z++ must remain an independent language.
+
+The long-term primary execution model is native or otherwise genuinely Z++-defined compilation/runtime execution.
+
+Using LLVM as backend infrastructure remains acceptable.
+
+Generating Python source as the primary backend is prohibited.
+
+Generating JavaScript and running Node as the primary backend is prohibited.
+
+Calling Python libraries may eventually be possible through separately designed interoperability packages if the project intentionally supports them, but Z++ itself must not require Python to execute ordinary Z++ programs.
+
+---
+
+# 48. EVERY PHASE MUST INCLUDE REAL TESTS
+
+Do not write tests that merely verify the examples written in the specification.
+
+Tests must deliberately prove generality.
+
+Variable tests should use arbitrary identifiers.
+
+Loop tests should use different algorithms and different nesting patterns.
+
+Function tests should use programmer-created names that do not appear elsewhere.
+
+Module tests should create unusual module names.
+
+Collection tests should store multiple categories of valid values.
+
+User-defined type tests should use arbitrary fictional types.
+
+Generate some identifier names and numeric values dynamically during tests where practical.
+
+This prevents accidental example hardcoding.
+
+---
+
+# 49. REQUIRED ANTI-HARDCODING TEST
+
+Create an integration test that generates or constructs a valid Z++ program using names and values that are not fixed in the compiler source.
+
+The program should declare values, perform arithmetic, execute a condition, run a loop, call a user-defined function, and produce a result.
+
+Run it through the real:
+
+```text
+z++ generated_program.z
+```
+
+pipeline.
+
+The compiler must produce the correct behavior even though the particular program did not exist when the compiler was written.
+
+This should become one of the most important regression tests in the repository.
+
+---
+
+# 50. REQUIRED CREATIVE-PROGRAM TEST
+
+After the foundational general-purpose phases are implemented, create a small program whose purpose is intentionally arbitrary.
+
+For example, invent a concept with a meaningless name such as `NebulaCounter`, `OrionValue`, or another generated identifier.
+
+Its algorithm should combine user variables, conditions, repetition, functions, collections, and module code.
+
+Do not add compiler logic mentioning the invented concept.
+
+The program must work entirely because those general constructs work.
+
+This test demonstrates the exact property Z++ requires:
+
+**programmers can create things the language authors did not predict.**
+
+---
+
+# 51. REQUIRED ALGORITHM TESTS
+
+Once loops and functions work, prove that ordinary algorithms can be implemented entirely in Z++ source.
+
+Examples can include searching a collection, sorting a small collection using a user-written algorithm, computing a sequence, determining prime numbers, calculating aggregate statistics, traversing data, or similar tasks.
+
+These algorithms must be written using Z++ variables, loops, conditions, functions, and collections.
+
+Do not create compiler commands for them.
+
+For example, a sorting test must test that a programmer can write sorting logic.
+
+It must not cause the compiler to gain a `Sort numbers` command.
+
+---
+
+# 52. REQUIRED MODULE TEST
+
+Create a multi-file integration test.
+
+One `.z` module must define user-created data or functions.
+
+Another module must import or otherwise reference those declarations according to Z++ module semantics.
+
+The main program must use them.
+
+Change the module names to names that have never been registered with the compiler.
+
+Compilation must still succeed.
+
+This proves that modules are generic rather than predefined.
+
+---
+
+# 53. REQUIRED FUNCTION TEST
+
+Create functions with arbitrary names and arbitrary parameter names.
+
+Verify nested calls.
+
+Verify multiple calls with different values.
+
+Verify recursion after recursion is supported.
+
+Verify local variables do not leak outside function scope.
+
+Verify returns from inside nested control flow.
+
+Verify incorrect argument counts produce compile-time or defined runtime diagnostics according to Z++ semantics.
+
+Do not hardcode behavior for any demonstration function.
+
+---
+
+# 54. REQUIRED LOOP TEST
+
+Verify while loops with variable conditions.
+
+Verify nested while loops.
+
+Verify for loops over the implemented iteration protocol.
+
+Verify loop-control semantics.
+
+Verify loops containing function calls.
+
+Verify loops inside functions.
+
+Verify functions invoked inside loop conditions where legal.
+
+Verify collections can participate in iteration through the same protocol.
+
+Do not create independent execution systems for each test.
+
+All must use the same compiler structures.
+
+---
+
+# 55. ERROR QUALITY MUST SCALE WITH LANGUAGE POWER
+
+As Z++ becomes more expressive, diagnostics become increasingly important.
+
+Maintain source spans throughout the compiler pipeline.
+
+When a programmer references an unknown variable, identify that name and source location.
+
+When they call a function incorrectly, identify the call and expected arguments.
+
+When they place loop-control outside a loop, explain the structural problem.
+
+When an import cannot be resolved, identify the module.
+
+When an operation is incompatible with a type, identify the operands and operation.
+
+Do not print vague errors such as:
+
+```text
+Invalid code.
+```
+
+Do not crash on ordinary invalid user programs.
+
+---
+
+# 56. UPDATE THE LANGUAGE SPECIFICATION WHILE IMPLEMENTING
+
+Every implemented feature must update the actual language specification.
+
+Do not let implementation and documentation diverge.
+
+Keep accepted grammar, experimental grammar, semantic rules, and planned capabilities clearly separated.
+
+This directive authorizes the foundational capabilities described here, but individual exact spellings and grammar productions still need to be documented.
+
+Once Codex selects and implements the initial Z++ syntax for one of these authorized constructs, record that syntax formally.
+
+Do not leave important grammar behavior existing only inside parser code.
+
+---
+
+# 57. DO NOT WRITE DOCUMENTATION FOR FEATURES THAT DO NOT WORK
+
+Documentation must distinguish current implementation from planned functionality.
+
+Do not mark loops implemented merely because an AST node exists.
+
+Do not mark modules implemented merely because files can be loaded.
+
+Do not mark native compilation implemented if the code path actually executes through another language.
+
+Do not mark asynchronous support implemented if the keyword parses but no asynchronous scheduling exists.
+
+Feature status must match real executable behavior.
+
+---
+
+# 58. DEVELOPMENT ORDER IS MANDATORY
+
+Proceed in dependency order.
+
+First stabilize general values and expressions.
+
+Then implement variables and assignment.
+
+Then implement symbols and lexical scopes.
+
+Then implement conditions.
+
+Then implement while loops and loop control.
+
+Then establish the iterator abstraction and implement for loops.
+
+Then implement user-defined functions, parameters, calls, returns, and recursion.
+
+Then implement foundational collections.
+
+Then implement modules, imports, and multi-file compilation.
+
+Then implement user-defined data abstractions.
+
+Then implement structured runtime error handling.
+
+Then expand iterators and higher-order programming where appropriate.
+
+Then expand the standard library.
+
+Then build filesystem, serialization, networking, asynchronous programming, concurrency, package management, and FFI capabilities on the general language foundation.
+
+Do not jump directly from inequality parsing to GUI frameworks, AI libraries, web frameworks, or package marketplaces.
+
+The foundational language must come first.
+
+---
+
+# 59. DO NOT STOP AFTER CREATING PLACEHOLDERS
+
+A placeholder interface is not implementation.
+
+A TODO file is not implementation.
+
+An empty AST variant is not implementation.
+
+A mocked runtime response is not implementation.
+
+A README checkbox is not implementation.
+
+A parser accepting syntax while ignoring semantics is not implementation.
+
+For each stage, build enough end-to-end functionality that real `.z` programs can use the feature.
+
+Then test it through the actual CLI.
+
+Only then continue.
+
+---
+
+# 60. DO NOT REWRITE WORKING FEATURES WITHOUT REASON
+
+This directive is not permission to destroy existing progress.
+
+Preserve the working lexer, parser infrastructure, diagnostics, source management, CLI, runtime, backend, LSP, `.z` identity, red Z branding, and other components where their architecture is sound.
+
+Refactor only where current design prevents general-purpose language growth.
+
+When refactoring a subsystem, add regression tests first.
+
+Existing valid Z++ programs should continue to work unless a deliberately documented language-breaking decision has been made.
+
+---
+
+# 61. KEEP DOMAIN-SPECIFIC FEATURES OUT OF THE COMPILER CORE
+
+The compiler should contain language semantics.
+
+It should not continually accumulate application semantics.
+
+Symbolic algebra, HTTP frameworks, graphics libraries, database clients, machine-learning functionality, GUI toolkits, game engines, cryptographic APIs, and similar systems should primarily become libraries, packages, runtime integrations, or external ecosystems once the foundational language is capable enough.
+
+Do not make every interesting Z++ capability into a new compiler statement.
+
+If a capability can reasonably be implemented using normal Z++ functions, types, modules, collections, protocols, FFI, or standard-library components, prefer that architecture.
+
+This is how the language becomes extensible without endlessly modifying the compiler.
+
+---
+
+# 62. THE COMPILER SHOULD EVENTUALLY COMPILE SOFTWARE IT KNOWS NOTHING ABOUT
+
+This is the architectural destination.
+
+The compiler should know:
+
+```text
+what a variable is
+what a function is
+what a loop is
+what a type is
+what an expression is
+what a module is
+what a call is
+what control flow means
+what values mean
+how code is lowered
+how runtime operations work
+```
+
+The compiler should NOT need to know:
+
+```text
+what a school application is
+what a Minecraft server is
+what a calculator is
+what a banking program is
+what an AI system is
+what a game is
+what a social network is
+what a scientific simulation is
+what an application invented tomorrow is
+```
+
+Those belong to programs written by developers.
+
+---
+
+# 63. WHAT “PYTHON LEVEL” ULTIMATELY REQUIRES FROM Z++
+
+Do not interpret the phrase as requiring literal one-to-one Python feature copying.
+
+The long-term target is comparable freedom for ordinary software development.
+
+A programmer should be able to create reusable functions, reusable modules, packages, custom types, algorithms, command-line software, filesystem tools, networking applications, API servers, automation programs, data-processing tools, libraries, asynchronous software, and larger multi-file applications without requesting a compiler modification.
+
+The language should eventually have enough standard-library and package infrastructure that ordinary development does not require manually implementing operating-system primitives each time.
+
+The compiler should remain independent.
+
+The syntax should remain Z++.
+
+The semantics should remain deliberately designed.
+
+The ecosystem should grow around general language capabilities rather than predefined applications.
+
+---
+
+# 64. FINAL ARCHITECTURAL PRINCIPLE
+
+From this point forward, evaluate every major implementation decision against this statement:
+
+**Z++ must teach the computer how programming constructs work, not teach it every program humans might write.**
+
+Variables are general.
+
+Functions are general.
+
+Loops are general.
+
+Collections are general.
+
+Modules are general.
+
+Types are general.
+
+Libraries are reusable.
+
+Programs belong to users.
+
+The language must make it possible for users to combine those pieces creatively and produce software that the creators of Z++ never imagined.
+
+That is what makes Z++ a programming language rather than an instruction database.
+
+---
+
+# 65. EXECUTION INSTRUCTION FOR THIS CODEX SESSION
+
+Begin by examining the current implementation and locating any architecture that still treats inequalities, full sentences, predefined commands, or predefined tasks as the central execution model.
+
+Preserve legitimate grammar parsing and existing compatibility, but stop expanding domain-specific commands.
+
+Then identify the first missing dependency in the required general-purpose development order.
+
+Implement that feature completely through the real Z++ compiler pipeline.
+
+Add semantic tests, integration tests, invalid-program tests, and at least one test using arbitrary programmer-defined names.
+
+Run the actual test suite.
+
+Run the actual Z++ CLI against real `.z` programs.
+
+Fix regressions before continuing.
+
+Then continue to the next dependency in the specified order.
+
+Do not skip foundational phases merely because implementing a later feature appears more impressive.
+
+Do not replace difficult compiler engineering with mocks.
+
+Do not create fake support.
+
+Do not create a command database.
+
+Do not add application-specific cases.
+
+Build the language.
+
+The final objective is not:
+
+```text
+Z++ knows many commands.
+```
+
+The final objective is:
+
+```text
+Z++ gives programmers enough general-purpose language machinery
+that they can create whatever software those primitives allow,
+including programs never anticipated by the Z++ developers.
+```
+
+That requirement overrides convenience.
+
+That requirement overrides demonstration-specific shortcuts.
+
+That requirement must guide the compiler, runtime, standard library, tooling, and future Z++ ecosystem.

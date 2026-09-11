@@ -1,0 +1,9 @@
+/target/
+/dist/
+/.local/
+*.exe
+*.pdb
+*.vsix
+*.lib
+/editor/vscode/node_modules/
+zpp-review-report.txt

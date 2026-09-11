@@ -1,0 +1,51 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const vscode = require('vscode');
+
+exports.run = async function () {
+  const folder = process.env.ZPP_EDITOR_TEST_DIR;
+  const file = path.join(folder, 'diagnostic-test.z');
+  await fs.writeFile(file, '# Editor test\nLet amount be 7.\nPrint amount * 6');
+  const config = vscode.workspace.getConfiguration('z-plus-plus');
+  await config.update('serverPath', process.env.ZPP_EDITOR_LSP, vscode.ConfigurationTarget.Global);
+  await config.update('compilerPath', process.env.ZPP_EDITOR_COMPILER, vscode.ConfigurationTarget.Global);
+  const doc = await vscode.workspace.openTextDocument(file);
+  assert.equal(doc.languageId, 'z-plus-plus');
+  await vscode.window.showTextDocument(doc);
+  const extension = vscode.extensions.getExtension('z-plus-plus.z-plus-plus');
+  assert(extension);
+  await extension.activate();
+  async function waitFor(predicate, label) {
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error(`Timed out: ${label}`);
+  }
+  await waitFor(() => vscode.languages.getDiagnostics(doc.uri).some(d => String(d.code) === 'Z1001'), 'missing-period diagnostic');
+  const diagnostic = vscode.languages.getDiagnostics(doc.uri).find(d => String(d.code) === 'Z1001');
+  assert.equal(diagnostic.range.start.line, 2);
+  assert.equal(diagnostic.range.start.character, 16);
+  const edit = new vscode.WorkspaceEdit();
+  edit.insert(doc.uri, doc.positionAt(doc.getText().length), '.');
+  await vscode.workspace.applyEdit(edit);
+  await doc.save();
+  await waitFor(() => vscode.languages.getDiagnostics(doc.uri).length === 0, 'diagnostics clear after correction');
+  const manifest = extension.packageJSON;
+  assert.deepEqual(manifest.contributes.languages[0].aliases, ['Z++']);
+  assert.equal(manifest.contributes.languages[0].icon.dark, './icons/red-z.svg');
+  const finished = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { listener.dispose(); reject(new Error('Run Z++ task timed out')); }, 20000);
+    const listener = vscode.tasks.onDidEndTaskProcess(event => {
+      if (event.execution.task.definition.type === 'z-plus-plus') {
+        clearTimeout(timer); listener.dispose(); resolve(event.exitCode);
+      }
+    });
+  });
+  await vscode.commands.executeCommand('z-plus-plus.run');
+  assert.equal(await finished, 0);
+  await fs.writeFile(path.join(folder, 'result.json'), JSON.stringify({ language: doc.languageId, code: 'Z1001', column: 16, clearedAfterEdit: true, iconContribution: true, runTaskExitCode: 0 }, null, 2));
+  console.log('Z++ extension-host acceptance passed');
+};

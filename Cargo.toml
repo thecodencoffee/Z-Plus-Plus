@@ -1,0 +1,39 @@
+[package]
+name = "zpp-toolchain"
+version = "0.2.0-alpha.1"
+edition = "2024"
+license = "MIT"
+description = "The Z++ compiler and language server"
+
+[workspace]
+members = ["runtime"]
+default-members = [".", "runtime"]
+resolver = "3"
+
+[lib]
+name = "zpp"
+path = "compiler/lib.rs"
+
+[[bin]]
+name = "zpp-driver"
+path = "cli/main.rs"
+
+[[bin]]
+name = "zpp-lsp"
+path = "lsp/main.rs"
+
+[dependencies]
+num-bigint = "0.4"
+num-rational = "0.4"
+num-traits = "0.2"
+serde_json = "1"
+tempfile = "3"
+
+[profile.release]
+lto = true
+strip = true
+
+[[bench]]
+name = "frontend"
+path = "benchmarks/frontend.rs"
+harness = false

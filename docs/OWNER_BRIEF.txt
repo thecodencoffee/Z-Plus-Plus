@@ -1,0 +1,3730 @@
+Worked for 1m 15s
+
+Yes. This version goes much deeper: compiler internals, grammar ownership, lexer behavior, AST/HIR/MIR, native compilation, runtime, standard library, FFI, package architecture, diagnostics, .z file association, red Z branding, VS Code/LSP integration, testing, CI, security, performance, bootstrapping, and strict anti-fake requirements.
+
+Most importantly, I am not inventing Z++ syntax for variables/functions/loops behind your back. The implementation must support those concepts eventually, but their English syntax remains under your control.
+
+Z++ — PRODUCTION-GRADE PROGRAMMING LANGUAGE MASTER ENGINEERING SPECIFICATION
+
+Build a genuine, independent, production-grade general-purpose programming language named Z++.
+
+This project must be approached as language/compiler engineering, not as a demonstration, classroom interpreter, regex project, chatbot, AI wrapper, command-matching system, transpiler pretending to be a language, or collection of predefined sentences.
+
+Z++ must ultimately be capable of supporting serious software development while maintaining its central design philosophy:
+
+«Programming should be easy to understand, easy to think about, easy to write, and easy to debug without sacrificing serious computational capability.»
+
+The surface syntax of Z++ is English-oriented. However, Z++ is NOT natural-language prompting.
+
+Z++ must have deterministic lexical rules, deterministic grammar, deterministic semantics, deterministic error behavior, a real compiler/runtime architecture, real tooling, real source files, real editor support, and a path toward building actual native applications.
+
+The user must eventually be able to write programs that the creators of Z++ never anticipated.
+
+Do not fake capabilities.
+
+Do not create mocked compiler stages that simply print expected output.
+
+Do not hardcode example programs.
+
+Do not claim an application-development capability unless the underlying compiler/runtime/library functionality actually exists.
+
+---
+
+1. OFFICIAL LANGUAGE IDENTITY
+
+The programming language is named:
+
+Z++
+
+The official source-file extension is:
+
+.z
+
+The official command-line executable is:
+
+z++
+
+Therefore the canonical way to execute a Z++ source file is:
+
+z++ main.z
+
+This behavior is mandatory.
+
+For example:
+
+C:\Projects\HelloZ> z++ main.z
+
+must invoke the actual Z++ toolchain, load "main.z", validate it, compile/execute it according to the Z++ execution model, and return the correct process exit status.
+
+Do not rename the executable to:
+
+zpp
+zplus
+zlang
+zcompiler
+
+for the public user-facing command.
+
+Internal project/library names may use filesystem-safe identifiers when required, but the public language command remains:
+
+z++
+
+The official language display name in editors must be:
+
+Z++
+
+not:
+
+Z Plus Plus
+ZPP
+Z Language
+Plain Text
+
+unless an internal identifier is technically required.
+
+---
+
+2. OFFICIAL VISUAL IDENTITY
+
+Z++ uses a red Z logo.
+
+Files ending in ".z" should visually appear as Z++ source files rather than generic unknown files wherever platform/editor support allows it.
+
+For example:
+
+main.z
+math.z
+graphics.z
+server.z
+
+should use the official red Z icon.
+
+Create proper icon assets rather than depending on emoji or Unicode characters.
+
+Maintain vector and raster versions where necessary.
+
+The branding assets should include at least an SVG master and appropriate platform icon formats generated from that master.
+
+Do not use another programming language's logo.
+
+Do not use Python, C++, JavaScript, Rust, Java, or VS Code branding as the Z++ file icon.
+
+The visual identity should clearly belong to Z++.
+
+---
+
+3. THE MOST IMPORTANT ARCHITECTURAL RULE
+
+Z++ MUST BE A PROGRAMMING LANGUAGE.
+
+It must NOT work like:
+
+source sentence
+      ↓
+search predefined database
+      ↓
+find closest stored sentence
+      ↓
+return stored answer
+
+It must NOT work like:
+
+source sentence
+      ↓
+send to AI
+      ↓
+AI guesses meaning
+      ↓
+generate Python
+      ↓
+execute Python
+
+It must NOT work like:
+
+if line == "Find inequalities of 2x+1 > 0.":
+    print("x > -0.5")
+
+It must NOT contain thousands of patterns such as:
+
+"Create calculator."
+"Create website."
+"Find equation."
+"Make window."
+"Open application."
+
+mapped to predefined functions.
+
+That would not satisfy this specification.
+
+Z++ must instead understand reusable language structure.
+
+The architecture must fundamentally resemble:
+
+Z++ SOURCE
+     │
+     ▼
+SOURCE MANAGER
+     │
+     ▼
+LEXER
+     │
+     ▼
+TOKEN STREAM
+     │
+     ▼
+PARSER
+     │
+     ▼
+ABSTRACT SYNTAX TREE
+     │
+     ▼
+SEMANTIC ANALYSIS
+     │
+     ▼
+TYPED / LOWERED REPRESENTATION
+     │
+     ▼
+INTERMEDIATE REPRESENTATION
+     │
+     ▼
+OPTIMIZATION
+     │
+     ▼
+CODE GENERATION
+     │
+     ▼
+RUNTIME / NATIVE PROGRAM
+
+The programmer creates new programs by combining language constructs.
+
+That composability is mandatory.
+
+---
+
+4. ABSOLUTE NO-AI REQUIREMENT
+
+Artificial intelligence must NOT be needed to parse, compile, understand, validate, or execute Z++.
+
+The core Z++ toolchain must work offline.
+
+Do not use:
+
+OpenAI
+ChatGPT
+Anthropic
+Claude
+Gemini
+LLMs
+local language models
+embeddings
+semantic vector search
+NLP sentence classification
+prompt engineering
+AI code generation
+
+inside the normal compiler pipeline.
+
+Do not attempt to solve ambiguous syntax by asking an AI what the programmer probably intended.
+
+When source code violates Z++ grammar, produce a compiler diagnostic.
+
+Z++ programs themselves may eventually be used to create machine-learning or AI applications through mathematics, computation, libraries, GPU interfaces, FFI, or dedicated ML libraries.
+
+That is completely separate from the Z++ compiler itself.
+
+The rule is:
+
+AI written USING Z++       → allowed as a language capability
+
+AI required TO RUN Z++     → prohibited
+
+---
+
+5. Z++ LANGUAGE DESIGN AUTHORITY
+
+Do not invent major Z++ syntax without explicit authorization.
+
+The compiler engineering and the Z++ language design must be separated.
+
+Maintain an official language specification directory such as:
+
+spec/
+    accepted/
+    proposals/
+    grammar/
+    semantics/
+    diagnostics/
+
+There must be a clear difference between:
+
+ACCEPTED Z++ SYNTAX
+
+and:
+
+PROPOSED / UNDECIDED Z++ SYNTAX
+
+Only accepted syntax should be parsed as official Z++.
+
+Do not secretly decide how variables, functions, loops, classes, imports, async operations, objects, error handling, or other major constructs look merely because another language uses a particular syntax.
+
+Those concepts are necessary for a general-purpose language, but their surface syntax belongs to the Z++ language owner.
+
+Compiler infrastructure may be prepared for them internally.
+
+For example, internal compiler structures may contain concepts such as:
+
+VariableDeclaration
+FunctionDeclaration
+ConditionalExpression
+LoopExpression
+FunctionCall
+ReturnStatement
+ModuleImport
+TypeDeclaration
+
+but they must not automatically become public Z++ syntax until their grammar has been accepted.
+
+---
+
+6. CURRENT LOCKED Z++ RULES
+
+The following rules are currently official.
+
+They must not be changed unless the language owner changes the specification later.
+
+6.1 Source files
+
+Z++ source files use:
+
+.z
+
+Example:
+
+main.z
+
+---
+
+7. NORMAL LINES END WITH A FULL STOP
+
+A normal executable Z++ line must end using:
+
+.
+
+The full stop is a real syntax token.
+
+It is not decorative punctuation.
+
+Example:
+
+Find inequalities of 2x+1 > 0.
+
+is valid according to the current rule.
+
+The following:
+
+Find inequalities of 2x+1 > 0
+
+must be rejected because the line is missing its terminating full stop.
+
+The diagnostic must identify the location and expected token.
+
+For example:
+
+error[Z1001]: expected "." at the end of the statement
+ --> main.z:1:31
+
+1 | Find inequalities of 2x+1 > 0
+  |                               ^ expected "."
+
+Do not silently insert the period during execution.
+
+The compiler may offer a suggestion, but invalid source remains invalid source.
+
+---
+
+8. TITLES USING "#"
+
+Z++ allows title lines.
+
+Example:
+
+# Mathematics
+
+A title may also contain a final full stop:
+
+# Mathematics.
+
+Both must be legal:
+
+# Mathematics
+
+and:
+
+# Mathematics.
+
+Therefore titles are an explicit exception to the normal mandatory-period rule.
+
+A title must begin with:
+
+#
+
+Do not require the title's final period.
+
+Do not reject the title because a final period exists.
+
+At the current stage, titles should be represented structurally in the syntax tree but treated as non-executable source organization/metadata unless future Z++ specifications assign additional semantics.
+
+Do not simply delete them before parsing.
+
+Preserving them in the syntax tree allows future tooling, documentation generation, outline views, formatting, editor navigation, and source metadata.
+
+---
+
+9. ENGLISH-ORIENTED GRAMMAR
+
+Z++ uses English words as meaningful syntax.
+
+For example:
+
+Find inequalities of 2x+1 > 0.
+
+should not be stored as one command.
+
+The compiler should recognize structure conceptually similar to:
+
+Find
+inequalities
+of
+2x
++
+1
+>
+0
+.
+
+The keywords/connectors and expression must form a grammar production.
+
+Conceptually:
+
+Find
+    ↓
+operation
+
+inequalities
+    ↓
+requested mathematical operation
+
+of
+    ↓
+grammar connector
+
+2x+1 > 0
+    ↓
+mathematical expression
+
+.
+    ↓
+statement terminator
+
+The same grammar must therefore support another valid expression without adding another predefined sentence.
+
+For example:
+
+Find inequalities of 18x+7 > 2.
+
+must pass through the same grammar mechanism.
+
+There must not be an entry specifically containing that complete sentence.
+
+---
+
+10. INITIAL FORMAL GRAMMAR
+
+Maintain the grammar in a proper specification.
+
+The first grammar may conceptually begin with something resembling:
+
+Program
+    := Line*
+
+Line
+    := BlankLine
+     | TitleLine
+     | StatementLine
+
+TitleLine
+    := "#" RequiredSpace TitleText OptionalPeriod
+
+StatementLine
+    := Statement "."
+
+Statement
+    := FindInequalityStatement
+     | FutureAcceptedStatement
+
+FindInequalityStatement
+    := "Find"
+       RequiredSpace
+       "inequalities"
+       RequiredSpace
+       "of"
+       RequiredSpace
+       InequalityExpression
+
+This is an initial formal representation of the currently approved example, not permission to invent unrelated grammar.
+
+The implementation may use a grammar format different from the pseudogrammar above, but there must be one canonical language grammar.
+
+Do not make parser behavior exist only implicitly in code.
+
+Compiler behavior and language specification must remain synchronized.
+
+---
+
+11. WORDS MUST BE TOKENIZED, NOT SENTENCE-MATCHED
+
+The lexer must recognize lexical units.
+
+At minimum, its architecture must distinguish:
+
+keywords
+identifiers/words
+numbers
+string/text literals
+operators
+punctuation
+commas
+full stops
+hash signs
+line boundaries
+whitespace/trivia
+invalid characters
+
+For:
+
+Find inequalities of 2x+1 > 0.
+
+an approximate token stream could conceptually resemble:
+
+KW_FIND
+KW_INEQUALITIES
+KW_OF
+INTEGER(2)
+IDENTIFIER(x)
+PLUS
+INTEGER(1)
+GREATER_THAN
+INTEGER(0)
+PERIOD
+NEWLINE/EOF
+
+This representation is only illustrative.
+
+The compiler implementation should have strongly defined token types instead of passing raw strings throughout the entire pipeline.
+
+---
+
+12. WHITESPACE IS IMPORTANT
+
+Z++ must properly understand required separation between English words.
+
+For example:
+
+Find inequalities of 2x+1 > 0.
+
+is structurally different from:
+
+Find inequalitiesof 2x+1 > 0.
+
+Do not simply remove all whitespace.
+
+Do not normalize the entire file into one string.
+
+Do not implement parsing through:
+
+source.split(" ")
+
+either.
+
+Whitespace requires proper lexical handling.
+
+The lexer must retain exact source spans so the parser can distinguish where tokens begin and end.
+
+Where Z++ grammar requires separation between English words, missing required whitespace should produce a useful diagnostic.
+
+For example:
+
+error[Z1004]: expected a space before "of"
+ --> main.z:1:19
+
+1 | Find inequalitiesof 2x+1 > 0.
+  |                   ^^
+
+Do not claim the diagnostic text above is permanently standardized unless it is added to the accepted diagnostic specification, but implement equivalent precision.
+
+---
+
+13. COMMAS
+
+The comma:
+
+,
+
+is part of the Z++ punctuation system.
+
+The lexer must recognize it as its own token.
+
+Future grammatical constructs may require commas.
+
+The compiler therefore needs to distinguish:
+
+COMMA
+
+from arbitrary characters.
+
+When the grammar requires a comma and one is missing, diagnostics should be capable of reporting the exact missing punctuation.
+
+When a comma appears somewhere the grammar does not allow, report an unexpected-token error.
+
+Do NOT randomly assign a global meaning to commas before specific grammar rules are accepted.
+
+---
+
+14. QUOTED WORDS AND TEXT
+
+Z++ must be designed to represent textual values.
+
+Quoted text such as:
+
+"word"
+
+must be lexically representable as text/string data rather than being confused with Z++ keywords.
+
+The lexer must correctly handle periods and commas inside quoted text.
+
+For example, a full stop contained inside:
+
+"Hello."
+
+must NOT automatically terminate the Z++ statement.
+
+The statement terminator is a period occurring in syntactically relevant source outside a quoted literal.
+
+The lexer must therefore understand lexical state.
+
+Do not detect line termination by simply calling:
+
+line.ends_with(".")
+
+without tokenization.
+
+That implementation would fail as Z++ evolves.
+
+---
+
+15. PERIOD VERSUS DECIMAL POINT
+
+This is an essential lexer requirement.
+
+Z++ uses "." as its normal statement terminator.
+
+Mathematics also requires decimal numbers.
+
+Therefore:
+
+3.14
+
+must be recognized as a numeric literal containing a decimal point.
+
+A line such as:
+
+... 3.14.
+
+must be tokenized conceptually as:
+
+FLOAT(3.14)
+PERIOD
+
+and NOT as:
+
+INTEGER(3)
+PERIOD
+INTEGER(14)
+PERIOD
+
+or an invalid ambiguous token.
+
+The lexer needs deterministic lookahead rules.
+
+Add extensive tests covering:
+
+0.
+0.5.
+10.25.
+100.0001.
+"Version 1.0.".
+
+where appropriate to approved grammar.
+
+Period handling must be lexical, contextual, and test-driven.
+
+---
+
+16. MATHEMATICS IS A REAL LANGUAGE FEATURE
+
+Mathematical capability is part of Z++.
+
+Do not implement it through host-language "eval()".
+
+The Z++ compiler must own its mathematical expression representation.
+
+Create a proper mathematical expression AST.
+
+Conceptually:
+
+2x + 1 > 0
+
+could become:
+
+Inequality
+├── left
+│   └── Add
+│       ├── Multiply
+│       │   ├── Number(2)
+│       │   └── Symbol(x)
+│       └── Number(1)
+├── comparator: >
+└── right
+    └── Number(0)
+
+The exact AST implementation is an engineering choice.
+
+The important requirement is that the expression has structure.
+
+Never retain the entire mathematical expression as a string and pass it directly to another language's "eval()".
+
+---
+
+17. IMPLICIT MATHEMATICAL MULTIPLICATION
+
+The existing Z++ example explicitly uses:
+
+2x
+
+Therefore the parser must understand at least the approved mathematical form of a numeric coefficient directly followed by a mathematical symbol.
+
+For the current grammar:
+
+2x
+
+represents multiplication between "2" and "x".
+
+Internally:
+
+2x
+
+becomes equivalent mathematical structure to:
+
+Multiply(Number(2), Symbol(x))
+
+Do not require the user to rewrite the existing official example as:
+
+2*x
+
+because that would contradict the established Z++ syntax.
+
+However, do not automatically invent every possible form of implicit multiplication.
+
+For example:
+
+2(x+1)
+xy
+(x+1)(x-1)
+
+must be considered separate language-design decisions unless explicitly accepted.
+
+Architect the parser so those forms can be supported later without rewriting the entire expression parser.
+
+---
+
+18. EXPRESSION PARSER
+
+Do not parse mathematics using large regular expressions.
+
+Implement an actual expression parser.
+
+A Pratt parser or precedence-climbing parser is appropriate.
+
+The architecture needs to support precedence, associativity, prefix operations, infix operations, grouping, symbols, literals, and comparisons.
+
+Maintain precedence in one well-defined location rather than scattering precedence conditions throughout the parser.
+
+The expression subsystem must be extensible enough to eventually handle more mathematical expressions as the Z++ specification develops.
+
+Malformed expressions must report syntax diagnostics rather than crashing.
+
+---
+
+19. EXACT MATHEMATICAL ARITHMETIC
+
+When solving symbolic mathematics such as inequalities, avoid unnecessary floating-point loss.
+
+For example:
+
+2x+1 > 0.
+
+mathematically results in:
+
+x > -1/2
+
+The internal symbolic mathematics layer should prefer exact integer/rational representations when exact algebra is possible.
+
+Do not internally convert everything to IEEE floating-point numbers immediately.
+
+Use exact arithmetic where the operation requires exact symbolic results.
+
+Floating-point values remain necessary for general computation, but symbolic algebra and numeric runtime computation are different responsibilities.
+
+---
+
+20. THE "Find inequalities of" FEATURE MUST BE REAL
+
+The example:
+
+Find inequalities of 2x+1 > 0.
+
+must not be hardcoded.
+
+Implement an actual inequality-analysis pipeline.
+
+For the first supported mathematical scope, implement at least a mathematically correct solver for the subset explicitly supported by the language.
+
+For linear single-variable inequalities, the engine should conceptually:
+
+1. Parse both sides into mathematical ASTs.
+2. Normalize expressions.
+3. Identify variables.
+4. Collect coefficients.
+5. Preserve exact arithmetic.
+6. Move variable terms appropriately.
+7. Move constants appropriately.
+8. Handle division by negative coefficients by reversing inequality direction.
+9. Detect impossible or universally true inequalities when supported.
+10. Produce a structured solution object.
+11. Render the solution through the Z++ output system.
+
+The solver itself must operate on structured expressions.
+
+Do not special-case numbers from demonstration examples.
+
+---
+
+21. COMPILER SOURCE MANAGEMENT
+
+Create a dedicated source-management layer.
+
+Every loaded source file must have an internal source identifier.
+
+The compiler must track:
+
+file path
+UTF-8 source contents
+byte offset
+line number
+column number
+token span
+AST node span
+
+A source span should be capable of representing:
+
+start offset
+end offset
+source file
+
+Line/column information can then be calculated efficiently.
+
+Every token and significant AST node should retain source-location information.
+
+This enables professional diagnostics.
+
+Do not discard source locations after lexing.
+
+---
+
+22. UTF-8 SOURCE FILES
+
+Z++ source should use UTF-8.
+
+The compiler must correctly distinguish byte offsets from displayed character columns where necessary.
+
+Do not assume every character occupies one byte.
+
+English-oriented keywords may initially use defined ASCII spellings, but strings, titles, filenames, and future identifiers should not be corrupted because they contain Unicode.
+
+Invalid UTF-8 input must produce a controlled compiler error rather than a crash.
+
+---
+
+23. LEXER ARCHITECTURE
+
+The lexer must be implemented as its own compiler subsystem.
+
+It should expose an API conceptually similar to:
+
+SourceFile → TokenStream + LexicalDiagnostics
+
+Tokens must contain:
+
+token kind
+source span
+optional literal/value data
+
+Do not make the parser repeatedly slice arbitrary source strings and reinterpret lexical structure itself.
+
+The lexer should be independently testable.
+
+Test individual tokenization behavior without requiring the full compiler.
+
+---
+
+24. PARSER ARCHITECTURE
+
+Implement a real parser consuming the token stream.
+
+For Z++'s English-oriented grammar, a handwritten recursive-descent parser combined with an expression parser is likely appropriate because it provides excellent diagnostic control.
+
+Do not make parser behavior depend on fuzzy word matching.
+
+Do not accept grammatically invalid statements because they "look close enough."
+
+The parser should conceptually expose:
+
+TokenStream
+    ↓
+Parser
+    ↓
+AST + ParseDiagnostics
+
+The parser must not panic on ordinary invalid source code.
+
+Invalid source code is expected user input.
+
+Return diagnostics and recover where possible.
+
+---
+
+25. ERROR RECOVERY
+
+A production parser needs recovery.
+
+If one line contains an error, the compiler should attempt to continue at a safe synchronization boundary so additional independent errors can also be reported.
+
+Because normal Z++ lines terminate using ".", the full stop and physical newline can become useful synchronization information.
+
+Recovery must be careful not to cause dozens of meaningless cascading errors.
+
+For example, if one required period is missing, avoid reporting every subsequent token as broken when a sensible recovery point exists.
+
+---
+
+26. ABSTRACT SYNTAX TREE
+
+Create a strongly structured AST.
+
+Do not represent the entire program as generic dictionaries or untyped JSON objects inside the compiler.
+
+Representative internal AST categories may include:
+
+Program
+Title
+Statement
+Expression
+NumberLiteral
+StringLiteral
+SymbolExpression
+BinaryExpression
+ComparisonExpression
+FindInequalitiesStatement
+
+As future accepted syntax grows, the AST can grow appropriately.
+
+Every significant AST node should carry its source span.
+
+Keep AST structure independent from pretty-printing.
+
+---
+
+27. CST VERSUS AST
+
+Strongly consider preserving a Concrete Syntax Tree or equivalent lossless syntax representation for tooling.
+
+The compiler's semantic AST can discard some trivia, but editor tooling, formatting, refactoring, and precise diagnostics benefit from retaining:
+
+whitespace
+punctuation
+comments when comments are eventually defined
+exact token text
+titles
+source ordering
+
+Do not make future formatter/editor development impossible by throwing away all syntax trivia.
+
+A layered structure such as:
+
+tokens
+   ↓
+lossless syntax tree
+   ↓
+semantic AST
+
+is acceptable.
+
+A simpler implementation is acceptable initially only if source fidelity remains recoverable.
+
+---
+
+28. SEMANTIC ANALYSIS
+
+Parsing only determines grammatical structure.
+
+Z++ must have a separate semantic-analysis stage.
+
+Eventually this stage will be responsible for concepts including:
+
+name resolution
+scope
+symbol declarations
+type checking
+function resolution
+module resolution
+constant evaluation
+valid operation checking
+control-flow validation
+
+Do not mix every semantic rule directly into parser functions.
+
+Keep:
+
+syntax validity
+
+separate from:
+
+semantic validity
+
+For example, code can be grammatically valid but reference something that does not exist.
+
+That should eventually be a semantic error, not a parser crash.
+
+---
+
+29. TYPE-SYSTEM INFRASTRUCTURE
+
+A serious general-purpose language needs a consistent value/type model.
+
+However, the public Z++ syntax for declaring types has not yet been approved.
+
+Therefore create an internal type-system architecture without inventing the final public spelling.
+
+The compiler should eventually be capable of representing types such as:
+
+integer
+floating-point
+boolean
+text/string
+collections
+functions
+user-defined data
+references/resources
+platform/native handles
+
+but do not expose arbitrary syntax for those types until approved.
+
+Separate:
+
+TypeId
+TypeRepresentation
+TypeChecking
+TypeInference
+
+from the source-level syntax.
+
+This prevents the compiler architecture from becoming tied to an early accidental syntax decision.
+
+---
+
+30. LOWERED REPRESENTATION
+
+Do not generate machine code directly from the raw parser AST.
+
+Introduce at least one lowered semantic representation.
+
+A professional pipeline should move conceptually toward:
+
+AST
+ ↓
+HIR
+ ↓
+MIR / IR
+ ↓
+backend
+
+The exact number of representations depends on implementation complexity.
+
+A High-Level Intermediate Representation can contain semantically resolved operations.
+
+A lower-level IR can make control flow, values, calls, and operations explicit before native code generation.
+
+This architecture makes optimization, diagnostics, alternate backends, and future self-hosting significantly easier.
+
+---
+
+31. NATIVE COMPILATION
+
+Z++ is not intended to remain merely a tree-walking educational interpreter.
+
+Design the production toolchain for native compilation.
+
+A suitable architecture is:
+
+Z++ source
+   ↓
+Z++ frontend
+   ↓
+Z++ semantic IR
+   ↓
+Z++ lower-level IR
+   ↓
+native backend
+   ↓
+object code
+   ↓
+linker
+   ↓
+native executable
+
+Using LLVM as a production backend is acceptable because LLVM is compiler infrastructure, not another programming language and not AI.
+
+If LLVM is used, Z++ should lower its own semantic model into LLVM IR and then use LLVM for target-specific optimization/code generation.
+
+Do not generate Python source and run Python.
+
+Do not generate JavaScript and call Node as the primary execution model.
+
+Do not pretend generated source code in another high-level language is Z++ native compilation.
+
+---
+
+32. BACKEND ABSTRACTION
+
+Do not couple every frontend component directly to LLVM-specific APIs.
+
+Create a code-generation abstraction.
+
+For example:
+
+Frontend
+   ↓
+Z++ IR
+   ↓
+Backend Interface
+   ├── Native backend
+   ├── future WASM backend
+   └── future additional targets
+
+This preserves long-term flexibility.
+
+A single production native backend is enough initially, but the frontend should not require complete redesign to support another backend.
+
+---
+
+33. Z++ RUNTIME
+
+Some language operations require runtime support.
+
+Create a dedicated runtime rather than placing everything inside compiler code.
+
+The runtime may eventually contain functionality for:
+
+memory management
+text representation
+collection support
+I/O
+filesystem interaction
+runtime errors
+process integration
+threading/concurrency primitives
+platform abstractions
+native resource handles
+
+The exact behavior depends on future Z++ semantic decisions.
+
+Keep compiler and runtime responsibilities clear.
+
+---
+
+34. RUNTIME ABI
+
+Define a versioned internal runtime ABI.
+
+Compiler-generated code must call well-defined runtime symbols where runtime assistance is necessary.
+
+Do not allow arbitrary compiler modules to depend on unstable runtime internals.
+
+Version important runtime contracts.
+
+Designing an ABI deliberately now will greatly reduce compatibility problems later.
+
+---
+
+35. MEMORY MANAGEMENT MUST BE DELIBERATE
+
+Do not casually choose a memory model by accident.
+
+Z++ eventually needs an explicit policy for:
+
+stack values
+heap allocation
+resource lifetime
+strings
+collections
+native objects
+FFI objects
+
+Do not hide severe memory leaks behind process termination.
+
+Do not implement unsafe global object registries merely because they are easy.
+
+The exact user-facing memory model remains a Z++ language-design decision.
+
+The compiler/runtime architecture should allow that decision to be made deliberately.
+
+---
+
+36. GENERAL-PURPOSE CAPABILITY
+
+Z++ is intended to become general-purpose.
+
+That does not mean hardcoding:
+
+Create an app.
+Create AI.
+Create APK.
+Create website.
+
+A general-purpose language becomes powerful because fundamental facilities compose.
+
+Z++ must therefore evolve toward infrastructure capable of supporting:
+
+mathematics
+text processing
+files
+directories
+processes
+networking
+data structures
+serialization
+concurrency
+graphics
+GUI
+databases
+web servers
+client networking
+cryptography
+native libraries
+multimedia
+scientific computing
+machine learning libraries
+system APIs
+
+These capabilities belong in language constructs, standard libraries, packages, bindings, and platform integrations.
+
+Users must be able to combine them in ways the language authors never predicted.
+
+---
+
+37. APPLICATION DEVELOPMENT
+
+Z++ must eventually be capable of building real desktop applications.
+
+That requires more than a command called "Create app."
+
+A real application-development path requires:
+
+native compilation
+event loops
+windows
+input events
+graphics
+text rendering
+filesystem access
+threads/tasks
+networking
+native platform integration
+packaging
+
+Provide these through appropriate libraries and runtime interfaces.
+
+Do not claim desktop-app support until a real Z++ application can create and operate an actual native or supported cross-platform window.
+
+---
+
+38. MOBILE AND APK SUPPORT
+
+The long-term architecture must permit Z++ programs to target mobile platforms.
+
+For Android, APK creation is not simply a syntax feature.
+
+A genuine implementation requires an Android-compatible target toolchain, native libraries/runtime, Android packaging integration, manifest/resources handling, and an appropriate application framework.
+
+Design the compiler/backend/runtime so an Android target can eventually exist.
+
+Do not fake an APK by renaming another file to ".apk".
+
+Do not report Android support as complete until an actual generated application can install and execute on Android.
+
+---
+
+39. WEB DEVELOPMENT
+
+Web capability should come from actual protocols/runtime libraries.
+
+A Z++ backend should eventually be capable of:
+
+TCP networking
+HTTP handling
+TLS through a secure implementation
+request parsing
+response writing
+routing libraries
+serialization
+WebSockets where supported
+database clients
+
+Do not implement "website support" as a predefined HTML generator and call the language complete.
+
+If a future WebAssembly backend is added, Z++ can additionally target browsers through proper WASM compilation.
+
+---
+
+40. GRAPHICS
+
+Graphics support must be real.
+
+Architect Z++ so libraries can bind to native graphics APIs or portable graphics libraries.
+
+Potential backend integrations may include platform graphics systems, Vulkan, OpenGL, WebGPU, or equivalent technologies, but do not force all graphics into the compiler core.
+
+The compiler should provide the language and FFI/runtime foundation.
+
+Graphics should primarily belong to libraries.
+
+This allows developers to create graphical applications the Z++ creators never explicitly programmed.
+
+---
+
+41. AI DEVELOPMENT USING Z++
+
+Z++ itself contains no AI dependency.
+
+However, the language architecture must be powerful enough that developers can eventually implement or call:
+
+matrix operations
+tensor operations
+numerical computation
+GPU compute
+model inference
+ML libraries
+native ML frameworks
+
+through Z++ libraries and FFI.
+
+That is how Z++ can be used to build AI without becoming AI-powered itself.
+
+Do not confuse:
+
+Z++ language implementation
+
+with:
+
+applications built in Z++
+
+---
+
+42. SYSTEM AND SECURITY SOFTWARE
+
+Z++ should not be artificially restricted to educational applications.
+
+Its runtime/library architecture should support legitimate low-level and security-related software through general-purpose facilities such as:
+
+networking
+binary data
+files
+process information
+cryptographic libraries
+protocol implementations
+system APIs
+native interoperability
+
+These must be genuine APIs rather than predefined cyber commands.
+
+The language should remain a general programming tool.
+
+---
+
+43. FOREIGN FUNCTION INTERFACE
+
+A serious language ecosystem needs interoperability.
+
+Design a stable FFI layer.
+
+At minimum, prioritize interoperability with the C ABI because a massive number of operating-system and native libraries expose C-compatible interfaces.
+
+The compiler should eventually support:
+
+calling native functions
+passing supported primitive values
+strings through defined representations
+native pointers/handles through controlled abstractions
+struct-like ABI-compatible data
+loading dynamic libraries
+
+Do not make FFI implementation dependent on unsafe string command execution.
+
+FFI behavior must be documented and tested.
+
+---
+
+44. STANDARD LIBRARY ARCHITECTURE
+
+Do not dump every standard-library feature into one giant module.
+
+Create a modular standard library.
+
+Conceptually it may eventually contain areas such as:
+
+core
+math
+text
+collections
+io
+files
+path
+time
+process
+network
+threading/concurrency
+encoding
+serialization
+system
+
+Names shown here represent engineering areas, not mandatory final Z++ import syntax.
+
+The language owner must control how modules are spelled and imported.
+
+Compiler intrinsics should be kept minimal.
+
+If functionality can reasonably exist in the standard library rather than the compiler, prefer the library.
+
+---
+
+45. PACKAGE ECOSYSTEM
+
+Architect for third-party packages from the beginning even if the public package manager is not implemented during the earliest milestone.
+
+A package must ultimately be capable of containing:
+
+Z++ source
+native libraries
+metadata
+version information
+dependencies
+target-specific components
+
+Dependency resolution must eventually be deterministic and lockable.
+
+Do not invent the final package command syntax unless approved.
+
+However, ensure that module resolution and compiler architecture do not assume every source file belongs to one flat directory.
+
+---
+
+46. PROJECT STRUCTURE
+
+Use a professional monorepo organization.
+
+A strong structure could resemble:
+
+z-plus-plus/
+│
+├── compiler/
+│   ├── source/
+│   ├── lexer/
+│   ├── syntax/
+│   ├── parser/
+│   ├── ast/
+│   ├── semantic/
+│   ├── hir/
+│   ├── ir/
+│   ├── optimization/
+│   └── codegen/
+│
+├── runtime/
+│
+├── stdlib/
+│
+├── cli/
+│
+├── lsp/
+│
+├── editor/
+│   └── vscode/
+│
+├── installer/
+│   ├── windows/
+│   ├── linux/
+│   └── macos/
+│
+├── branding/
+│   └── red-z-logo/
+│
+├── spec/
+│   ├── accepted/
+│   ├── proposals/
+│   ├── grammar/
+│   ├── semantics/
+│   └── diagnostics/
+│
+├── tests/
+│   ├── lexer/
+│   ├── parser/
+│   ├── semantic/
+│   ├── math/
+│   ├── compiler/
+│   ├── runtime/
+│   ├── cli/
+│   ├── integration/
+│   └── regression/
+│
+├── examples/
+│
+├── benchmarks/
+│
+├── scripts/
+│
+├── docs/
+│
+└── README.md
+
+Exact implementation-language conventions may change this organization, but preserve clear architectural boundaries.
+
+Do not create one enormous source file.
+
+---
+
+47. IMPLEMENTATION LANGUAGE
+
+Use a production-suitable systems language for the initial Z++ implementation.
+
+Rust is preferred for the first compiler/toolchain implementation because it provides memory safety, strong type modeling, excellent parser/compiler ecosystem support, cross-platform capabilities, native performance, and strong tooling.
+
+The compiler itself must still remain Z++.
+
+Using Rust to bootstrap the first compiler does not make Z++ a Rust wrapper.
+
+Long term, once Z++ becomes sufficiently capable, self-hosting can be considered.
+
+Do not rewrite the initial compiler as loose Python scripts simply because Python development is faster.
+
+---
+
+48. CLI ARCHITECTURE
+
+The mandatory command is:
+
+z++ main.z
+
+This must work.
+
+The CLI should internally follow approximately:
+
+arguments
+   ↓
+resolve source
+   ↓
+load source
+   ↓
+compile/check
+   ↓
+if errors:
+    render diagnostics
+    return failure code
+else:
+    execute generated program
+    return program exit code
+
+Additional professional CLI operations can be implemented around this core, such as checking, building, version reporting, and formatting, but do not remove or replace direct execution.
+
+For example:
+
+z++ main.z
+
+must always remain a first-class workflow.
+
+---
+
+49. DIRECT EXECUTION MODEL
+
+When the user runs:
+
+z++ main.z
+
+a production design may:
+
+1. Compile the source.
+2. Create or reuse valid build artifacts.
+3. Link the executable/runtime.
+4. Execute the generated program.
+5. Forward standard input/output/error.
+6. Return the program's exit code.
+
+Do not create a fake interpreter solely to make the command appear to work.
+
+Development execution may use cached native compilation or an officially supported VM/backend later, but execution semantics must remain Z++ semantics.
+
+---
+
+50. BUILD MODE
+
+Provide a proper way to produce a distributable program.
+
+The compiler architecture should support conceptually:
+
+Z++ source
+     ↓
+compile
+     ↓
+native executable
+
+A built executable should not require the original ".z" source at runtime unless explicitly designed that way.
+
+For Windows, native applications should ultimately produce real Windows executables.
+
+For supported Unix platforms, produce appropriate native binaries.
+
+---
+
+51. COMPILATION CACHE
+
+As Z++ grows, recompiling everything for every execution will hurt developer experience.
+
+Architect a cache around content hashes and compiler-version information.
+
+Cache invalidation must consider at least:
+
+source changes
+compiler version
+target
+optimization mode
+dependency changes
+runtime ABI changes
+
+Never use stale cached binaries when relevant compiler inputs changed.
+
+---
+
+52. DIAGNOSTIC ENGINE
+
+The error system is a major Z++ feature.
+
+Z++ is intended to reduce confusion.
+
+Its diagnostics therefore need to be among the strongest parts of the project.
+
+Create a centralized diagnostic engine rather than manually printing errors from random compiler functions.
+
+A diagnostic should support:
+
+severity
+error code
+message
+primary source span
+secondary source spans
+notes
+help
+suggested correction when deterministic
+
+Example:
+
+error[Z1001]: expected "." at the end of this statement
+ --> main.z:2:31
+  |
+2 | Find inequalities of 2x+1 > 0
+  |                               ^ add "." here
+  |
+help: normal Z++ statements must end with a full stop
+
+This is the quality level expected.
+
+---
+
+53. SYNTAX ERRORS
+
+Z++ must detect malformed syntax.
+
+Important syntax-error categories include the already specified punctuation/separation rules:
+
+missing "."
+unexpected "."
+missing required ","
+unexpected ","
+missing required space
+unexpected token
+malformed expression
+unterminated quoted text
+invalid character
+unexpected end of file
+
+Do not convert these mistakes into successful execution through guessing.
+
+---
+
+54. ERROR CODES
+
+Give compiler diagnostics stable error codes.
+
+For example:
+
+Z1001
+Z1002
+Z1003
+
+Maintain an error-code registry.
+
+Do not arbitrarily reuse an error code for unrelated diagnostics.
+
+Documentation should eventually allow users to look up:
+
+Z1001
+
+and understand the error in detail.
+
+---
+
+55. NO COMPILER CRASHES FOR BAD USER CODE
+
+Invalid Z++ source is normal input.
+
+The compiler must not panic because the programmer forgot a period, wrote malformed mathematics, supplied an unknown token, or left a string unfinished.
+
+Use structured error handling.
+
+Compiler crashes are bugs.
+
+User source errors are diagnostics.
+
+Keep that distinction strict.
+
+---
+
+56. INTERNAL COMPILER ERRORS
+
+When the compiler itself reaches a supposedly impossible state, report a separate internal compiler error.
+
+For example:
+
+Z++ Internal Compiler Error
+
+Include enough debugging information in development builds while avoiding confusing ordinary users.
+
+Internal errors must be treated as bugs and covered with regression tests once discovered.
+
+---
+
+57. EXIT CODES
+
+CLI behavior should use meaningful process exit codes.
+
+At minimum distinguish successful execution from compilation failure and catastrophic toolchain failure.
+
+Document exit-code behavior.
+
+This matters for:
+
+IDEs
+CI systems
+build scripts
+automation
+package tooling
+
+---
+
+58. DEBUG INFORMATION
+
+Native compilation should eventually produce source-level debug information.
+
+A debugger needs to map generated instructions back to ".z" files and source locations.
+
+Design source spans and IR metadata with this future requirement in mind.
+
+Do not destroy source mapping during lowering.
+
+---
+
+59. OPTIMIZATION LEVELS
+
+The backend should support development and optimized builds.
+
+Do not optimize aggressively before correctness.
+
+The compiler should eventually support conceptual modes equivalent to:
+
+debug/development
+release/optimized
+
+Optimization must preserve Z++ language semantics.
+
+Never change observable program behavior simply to improve benchmark results.
+
+---
+
+60. PERFORMANCE PHILOSOPHY
+
+"Best overall" must be treated as an engineering target, not an unsupported marketing statement.
+
+Z++ should aim for a strong balance of:
+
+readability
+developer productivity
+compiler correctness
+runtime performance
+memory efficiency
+startup performance
+clear diagnostics
+cross-platform support
+tooling quality
+interoperability
+maintainability
+
+Do not fake benchmarks.
+
+Do not print performance claims without running real benchmarks.
+
+Create a "benchmarks/" suite and continuously measure performance as the language develops.
+
+---
+
+61. TESTING MUST BE FIRST-CLASS
+
+Do not treat tests as something added at the end.
+
+Every compiler layer needs independent tests.
+
+Lexer tests must verify token streams.
+
+Parser tests must verify syntax trees.
+
+Semantic tests must verify valid/invalid programs.
+
+Math tests must verify exact solutions.
+
+Code-generation tests must verify executable behavior.
+
+CLI tests must invoke the actual "z++" process.
+
+Integration tests must compile real ".z" files.
+
+Regression tests must be created for every fixed compiler bug.
+
+---
+
+62. GOLDEN DIAGNOSTIC TESTS
+
+Use snapshot/golden testing for diagnostics.
+
+For invalid source:
+
+Find inequalities of 2x+1 > 0
+
+the test should validate the exact diagnostic structure/rendering.
+
+This protects error quality from accidental regression.
+
+However, keep the diagnostic representation structured internally rather than comparing only arbitrary console strings.
+
+---
+
+63. COMPILER DIFFERENTIAL TESTING
+
+Where mathematical behavior can be verified independently, create oracle-based or property-based tests.
+
+For example, generated linear inequalities can be solved by the Z++ math engine and independently checked by substitution or algebraic invariants.
+
+Property testing can reveal edge cases that handcrafted examples miss.
+
+---
+
+64. FUZZ TESTING
+
+Fuzz the lexer and parser.
+
+Feed them random and malformed input.
+
+The expected result is:
+
+valid AST
+
+or:
+
+controlled diagnostics
+
+Never:
+
+crash
+hang
+memory corruption
+infinite loop
+
+This is especially important for a compiler that processes arbitrary source files.
+
+---
+
+65. REPRODUCIBLE BUILDS
+
+Where feasible, equivalent source/toolchain inputs should produce deterministic build output.
+
+Do not put random timestamps or unstable data inside compilation artifacts unless required and documented.
+
+Reproducibility helps with:
+
+debugging
+security
+CI
+distribution
+cache correctness
+
+---
+
+66. COMPILER SECURITY
+
+Never evaluate Z++ source inside the compiler using host-language "eval()".
+
+Never concatenate source values into shell commands without proper process APIs.
+
+Treat filenames and project paths as untrusted input.
+
+Do not allow malformed source to cause arbitrary memory access in the compiler.
+
+When loading native libraries or packages, use explicit resolution rules.
+
+Compiler engineering must follow secure coding practices.
+
+---
+
+67. STANDARD LIBRARY SECURITY
+
+Networking, filesystem, process, and cryptographic APIs must not silently execute arbitrary shell strings.
+
+Use typed operating-system APIs where possible.
+
+For cryptographic algorithms, prefer audited platform/library implementations rather than inventing cryptography from scratch.
+
+---
+
+68. MULTI-FILE COMPILATION
+
+Although the first demonstration can use:
+
+main.z
+
+the architecture must not assume a Z++ project always contains one file.
+
+A future project may contain many ".z" files.
+
+Compiler sessions therefore need a module/source graph capable of handling:
+
+multiple files
+dependencies
+source ownership
+incremental compilation
+duplicate declarations
+cycles where relevant
+
+The exact public import syntax is not yet defined and must not be invented without approval.
+
+---
+
+69. INCREMENTAL COMPILATION
+
+Prepare the compiler architecture for incremental compilation.
+
+Editor tooling should not require recompiling an entire massive project after every keystroke.
+
+At minimum, separate compiler phases and source units sufficiently that caching/incremental analysis can later be introduced cleanly.
+
+Do not prematurely implement an extremely complicated incremental engine before correctness, but avoid architecture that makes one impossible.
+
+---
+
+70. LANGUAGE SERVER
+
+Build an official Z++ Language Server using the Language Server Protocol.
+
+The LSP must share compiler frontend code.
+
+Do NOT create one parser for the compiler and a completely different regex parser for the editor.
+
+The same Z++ lexer/parser/semantic engine should power diagnostics.
+
+The language server should evolve toward:
+
+real-time syntax errors
+semantic errors
+hover information
+go to definition
+find references
+completion
+document symbols
+rename
+formatting integration
+signature information
+
+Only expose functionality that is actually implemented.
+
+---
+
+71. VS CODE EXTENSION
+
+Create an official Z++ VS Code extension.
+
+It must register:
+
+Display name: Z++
+Extension: .z
+
+When "main.z" opens, VS Code should recognize it as Z++, not Plain Text.
+
+The extension should provide syntax highlighting based on actual Z++ grammar.
+
+Do not simply highlight arbitrary English words.
+
+Initially highlight only accepted keywords/tokens.
+
+The extension must integrate with the Z++ Language Server for real diagnostics.
+
+---
+
+72. RED Z ICON IN VS CODE
+
+Bundle the red Z language icon.
+
+Use VS Code's supported language/file icon contribution mechanisms.
+
+A ".z" source file should visually identify itself as Z++ where VS Code permits.
+
+Do not hijack unrelated file icons.
+
+Do not force users to replace their entire icon theme merely to identify one language unless technically unavoidable.
+
+---
+
+73. RUN Z++ FROM VS CODE
+
+Provide a command equivalent to:
+
+Run Z++ File
+
+It should invoke the actual installed/local Z++ toolchain.
+
+Conceptually:
+
+z++ current-file.z
+
+Do not duplicate compiler functionality in TypeScript inside the extension.
+
+The extension is tooling.
+
+The Z++ executable is the compiler/toolchain.
+
+---
+
+74. ERROR UNDERLINES IN VS CODE
+
+When the compiler reports:
+
+missing "."
+
+the LSP should convert the structured source span into a VS Code diagnostic.
+
+The editor should underline the relevant location.
+
+For example:
+
+Find inequalities of 2x+1 > 0
+                              ~
+
+with a message explaining the required full stop.
+
+The terminal compiler and VS Code should agree about the error because they use the same frontend.
+
+---
+
+75. WINDOWS ".z" FILE ASSOCIATION
+
+Provide a proper Windows installer.
+
+The installer should:
+
+install z++ executable
+install required runtime components
+add Z++ to PATH if selected/appropriate
+register .z as a Z++ source file
+associate the red Z icon
+register file type metadata
+support clean uninstall
+
+Use proper Windows per-user/system registration mechanisms.
+
+Do not overwrite unrelated file associations recklessly.
+
+Because ".z" has historical use by other tools, installation should handle file association intentionally.
+
+---
+
+76. LINUX FILE ASSOCIATION
+
+For Linux environments, provide appropriate MIME registration and icon assets where supported.
+
+Installation should allow desktop environments to recognize ".z" as Z++ source.
+
+Do not assume all Linux distributions use the same packaging mechanism.
+
+Keep core compiler binaries independent from desktop integration.
+
+---
+
+77. MACOS INTEGRATION
+
+For macOS, provide appropriate file-type metadata/icon handling if macOS becomes an officially supported platform.
+
+Again, compiler functionality must not depend on graphical file association.
+
+The command:
+
+z++ main.z
+
+is the fundamental toolchain behavior.
+
+---
+
+78. INSTALLER QUALITY
+
+The installer must be reversible.
+
+Uninstallation should remove components installed by Z++ without deleting user projects.
+
+Never delete ".z" user source files during uninstall.
+
+Never destroy existing editor configuration unnecessarily.
+
+---
+
+79. VERSIONING
+
+The compiler must expose its version.
+
+For example, a command such as:
+
+z++ --version
+
+should report an official semantic version once versioning policy is established.
+
+Compiler, runtime, standard library, language specification, and package compatibility need explicit version relationships.
+
+---
+
+80. LANGUAGE EDITIONS
+
+Architect with future language evolution in mind.
+
+A programming language will change.
+
+Do not assume version 1 grammar can be modified incompatibly forever without consequences.
+
+Consider an edition/version mechanism later if Z++ syntax evolves significantly.
+
+Do not implement editions prematurely, but document language-version compatibility from the beginning.
+
+---
+
+81. FORMATTING
+
+A canonical Z++ formatter should eventually exist.
+
+Because spaces, punctuation, periods, and commas have grammatical meaning, formatting must operate from parsed syntax rather than arbitrary string replacement.
+
+The formatter must never silently change program semantics.
+
+Do not implement formatting until the relevant syntax rules are sufficiently stable.
+
+---
+
+82. DOCUMENTATION GENERATION
+
+Because Z++ includes titles such as:
+
+# Mathematics
+
+preserve structural information that may eventually be useful for source outlines and documentation.
+
+Do not assume titles are comments.
+
+Represent them distinctly.
+
+This gives the language freedom to evolve their tooling behavior later.
+
+---
+
+83. REPL
+
+An interactive Z++ REPL may eventually be useful.
+
+However, the full-stop rule still belongs to Z++ syntax.
+
+Do not make REPL syntax incompatible with file syntax unless explicitly designed.
+
+A REPL is supplementary tooling, not a substitute for the compiler.
+
+---
+
+84. LOGGING AND COMPILER TRACING
+
+Development builds should provide optional compiler tracing.
+
+Developers should be able to inspect stages such as:
+
+tokens
+AST
+HIR
+IR
+generated backend representation
+
+without those debug dumps appearing during normal user execution.
+
+This will significantly improve compiler debugging.
+
+---
+
+85. AST/IR DEBUG COMMANDS
+
+Provide internal developer commands or flags for compiler engineering.
+
+For example, development tooling may expose equivalents of:
+
+dump tokens
+dump AST
+dump HIR
+dump IR
+
+Exact public flag names are implementation choices.
+
+These tools must inspect the actual compiler pipeline.
+
+They must not modify semantics.
+
+---
+
+86. FIRST REQUIRED END-TO-END PROGRAM
+
+The first milestone must execute the established Z++ program:
+
+# Inequalities
+Find inequalities of 2x+1 > 0.
+
+The title may alternatively be:
+
+# Inequalities.
+
+Both forms must compile.
+
+The statement must be parsed structurally.
+
+The inequality must be solved by actual mathematical logic.
+
+The final result must be mathematically correct.
+
+The example must not be hardcoded.
+
+Immediately test different coefficients/constant values to prove the implementation is general within its supported mathematical subset.
+
+---
+
+87. NEGATIVE TEST
+
+This source:
+
+# Inequalities
+Find inequalities of 2x+1 > 0
+
+must fail because the executable line has no terminating full stop.
+
+The failure must originate from Z++ syntax validation.
+
+Do not execute it anyway.
+
+---
+
+88. TITLE TEST
+
+Both:
+
+# Inequalities
+
+and:
+
+# Inequalities.
+
+must be accepted.
+
+But title parsing must not accidentally make normal periods optional.
+
+---
+
+89. WHITESPACE TEST
+
+Test malformed source such as:
+
+Find inequalitiesof 2x+1 > 0.
+
+The compiler must not pretend this is identical to:
+
+Find inequalities of 2x+1 > 0.
+
+Produce an appropriate syntax/lexical diagnostic based on the implemented grammar.
+
+---
+
+90. DECIMAL TEST
+
+Test legitimate decimal values.
+
+Ensure statement termination remains unambiguous.
+
+The lexer must distinguish:
+
+12.5
+
+from the final:
+
+.
+
+token.
+
+---
+
+91. STRING PERIOD TEST
+
+Ensure:
+
+"Hello."
+
+does not cause the period inside the quotes to become a statement terminator.
+
+The lexical state machine must handle this correctly.
+
+---
+
+92. NO DATABASE TEST
+
+Add a test proving an unseen mathematical inequality works.
+
+For example, after implementing the general supported linear solver, dynamically generate new coefficients during testing.
+
+The compiler must successfully process them without any corresponding full-sentence entry existing in source code.
+
+Search the repository during CI for accidental hardcoded demonstration output if necessary.
+
+---
+
+93. NO "EVAL()" TEST
+
+The production compiler must not use a host-language generic "eval()" to execute Z++ source or mathematical expressions.
+
+Add static checks/lint rules where practical.
+
+---
+
+94. COMPILER PHASE ORDER
+
+Implement in disciplined stages.
+
+Do not begin by creating hundreds of libraries before the frontend is reliable.
+
+The correct engineering progression is approximately:
+
+Source Manager
+      ↓
+Lexer
+      ↓
+Parser
+      ↓
+AST
+      ↓
+Diagnostics
+      ↓
+Mathematical semantic engine
+      ↓
+HIR/IR
+      ↓
+Native backend
+      ↓
+Runtime
+      ↓
+CLI
+      ↓
+Integration tests
+      ↓
+LSP/editor tooling
+      ↓
+installer/file association
+      ↓
+language expansion
+      ↓
+stdlib/ecosystem expansion
+
+Work vertically enough that every milestone produces a real end-to-end capability.
+
+---
+
+95. PHASE 1 — REPOSITORY FOUNDATION
+
+Create the production repository structure.
+
+Configure:
+
+build system
+formatting
+linting
+unit tests
+integration tests
+CI
+release configuration
+documentation
+compiler crates/modules
+
+The repository must build from a clean clone using documented steps.
+
+Do not depend on undocumented machine-specific absolute paths.
+
+---
+
+96. PHASE 2 — SOURCE AND DIAGNOSTIC FOUNDATION
+
+Implement:
+
+SourceFile
+SourceId
+SourceSpan
+line mapping
+column mapping
+Diagnostic
+DiagnosticRenderer
+
+Write tests before building higher compiler stages.
+
+Every later compiler subsystem should use this source-location infrastructure.
+
+---
+
+97. PHASE 3 — LEXER
+
+Implement deterministic tokenization.
+
+Cover:
+
+keywords
+words/identifiers
+numbers
+decimal numbers
+string/text literals
+operators
+period
+comma
+hash
+whitespace
+line boundaries
+invalid input
+
+Produce token spans and lexical errors.
+
+Add extensive unit and fuzz tests.
+
+---
+
+98. PHASE 4 — PARSER
+
+Implement the current accepted grammar.
+
+Parse:
+
+titles
+normal period-terminated statements
+Find inequalities of ...
+mathematical expressions
+
+Build structured AST nodes.
+
+Implement recovery.
+
+Do not add unofficial language syntax during this phase.
+
+---
+
+99. PHASE 5 — MATHEMATICS
+
+Create an actual mathematical representation.
+
+Implement exact linear-inequality solving for the accepted initial subset.
+
+Test:
+
+positive coefficients
+negative coefficients
+zero coefficients
+constants
+fractions
+different comparison operators when officially supported
+
+Do not expand operators beyond the accepted specification silently.
+
+---
+
+100. PHASE 6 — SEMANTIC LAYER
+
+Move language meaning out of parser functions.
+
+Create a semantic-analysis pipeline capable of growing into:
+
+symbols
+types
+scopes
+functions
+modules
+control flow
+
+Even if many of these concepts are initially unused because their public syntax has not yet been approved.
+
+---
+
+101. PHASE 7 — IR
+
+Define a Z++ intermediate representation appropriate for backend compilation.
+
+The initial IR can be small but must be real.
+
+Do not make the native backend directly walk every parser AST detail.
+
+Keep frontend semantics separated from target code generation.
+
+---
+
+102. PHASE 8 — NATIVE EXECUTION
+
+Implement a production backend.
+
+Compile the first supported Z++ programs into native executable behavior.
+
+Ensure:
+
+z++ main.z
+
+runs through the real compiler path.
+
+Do not secretly route it through a hardcoded demonstration interpreter.
+
+---
+
+103. PHASE 9 — CLI
+
+Polish CLI behavior.
+
+Handle:
+
+missing file
+invalid extension
+source errors
+backend errors
+runtime errors
+exit codes
+Ctrl+C
+stdout
+stderr
+relative/absolute paths
+spaces in paths
+Unicode paths
+
+The command must behave professionally from Windows Terminal, PowerShell, CMD, and supported Unix shells.
+
+---
+
+104. PHASE 10 — VS CODE + LSP
+
+After the compiler frontend stabilizes, expose it through an official language server.
+
+Then build VS Code integration.
+
+Do not implement syntax rules twice.
+
+The language server must depend on compiler libraries.
+
+---
+
+105. PHASE 11 — INSTALLATION AND RED Z ASSOCIATION
+
+Package the actual compiler/runtime.
+
+Install:
+
+z++ CLI
+runtime
+standard library core
+LSP
+editor extension when selected
+red Z branding
+.z file association
+
+Verify installation on a clean environment.
+
+---
+
+106. PHASE 12 — LANGUAGE EXPANSION
+
+Only after the foundation works should additional Z++ syntax be introduced.
+
+Major future concepts include:
+
+values
+variables
+constants
+functions
+function arguments
+returning values
+conditions
+repetition/loops
+collections
+modules
+imports
+user-defined structures
+errors
+concurrency
+asynchronous operations
+native interoperability
+
+However:
+
+DO NOT INVENT THEIR FINAL ENGLISH SYNTAX WITHOUT LANGUAGE-OWNER APPROVAL.
+
+When one of these concepts is required, prepare a language-design proposal documenting:
+
+purpose
+possible syntax
+ambiguities
+grammar impact
+semantic behavior
+edge cases
+diagnostics
+examples
+interaction with existing syntax
+
+Then implement only the accepted design.
+
+---
+
+107. DO NOT COPY PYTHON SYNTAX JUST BECAUSE PYTHON IS EASY
+
+Z++ is not:
+
+Python with English keywords
+
+Do not automatically introduce:
+
+def
+elif
+None
+:
+indentation blocks
+Python-style decorators
+
+unless explicitly selected for Z++.
+
+Likewise, do not blindly copy C++, Rust, JavaScript, or Java.
+
+Study language implementation techniques, but maintain Z++'s own identity.
+
+---
+
+108. DO NOT COPY C++ BECAUSE THE NAME CONTAINS "++"
+
+The name Z++ does not mean the syntax must imitate C++.
+
+Do not automatically add:
+
+;
+{}
+std::
+#include
+pointers
+templates
+
+merely because the language is called Z++.
+
+Only adopted Z++ syntax belongs in the language.
+
+---
+
+109. READABILITY TEST
+
+Every new syntax proposal must be evaluated against Z++'s core design philosophy.
+
+Ask:
+
+Can a programmer understand what this means?
+
+Is it deterministic?
+
+Can the compiler parse it without guessing?
+
+Is it unnecessarily verbose?
+
+Can it scale to large programs?
+
+Can errors be diagnosed precisely?
+
+Does it compose with existing Z++ grammar?
+
+Could two reasonable interpretations exist?
+
+Do not optimize only for English appearance.
+
+The language must remain programmable.
+
+---
+
+110. ENGLISH DOES NOT MEAN FULL NATURAL LANGUAGE
+
+This principle must remain explicit.
+
+Z++ can look English-like without becoming unrestricted English.
+
+For example, if the official grammar says:
+
+Find inequalities of ...
+
+the programmer cannot automatically write:
+
+Could you maybe work out this inequality for me ...
+
+unless that syntax is separately defined.
+
+A language benefits from predictable rules.
+
+Z++ should make those rules easy to learn rather than eliminate rules entirely.
+
+---
+
+111. COMPILER MUST NEVER GUESS
+
+When the parser encounters invalid syntax, it may provide a correction suggestion.
+
+It may NOT silently reinterpret the source.
+
+For example:
+
+Find inequalities of 2x+1 > 0
+
+may suggest:
+
+Add "." at the end of the statement.
+
+But execution must stop until source is valid.
+
+This is critical for reliable software.
+
+---
+
+112. ERROR MESSAGES SHOULD TEACH WITHOUT BECOMING CHATBOT RESPONSES
+
+Diagnostics should be understandable.
+
+They should explain:
+
+what happened
+where it happened
+what was expected
+how it can be corrected when certain
+
+They should remain compiler diagnostics.
+
+Do not make every error a huge conversational essay.
+
+Good compiler errors are precise.
+
+---
+
+113. SOURCE COMPATIBILITY
+
+Once syntax becomes officially stable and users begin writing real projects, avoid casually breaking it.
+
+Every grammar change should include:
+
+compatibility analysis
+migration implications
+tests
+spec update
+documentation update
+
+A serious programming language cannot randomly change syntax between builds.
+
+---
+
+114. STANDARDIZATION OF BEHAVIOR
+
+Do not let Windows Z++ and Linux Z++ interpret the same language differently without an explicitly documented platform reason.
+
+Language semantics should remain platform-independent wherever possible.
+
+Platform-specific functionality should be isolated behind appropriate libraries/APIs.
+
+---
+
+115. CROSS-PLATFORM TARGETS
+
+The architecture should aim toward:
+
+Windows x86-64
+Windows ARM64
+Linux x86-64
+Linux ARM64
+macOS ARM64
+macOS x86-64 where relevant
+
+Do not claim a target is supported until CI and real execution tests exist for it.
+
+---
+
+116. CI/CD
+
+Set up automated CI.
+
+At minimum, CI should:
+
+build compiler
+run unit tests
+run parser tests
+run math tests
+run integration tests
+run CLI tests
+run formatter/linter for implementation code
+test release build
+
+As platforms become officially supported, add platform-specific CI.
+
+A failing compiler test must fail CI.
+
+---
+
+117. RELEASE ENGINEERING
+
+Create reproducible release artifacts.
+
+A release should include appropriate combinations of:
+
+compiler
+runtime
+standard library
+LSP
+documentation
+installer/archive
+checksums
+version metadata
+
+Do not distribute a development directory containing hundreds of unrelated build files as the final installation experience.
+
+---
+
+118. CRASH REPORTING
+
+Do not silently upload source code or crash information.
+
+If optional crash reporting is ever introduced, it must respect user privacy and require an appropriate explicit policy.
+
+The compiler should work fully without telemetry.
+
+---
+
+119. NO INTERNET REQUIREMENT FOR COMPILATION
+
+Normal local Z++ compilation must not require internet access.
+
+Running:
+
+z++ main.z
+
+should not contact a remote server merely to parse or execute code.
+
+Package downloads naturally require networking when the user requests them, but the compiler language engine itself remains local.
+
+---
+
+120. OFFLINE DEVELOPMENT
+
+Once the compiler/runtime/required dependencies are installed, a developer must be able to create and run local ".z" programs without an account, API key, AI subscription, or cloud service.
+
+This is mandatory.
+
+---
+
+121. DOCUMENTATION
+
+Maintain serious documentation.
+
+At minimum:
+
+Language Specification
+Compiler Architecture
+CLI Reference
+Diagnostics Reference
+Standard Library Reference
+FFI Reference
+Editor Setup
+Building Z++ From Source
+Contributing Guide
+Release Process
+
+Do not let README examples become the only language specification.
+
+---
+
+122. LANGUAGE SPECIFICATION IS SOURCE OF TRUTH
+
+The accepted language specification should define semantics.
+
+Compiler code implements the specification.
+
+Tests verify the implementation.
+
+Documentation explains the specification.
+
+Do not allow these four sources to contradict each other.
+
+When behavior changes deliberately:
+
+spec
+compiler
+tests
+docs
+
+must be updated together.
+
+---
+
+123. SELF-HOSTING AS A LONG-TERM GOAL
+
+The first Z++ compiler does not need to be written in Z++.
+
+That would be impossible before the language is sufficiently mature.
+
+Initially bootstrap the compiler in the selected implementation language.
+
+As Z++ eventually gains:
+
+functions
+data structures
+files
+memory management
+modules
+native interoperability
+compiler-level performance
+
+a future Z++ compiler implementation written in Z++ can be considered.
+
+Do not fake self-hosting.
+
+A self-hosted compiler means a compiler written substantially in Z++ that can compile Z++.
+
+---
+
+124. PERFORMANCE BENCHMARKING
+
+Create benchmarks for compiler and generated programs.
+
+Compiler benchmarks should track:
+
+lexing speed
+parsing speed
+semantic-analysis time
+code-generation time
+link time
+total build time
+incremental rebuild time
+memory usage
+
+Runtime benchmarks should eventually track representative workloads.
+
+Never select only benchmarks where Z++ wins.
+
+Record actual measurements.
+
+---
+
+125. QUALITY GATES
+
+A feature is not "done" because one demo works.
+
+A compiler feature is complete only when:
+
+grammar/spec exists
+implementation exists
+positive tests exist
+negative tests exist
+diagnostics exist
+edge cases are handled
+documentation exists
+integration tests pass
+
+Production claims require this quality bar.
+
+---
+
+126. NO MOCK IMPLEMENTATIONS
+
+Do not leave important features implemented as:
+
+TODO: implement later
+return true
+return dummy_value
+print("success")
+
+while presenting them as complete.
+
+If something is unfinished, label it unfinished.
+
+The project must distinguish:
+
+implemented
+experimental
+planned
+unsupported
+
+honestly.
+
+---
+
+127. NO FAKE APP/APK/AI CLAIMS
+
+Do not put documentation saying:
+
+Z++ can make APKs
+Z++ can make games
+Z++ can make AI
+
+unless the necessary runtime/toolchain/library path actually exists.
+
+The architectural goal is broad general-purpose capability.
+
+Capabilities become officially supported when working implementations and tests exist.
+
+---
+
+128. NO TEMPLATE-ONLY "PROGRAMMING"
+
+Do not implement application creation solely as template substitution.
+
+Templates may eventually exist as developer conveniences, but arbitrary programming must not depend on them.
+
+A GUI created by Z++ must result from general APIs the programmer can combine.
+
+A server created in Z++ must result from networking/application libraries.
+
+An AI system created with Z++ must result from computation/libraries.
+
+This is fundamental.
+
+---
+
+129. PRODUCTION CODE QUALITY
+
+Compiler code must have:
+
+clear modules
+documented public APIs
+strong data types
+minimal global mutable state
+explicit error handling
+tests
+consistent formatting
+useful comments for complex algorithms
+
+Do not generate thousands of lines of duplicated code.
+
+Do not create architecture entirely around massive switch statements if proper representations are appropriate.
+
+---
+
+130. DEPENDENCY POLICY
+
+Keep compiler dependencies deliberate.
+
+Do not import huge frameworks for trivial tasks.
+
+For every significant dependency, understand:
+
+purpose
+license
+maintenance status
+platform support
+security impact
+binary-size impact
+
+Avoid abandoned dependencies for critical compiler infrastructure.
+
+---
+
+131. LLVM OR NATIVE BACKEND DEPENDENCIES
+
+If LLVM is selected, document supported LLVM versions.
+
+Ensure installation and release packaging do not require users to manually configure a complicated compiler-development environment merely to run Z++.
+
+Development dependencies and end-user dependencies should be separated.
+
+---
+
+132. LINKER INTEGRATION
+
+Native executables require linking.
+
+Implement a reliable target-aware linker strategy.
+
+Do not construct unsafe shell command strings.
+
+Invoke toolchain programs using structured process APIs.
+
+Capture and transform relevant linker failures into understandable toolchain diagnostics.
+
+---
+
+133. TEMPORARY BUILD FILES
+
+Use a controlled build/cache directory.
+
+Do not scatter temporary object files next to user source unless explicitly part of build output.
+
+Clean temporary files appropriately.
+
+Avoid filename collisions across simultaneous builds.
+
+---
+
+134. CONCURRENT COMPILATION
+
+Eventually support parallel compilation where architecture permits.
+
+Compiler global state must not make parallel builds impossible.
+
+Do not optimize this prematurely, but keep major compiler contexts explicit rather than storing everything in unsafe process-wide globals.
+
+---
+
+135. THREAD SAFETY
+
+Runtime and standard library components that support concurrency must define thread-safety behavior.
+
+Do not assume every object is safe to share.
+
+This becomes part of future Z++ semantic/runtime design.
+
+---
+
+136. DEVELOPMENT EXPERIENCE
+
+Z++'s biggest advantage should not merely be fewer symbols.
+
+The whole development experience should be understandable:
+
+readable source
+clear errors
+fast compiler feedback
+good editor integration
+consistent formatter
+straightforward project structure
+useful documentation
+predictable runtime behavior
+
+The language and tooling should feel like one coherent product.
+
+---
+
+137. Z++ SHOULD NOT REQUIRE USERS TO UNDERSTAND COMPILER INTERNALS
+
+The internals may be advanced.
+
+The user experience should remain simple.
+
+For a normal program:
+
+z++ main.z
+
+should be enough.
+
+Users should not need to manually invoke LLVM, linker commands, runtime compilers, or internal build tools.
+
+Z++ owns that complexity.
+
+---
+
+138. FIRST RELEASE SCOPE
+
+Do not rush to label the first build "1.0".
+
+Use early development versions while grammar and semantics remain small.
+
+A credible progression might conceptually include:
+
+prototype frontend
+compiler alpha
+language alpha
+language beta
+stable 1.0
+
+Version names are implementation/release decisions, but stability claims must match reality.
+
+---
+
+139. DEFINITION OF Z++ 1.0
+
+Do not declare Z++ 1.0 merely because the inequality example works.
+
+A stable general-purpose release should require significantly broader accepted language capabilities, stable syntax, multi-file programming, robust types/values, functions, control flow, standard-library fundamentals, native compilation, tooling, documentation, and compatibility commitments.
+
+Until then, communicate its actual maturity honestly.
+
+---
+
+140. BUILD THE FOUNDATION SO Z++ CAN GROW
+
+The first implementation will not contain every feature Python, C++, Rust, Java, and JavaScript accumulated over decades.
+
+That is acceptable.
+
+What is not acceptable is building an architecture that can only ever recognize a few sentences.
+
+The first compiler must be architected so Z++ can grow from:
+
+simple mathematical statements
+
+into:
+
+general computation
+functions
+large modules
+libraries
+native applications
+networking
+graphics
+mobile targets
+web systems
+scientific computing
+machine learning
+
+without throwing away the compiler and starting over.
+
+---
+
+141. CENTRAL DESIGN PRINCIPLE
+
+Every engineering decision should protect this idea:
+
+«Z++ provides the simplicity of human-readable instructions while preserving the deterministic structure, composability, performance potential, and reliability required from a real programming language.»
+
+Readable does not mean vague.
+
+Easy does not mean weak.
+
+English-oriented does not mean AI.
+
+Powerful does not mean unnecessarily complicated.
+
+Strict does not mean confusing.
+
+---
+
+142. REQUIRED INITIAL ACCEPTANCE TEST
+
+Create a real file:
+
+main.z
+
+containing:
+
+# Inequalities
+Find inequalities of 2x+1 > 0.
+
+Run:
+
+z++ main.z
+
+The complete genuine path must execute:
+
+file loader
+→ lexer
+→ parser
+→ AST
+→ semantic/mathematical analysis
+→ lowered representation
+→ execution/backend
+→ output
+
+No hardcoded complete sentence.
+
+No hardcoded result.
+
+No AI.
+
+No API.
+
+No internet.
+
+No database lookup.
+
+Then change the inequality to previously unseen valid values.
+
+It must still work according to the supported grammar.
+
+That proves the system is beginning to behave like a programming language rather than a command demo.
+
+---
+
+143. REQUIRED INVALID-PROGRAM ACCEPTANCE TEST
+
+Create:
+
+main.z
+
+containing:
+
+# Inequalities
+Find inequalities of 2x+1 > 0
+
+Run:
+
+z++ main.z
+
+Compilation must fail.
+
+The error must point to the missing statement terminator.
+
+The process must return a failure exit code.
+
+No result should be executed.
+
+---
+
+144. REQUIRED TITLE ACCEPTANCE TEST
+
+These must both be accepted:
+
+# Mathematics
+
+and:
+
+# Mathematics.
+
+Normal executable lines must still require ".".
+
+---
+
+145. REQUIRED FILE-IDENTITY TEST
+
+After official installation on Windows, verify that:
+
+main.z
+
+is recognized as a Z++ source file and displays the red Z logo according to the registered association.
+
+Opening it in VS Code with the Z++ extension installed must identify the language as:
+
+Z++
+
+and not:
+
+Plain Text
+
+---
+
+146. REQUIRED EDITOR DIAGNOSTIC TEST
+
+Open invalid source:
+
+Find inequalities of 2x+1 > 0
+
+in VS Code.
+
+The Z++ LSP must report the same missing-period diagnostic generated by the compiler frontend.
+
+There must not be separate inconsistent parsing logic inside the extension.
+
+---
+
+147. REQUIRED CLI TEST
+
+From a clean terminal installation:
+
+z++ main.z
+
+must work without:
+
+python
+node
+manual LLVM commands
+cloud service
+API key
+AI service
+database server
+
+being invoked by the user.
+
+Implementation dependencies may exist internally or be bundled appropriately, but Z++ must provide a coherent standalone developer experience.
+
+---
+
+148. REQUIRED ARCHITECTURE DOCUMENT
+
+Create:
+
+docs/COMPILER_ARCHITECTURE.md
+
+Document the actual implemented pipeline.
+
+Do not document an imaginary future pipeline as already existing.
+
+Clearly separate:
+
+CURRENT IMPLEMENTATION
+
+from:
+
+PLANNED ARCHITECTURE
+
+Include diagrams showing data flow between compiler components.
+
+---
+
+149. REQUIRED LANGUAGE STATUS DOCUMENT
+
+Create something equivalent to:
+
+spec/STATUS.md
+
+It must explicitly identify:
+
+Accepted Syntax
+Experimental Syntax
+Proposed Syntax
+Unimplemented Concepts
+
+This prevents coding agents from gradually turning random experiments into official Z++ grammar.
+
+---
+
+150. REQUIRED DEVELOPMENT RULE FOR FUTURE AGENTS
+
+Every future coding agent working on this repository must read the accepted language specification before modifying the parser.
+
+The following must be treated as a repository rule:
+
+«Never add user-facing Z++ grammar merely to make an example easier to implement. Update the language specification only when the language owner has approved the syntax.»
+
+Put this rule in the contributor/agent instructions.
+
+---
+
+151. REQUIRED COMPILER BOUNDARIES
+
+Keep these systems independently testable:
+
+source management
+lexing
+syntax/parser
+AST
+semantic analysis
+mathematics
+IR
+code generation
+runtime
+CLI
+LSP
+installer
+
+Avoid circular dependencies.
+
+The VS Code extension should not own compiler semantics.
+
+The runtime should not own parsing.
+
+The parser should not execute programs.
+
+The lexer should not solve mathematics.
+
+Maintain clean responsibility boundaries.
+
+---
+
+152. FINAL ARCHITECTURAL TARGET
+
+The long-term architecture should approach:
+
+                         Z++ SOURCE (.z)
+                                │
+                                ▼
+                    ┌─────────────────────┐
+                    │    SOURCE MANAGER   │
+                    └──────────┬──────────┘
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │        LEXER        │
+                    └──────────┬──────────┘
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │ TOKEN / SYNTAX TREE │
+                    └──────────┬──────────┘
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │        PARSER       │
+                    └──────────┬──────────┘
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │         AST         │
+                    └──────────┬──────────┘
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │ SEMANTIC ANALYZER   │
+                    └──────────┬──────────┘
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │         HIR         │
+                    └──────────┬──────────┘
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │      Z++ IR/MIR     │
+                    └──────────┬──────────┘
+                               │
+                  ┌────────────┴────────────┐
+                  │                         │
+                  ▼                         ▼
+       ┌───────────────────┐     ┌────────────────────┐
+       │ OPTIMIZATION      │     │ DIAGNOSTIC ENGINE  │
+       └─────────┬─────────┘     └────────────────────┘
+                 │
+                 ▼
+       ┌───────────────────────┐
+       │ NATIVE CODEGEN BACKEND│
+       └───────────┬───────────┘
+                   │
+                   ▼
+             OBJECT CODE
+                   │
+                   ▼
+                LINKER
+                   │
+                   ▼
+          NATIVE EXECUTABLE
+                   │
+             ┌─────┴──────┐
+             ▼            ▼
+        Z++ RUNTIME     OS / FFI
+
+Meanwhile tooling shares the compiler frontend:
+
+                         COMPILER FRONTEND
+                         /              \
+                        /                \
+                       ▼                  ▼
+                  Z++ CLI              Z++ LSP
+                                           │
+                                           ▼
+                                     VS CODE
+                                           │
+                                           ▼
+                                      RED Z FILE
+                                        IDENTITY
+
+This is the target mindset.
+
+---
+
+153. FINAL NON-NEGOTIABLE RULES
+
+Do not finish this project as a sentence matcher.
+
+Do not use AI for compilation.
+
+Do not use a database of commands.
+
+Do not hardcode the inequality example.
+
+Do not use "eval()" as the Z++ execution engine.
+
+Do not secretly execute generated Python.
+
+Do not silently correct invalid syntax.
+
+Do not remove the mandatory normal-line "." rule.
+
+Do not make title periods mandatory.
+
+Do not change ".z".
+
+Do not change the public "z++" command.
+
+Do not change the language name Z++.
+
+Do not change the red Z language identity.
+
+Do not invent major user-facing syntax without approval.
+
+Do not claim unsupported features are working.
+
+Do not build only a frontend demonstration.
+
+Do not optimize at the expense of correctness.
+
+Do not duplicate compiler grammar separately in every tool.
+
+Do not let editor tooling disagree with the compiler.
+
+Do not treat English-oriented syntax as unrestricted English.
+
+Do not sacrifice deterministic behavior.
+
+---
+
+154. EXECUTION REQUIREMENT FOR THE CODING AGENT
+
+Do not respond by merely explaining how programming languages work.
+
+Actually engineer the repository.
+
+Inspect the existing repository first if one exists.
+
+Preserve correct existing work.
+
+Create the compiler architecture deliberately.
+
+Implement features incrementally.
+
+Run tests after each significant compiler layer.
+
+Run real ".z" files through the actual toolchain.
+
+When something fails, inspect the real failure and fix the underlying implementation.
+
+Do not replace difficult implementation work with mocks.
+
+Do not declare success based solely on source code existing.
+
+Verify runtime behavior.
+
+Verify compiler diagnostics.
+
+Verify installation behavior where the environment permits.
+
+Verify VS Code integration where tooling permits.
+
+Maintain documentation during development.
+
+---
+
+155. REQUIRED PROGRESS REPORT FORMAT
+
+After each major implementation milestone, report:
+
+What was implemented
+
+Explain actual compiler/runtime/tooling changes.
+
+How it works internally
+
+Explain the real architecture rather than saying "added parser."
+
+Files/modules changed
+
+Identify important implementation locations.
+
+Tests executed
+
+State which automated and end-to-end tests were actually run.
+
+Results
+
+State exactly what passed or failed.
+
+Current limitations
+
+Do not hide incomplete parts.
+
+Next engineering milestone
+
+Continue according to the compiler roadmap without inventing unapproved Z++ syntax.
+
+---
+
+156. FINAL OBJECTIVE
+
+The final objective is not merely to make this work:
+
+Find inequalities of 2x+1 > 0.
+
+The objective is to use that first accepted syntax to establish the foundation of a genuine programming language ecosystem.
+
+Z++ should eventually allow programmers to express arbitrary computation through formally defined, readable language constructs.
+
+The programmer should be able to create software that the Z++ compiler developers never imagined.
+
+That is what separates a real programming language from a database of commands.
+
+The final vision is:
+
+Human-readable Z++ source
+          +
+strict deterministic grammar
+          +
+excellent diagnostics
+          +
+real compiler engineering
+          +
+native execution
+          +
+powerful runtime
+          +
+general-purpose libraries
+          +
+native interoperability
+          +
+professional editor tooling
+          +
+cross-platform toolchain
+          =
+Z++
+
+Build it as real compiler infrastructure from the beginning.
+
+Do not build a toy now and promise to replace everything later.
+
+Start smaller where necessary, but make the architecture real, testable, extensible, deterministic, and production-oriented from the first implementation.

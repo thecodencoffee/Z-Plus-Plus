@@ -1,0 +1,75 @@
+# Z++ review program: graph search, scheduling, records, results, recursion, files.
+Use "algorithms.z" as algorithms.
+
+Function showRoute using result.
+    If not (call succeeded with result).
+        Print call errorCode with (call unwrap with result).
+        Return.
+    End if.
+    Let route be call unwrap with result.
+    Print "Route distance: " + (call text with (field distance of route)).
+    Print "Route vertices: " + (call text with (field vertices of route)).
+End function.
+
+Function capacityFromText using raw.
+    Let parsed be call numberResult with raw.
+    If not (call succeeded with parsed).
+        Return parsed.
+    End if.
+    Let capacity be call unwrap with parsed.
+    If capacity <= 0.
+        Return call failure with (call error with "InvalidCapacity", "Enter a positive number").
+    End if.
+    Return call success with capacity.
+End function.
+
+Let graph be empty list.
+Set graph to call append with graph, (list of (new Edge from algorithms with 1, 7), (new Edge from algorithms with 2, 9), (new Edge from algorithms with 5, 14)).
+Set graph to call append with graph, (list of (new Edge from algorithms with 2, 10), (new Edge from algorithms with 3, 15)).
+Set graph to call append with graph, (list of (new Edge from algorithms with 3, 11), (new Edge from algorithms with 5, 2)).
+Set graph to call append with graph, (list of (new Edge from algorithms with 4, 6)).
+Set graph to call append with graph, (empty list).
+Set graph to call append with graph, (list of (new Edge from algorithms with 4, 9)).
+
+Print "GRAPH SEARCH".
+Call showRoute with (call shortestRoute from algorithms with graph, 0, 4).
+Call showRoute with (call shortestRoute from algorithms with graph, 4, 0).
+Let changedGraph be graph.
+Set item 0 of changedGraph to (list of (new Edge from algorithms with 4, 3)).
+Call showRoute with (call shortestRoute from algorithms with changedGraph, 0, 4).
+Call showRoute with (call shortestRoute from algorithms with graph, 0, 4).
+
+Print "SCHEDULING".
+Let jobs be empty list.
+Set jobs to call append with jobs, (new Job from algorithms with "Compile assets", 6, 4, 2).
+Set jobs to call append with jobs, (new Job from algorithms with "Restore backups", 4, 3, 5).
+Set jobs to call append with jobs, (new Job from algorithms with "Generate report", 3, 6, 3).
+Set jobs to call append with jobs, (new Job from algorithms with "Validate data", 5, 5, 5).
+Let ordered be call orderJobs from algorithms with jobs.
+Print "Enter processing capacity, such as 1 or 2:".
+Let capacityResult be call capacityFromText with (call input).
+If call succeeded with capacityResult.
+    Let capacity be call unwrap with capacityResult.
+    Let outcome be call scheduleJobs from algorithms with ordered, capacity.
+    Let schedule be call unwrap with outcome.
+    Print "Execution order: " + (call join with (field order of schedule), " -> ").
+    Print "Elapsed: " + (call text with (field elapsed of schedule)).
+    Print "Late jobs: " + (call text with (field late of schedule)).
+    Print "Weighted delay: " + (call text with (field weightedDelay of schedule)).
+    Let report be "capacity=" + (call text with capacity) + "\nelapsed=" + (call text with (field elapsed of schedule)) + "\n".
+    Let written be call writeResult with "zpp-review-report.txt", report.
+    If call succeeded with written.
+        Print "Saved zpp-review-report.txt".
+        Print call unwrap with (call readResult with "zpp-review-report.txt").
+    Else.
+        Print call errorMessage with (call unwrap with written).
+    End if.
+Else.
+    Print "Recovered input error: " + (call errorCode with (call unwrap with capacityResult)).
+End if.
+
+Print "NUMBER ALGORITHMS".
+Print call primeNumbers from algorithms with 60.
+Print call greatestDivisor from algorithms with 1071, 462.
+Print "Original first job: " + (field label of (item 0 of jobs)).
+Print "Sorted first job: " + (field label of (item 0 of ordered)).

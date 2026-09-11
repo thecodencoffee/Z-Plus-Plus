@@ -1,0 +1,12 @@
+# Z++: a program written with functions, loops, and exact arithmetic.
+Function factorial using quantity.
+    If quantity <= 1.
+        Return 1.
+    End if.
+    Return quantity * (call factorial with quantity - 1).
+End function.
+Let total be 0.
+For each quantity in (call range with 1, 6).
+    Set total to total + (call factorial with quantity).
+End for.
+Print total.
