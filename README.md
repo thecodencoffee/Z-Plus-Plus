@@ -7,7 +7,9 @@
 
 # Z++
 
-**Official logos** · [SVG](branding/red-z.svg) · [PNG](branding/red-z.png) · [Windows icon](branding/red-z.ico) · [VS Code icon](editor/vscode/icons/red-z.svg)
+<a href="docs/INSTALLATION.md"><img src="branding/platforms/windows11.svg" alt="Windows installation" width="32" height="32" /></a>&nbsp;&nbsp;&nbsp;
+<a href="docs/EDITOR.md"><img src="branding/platforms/vscode.svg" alt="VS Code setup" width="32" height="32" /></a>&nbsp;&nbsp;&nbsp;
+<a href="https://discord.gg/zTd5um68Js"><img src="branding/platforms/discord.svg" alt="Z++ Discord" width="40" height="32" /></a>
 
 **Write programs in English and compile them to native code.**
 
