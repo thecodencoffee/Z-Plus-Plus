@@ -1,14 +1,19 @@
 <div align="center">
 
-<img src="branding/red-z.svg" alt="Z++ red Z logo" width="100" />
+<picture>
+  <source type="image/svg+xml" srcset="branding/red-z.svg" />
+  <img src="branding/red-z.png" alt="Z++ red Z logo" width="100" height="100" />
+</picture>
 
 # Z++
+
+**Official logos** · [SVG](branding/red-z.svg) · [PNG](branding/red-z.png) · [Windows icon](branding/red-z.ico) · [VS Code icon](editor/vscode/icons/red-z.svg)
 
 **Write programs in English and compile them to native code.**
 
 **Project leader: MSXFury** · **Compiler: 0.2.0-alpha.1** · [MIT License](LICENSE)
 
-[Install](docs/INSTALLATION.md) · [Language guide](spec/accepted/language.md) · [Changelog](CHANGELOG.md) · [Discord](https://discord.gg/zTd5um68Js)
+[Install](docs/INSTALLATION.md) · [Language guide](spec/accepted/language.md) · [Changelog](CHANGELOG.md) · [Official Discord](https://discord.gg/zTd5um68Js)
 
 </div>
 
