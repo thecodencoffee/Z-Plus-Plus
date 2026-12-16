@@ -13,7 +13,7 @@
 
 **Write programs in English and compile them to native code.**
 
-**Project leader: MSXFury** · **Compiler: 0.2.0-alpha.1** · [MIT License](LICENSE)
+**Project leader: thecodencoffee** · **Compiler: 0.2.0-alpha.1** · [MIT License](LICENSE)
 
 [Install](docs/INSTALLATION.md) · [Language guide](spec/accepted/language.md) · [Changelog](CHANGELOG.md) · [Official Discord](https://discord.gg/zTd5um68Js)
 
