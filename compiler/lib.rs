@@ -11,6 +11,7 @@ pub mod parser;
 pub mod project;
 pub mod semantic;
 pub mod source;
+pub mod swift;
 
 use diagnostic::Diagnostic;
 use source::SourceFile;

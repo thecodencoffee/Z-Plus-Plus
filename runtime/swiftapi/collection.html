@@ -4,19 +4,60 @@ for (const root of document.querySelectorAll('[data-collection]')) {
   const form = root.querySelector('form');
   const list = root.querySelector('ul');
   const status = root.querySelector('[role=status]');
-  const inputs = [...form.querySelectorAll('input')];
-  let busy = false;
+  const inputs = [...form.querySelectorAll('input,select')];
+  let busy = false, pending = false, disposed = false, socket, queued;
+  function refresh() {
+    if (busy) pending = true;
+    else if (!disposed) change('GET', endpoint);
+  }
+  function connect() {
+    if (disposed) return;
+    const url = new URL('/_swift/live', location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    socket = new WebSocket(url);
+    socket.onmessage = refresh;
+    socket.onclose = () => { if (!disposed) setTimeout(connect, 2000); };
+  }
+  addEventListener('pagehide', () => { disposed = true; socket?.close(); });
+  addEventListener('pageshow', e => { if (e.persisted) { disposed = false; connect(); } });
+  function reconcile(entries) {
+    const current = new Map([...list.children].map(row => [row.entry.id,row]));
+    for (const entry of entries) {
+      const old = current.get(entry.id);
+      if (!old) list.append(render(entry));
+      else if (JSON.stringify(old.entry.value) !== JSON.stringify(entry.value)) old.replaceWith(render(entry));
+      current.delete(entry.id);
+    }
+    for (const row of current.values()) row.remove();
+  }
   async function change(method, path, value, row) {
-    if (busy) return;
+    if (busy) {
+      if (method !== 'GET' && !queued) {
+        queued = () => change(method, path, value, row);
+        root.inert = true;
+      }
+      return;
+    }
     busy = true;
-    root.inert = true;
-    status.textContent = 'Working…';
+    if (method !== 'GET') {
+      root.inert = true;
+      status.textContent = 'Working…';
+      for (const input of inputs) {
+        input.removeAttribute('aria-invalid');
+        input.nextElementSibling.textContent = '';
+      }
+    }
     try {
-      const res = await fetch(path, {method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(value)});
+      const res = await fetch(path, {signal: AbortSignal.timeout(12000),method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(value)});
       if (!res.ok) {
         const error = await res.text();
         if (res.status === 422 && error.startsWith('{')) {
           const issue = JSON.parse(error).detail[0];
+          const control = inputs.find(i => i.name === issue.location[1]);
+          if (control) {
+            control.setAttribute('aria-invalid','true');
+            control.nextElementSibling.textContent = issue.message;
+          }
           throw Error(issue.location.join(' · ') + ' — ' + issue.message);
         }
         throw Error(error || res.statusText);
@@ -24,8 +65,8 @@ for (const root of document.querySelectorAll('[data-collection]')) {
       if (method === 'DELETE') row.remove();
       else {
         const data = await res.json();
-        if (method === 'GET') list.replaceChildren(...data.map(render));
-        if (method === 'POST') { list.append(render(data)); form.reset(); }
+        if (method === 'GET') reconcile(data);
+        if (method === 'POST') { list.append(render(data)); HTMLFormElement.prototype.reset.call(form); }
         if (method === 'PUT') row.replaceWith(render(data));
       }
       status.textContent = list.children.length + ' records';
@@ -35,6 +76,14 @@ for (const root of document.querySelectorAll('[data-collection]')) {
     } finally {
       root.inert = false;
       busy = false;
+      if (queued) {
+        const action = queued;
+        queued = undefined;
+        action();
+      } else if (pending) {
+        pending = false;
+        refresh();
+      }
     }
   }
   function render(entry) {
@@ -64,6 +113,7 @@ for (const root of document.querySelectorAll('[data-collection]')) {
     const data = Object.fromEntries(inputs.map(i => [i.name, i.type === 'checkbox' ? i.checked : i.type === 'number' ? i.valueAsNumber : i.value]));
     change('POST', endpoint, data);
   });
-  change('GET', endpoint);
+  refresh();
+  connect();
 }
 </script>

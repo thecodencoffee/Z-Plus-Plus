@@ -1,6 +1,17 @@
 Use "std:SwiftAPI" as web.
+Use "std:SwiftUI" as ui.
 Structure Product with name, quantity.
 Structure Item with id, title.
+
+Function home using request.
+    Let heading be new Heading from ui with "Explore the catalog".
+    Let description be new Text from ui with "Look up item 42 or validate a product in the API explorer.".
+    Let example be new Link from ui with "View item 42", "/items/42".
+    Let docs be new Link from ui with "API explorer", "/docs".
+    Let links be new Navigation from ui with (list of example, docs).
+    Let panel be new Card from ui with (list of heading, description, links).
+    Return new Page from ui with "Catalog", (list of panel).
+End function.
 
 Function lookup using request.
     Let id be field id of field params of request.
@@ -18,6 +29,7 @@ End function.
 Let detail be call route from web with "GET", "/items/{id:int}", lookup.
 Let fixed be call route from web with "GET", "/items/profile", profile.
 Let post be call route from web with "POST", "/items", submit, (new Product with "", 0).
-Let routes be list of detail, fixed, post.
+Let page be call route from web with "GET", "/", home.
+Let routes be list of page, detail, fixed, post.
 Let app be new Application from web with "Catalog", "1.0", "Validate a product", routes.
 Call serve from web with app, 8000.

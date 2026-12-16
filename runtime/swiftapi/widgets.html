@@ -1,0 +1,40 @@
+<script>
+for (const root of document.querySelectorAll('.report')) {
+  const input = root.querySelector('input'), category = root.querySelector('select');
+  const dialog = root.querySelector('dialog'), rows = [...root.querySelectorAll('tbody tr')];
+  function filter() {
+    const term = input.value.trim().toLocaleLowerCase();
+    let count = 0;
+    for (const row of rows) {
+      row.hidden = !row.cells[0].textContent.toLocaleLowerCase().includes(term)
+        || (!!category.value && category.value !== row.cells[1].textContent);
+      if (!row.hidden) count++;
+    }
+    root.querySelector('[role=status]').textContent = count + ' of ' + rows.length;
+  }
+  let timer;
+  input.oninput = () => { clearTimeout(timer); timer = setTimeout(filter, 150); };
+  category.onchange = filter;
+  for (const row of rows) row.querySelector('button').onclick = () => {
+    dialog.querySelector('h2').textContent = row.cells[0].textContent;
+    dialog.querySelector('p').textContent = row.querySelector('span').textContent;
+    dialog.showModal();
+  };
+  filter();
+}
+const themes = ['system','dark','light'];
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('[data-theme-button]').forEach(b => b.textContent = 'Theme · ' + theme);
+}
+for (const button of document.querySelectorAll('[data-theme-button]')) {
+  let initial = 'system';
+  try { initial = localStorage.getItem('swiftui.theme') || initial; } catch {}
+  applyTheme(themes.includes(initial) ? initial : 'system');
+  button.onclick = () => {
+    const theme = themes[(themes.indexOf(document.documentElement.dataset.theme)+1)%themes.length];
+    applyTheme(theme);
+    try { localStorage.setItem('swiftui.theme',theme); } catch {}
+  };
+}
+</script>

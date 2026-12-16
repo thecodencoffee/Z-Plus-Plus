@@ -32,11 +32,16 @@ fn emit_native(module: &Module, windows: bool) -> String {
         .any(|i| {
             matches!(
                 i,
-                Instruction::Call(_, Callee::Route(_) | Callee::Lookup | Callee::Serve, _, _)
+                Instruction::Call(
+                    _,
+                    Callee::Callback(_) | Callee::Route(_) | Callee::Lookup | Callee::Serve,
+                    _,
+                    _
+                )
             )
         })
     {
-        text.push_str("declare dllimport ptr @z_swift_lookup_v1(ptr, ptr, ptr, i32)\ndeclare dllimport ptr @z_swift_route_v1(ptr, ptr, ptr, ptr, i32)\ndeclare dllimport ptr @z_swift_serve_v1(ptr, ptr, ptr, i32)\n");
+        text.push_str("declare dllimport ptr @z_swift_callback_v1(ptr)\ndeclare dllimport ptr @z_swift_lookup_v1(ptr, ptr, ptr, i32)\ndeclare dllimport ptr @z_swift_route_v1(ptr, ptr, ptr, ptr, i32)\ndeclare dllimport ptr @z_swift_serve_v1(ptr, ptr, ptr, i32)\n");
     }
     if module
         .functions
@@ -122,6 +127,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
                     let arg=|i:usize|args.get(i).map_or("null".to_owned(),|a|format!("%r{a}"));
                     text.push_str(&format!("  %r{r} = call ptr @z_swift_store_v1(i32 {}, ptr {}, ptr {}, ptr {}, i32 {line})\n",*op as u32,arg(0),arg(1),arg(2)))
                 },
+                Instruction::Call(r,Callee::Callback(id),_,_)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_callback_v1(ptr @function{id})\n")),
                 Instruction::Call(r,Callee::Route(id),args,line)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_route_v1(ptr %r{}, ptr %r{}, ptr @function{id}, ptr {}, i32 {line})\n",args[0],args[1],args.get(2).map_or("null".to_owned(),|a|format!("%r{a}")))),
                 Instruction::Call(r,Callee::Lookup,args,line)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_lookup_v1(ptr %r{}, ptr %r{}, ptr %r{}, i32 {line})\n",args[0],args[1],args[2])),
                 Instruction::Call(r,Callee::Serve,args,line)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_serve_v1(ptr %r{}, ptr %r{}, ptr {}, i32 {line})\n",args[0],args[1],args.get(2).map_or("null".to_owned(),|a|format!("%r{a}")))),

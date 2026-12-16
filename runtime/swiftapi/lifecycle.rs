@@ -1,0 +1,306 @@
+//! Immutable dependency graph with separate caches and reverse cleanup for each scope.
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Callback(pub Handler);
+impl PartialEq for Callback {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::fn_addr_eq(self.0, other.0)
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn z_swift_callback_v1(f: Handler) -> *const Value {
+    put(Data::Callback(Callback(f)), 0)
+}
+impl Callback {
+    pub fn call(self, input: &Arc<Value>) -> Arc<Value> {
+        // SAFETY: compiler checks unary arity and the input outlives this synchronous call.
+        let raw = unsafe { (self.0)(Arc::as_ptr(input)) };
+        if raw.is_null() {
+            make(Data::Nothing, 0)
+        } else {
+            unsafe { Arc::from_raw(raw) }
+        }
+    }
+    fn from(v: &Value) -> Result<Option<Self>, String> {
+        match v.data {
+            Data::Callback(f) => Ok(Some(f)),
+            Data::Nothing => Ok(None),
+            _ => Err("expected callback or nothing".into()),
+        }
+    }
+}
+pub(super) fn names(v: &Value) -> Result<Vec<String>, String> {
+    let Data::List(values) = &v.data else {
+        return Err("expected a list of service names".into());
+    };
+    values
+        .iter()
+        .map(|v| match &v.data {
+            Data::Text(name) if !name.is_empty() => Ok(name.clone()),
+            _ => Err("service names must be nonempty text".into()),
+        })
+        .collect()
+}
+struct Service {
+    scope: String,
+    needs: Vec<String>,
+    factory: Callback,
+    release: Option<Callback>,
+}
+#[derive(Default)]
+struct Cache {
+    values: HashMap<String, Arc<Value>>,
+    cleanup: Vec<(Option<Callback>, Arc<Value>)>,
+}
+impl Cache {
+    fn clear(&mut self) {
+        self.values.clear();
+        while let Some((release, v)) = self.cleanup.pop() {
+            if let Some(f) = release {
+                f.call(&v);
+            }
+        }
+    }
+}
+#[derive(Default)]
+pub(super) struct Pipeline {
+    services: std::collections::BTreeMap<String, Service>,
+    application: Cache,
+    hooks: Vec<(Option<Callback>, Option<Callback>)>,
+    layers: Vec<(Option<Callback>, Option<Callback>)>,
+}
+impl Pipeline {
+    pub fn register(&mut self, item: &Value) -> Result<bool, String> {
+        let Data::Record(kind, f) = &item.data else {
+            return Ok(false);
+        };
+        match kind.as_str() {
+            "!swift:Service" => {
+                let key = as_text(&f[0].1)?;
+                let scope = as_text(&f[1].1)?;
+                if key.is_empty() || self.services.contains_key(key) {
+                    return Err(format!("empty or duplicate service '{key}'"));
+                }
+                if !matches!(scope, "application" | "request" | "transient") {
+                    return Err(format!("invalid scope '{scope}'"));
+                }
+                self.services.insert(
+                    key.into(),
+                    Service {
+                        scope: scope.into(),
+                        needs: names(&f[2].1)?,
+                        factory: Callback::from(&f[3].1)?.ok_or("missing factory")?,
+                        release: Callback::from(&f[4].1)?,
+                    },
+                );
+            }
+            "!swift:Override" => {
+                let key = as_text(&f[0].1)?;
+                let service = self
+                    .services
+                    .get_mut(key)
+                    .ok_or_else(|| format!("declare service '{key}' before its override"))?;
+                service.factory = Callback::from(&f[1].1)?.ok_or("override requires a callback")?;
+                service.release = Callback::from(&f[2].1)?;
+            }
+            "!swift:Lifecycle" => self
+                .hooks
+                .push((Callback::from(&f[0].1)?, Callback::from(&f[1].1)?)),
+            "!swift:Middleware" => self
+                .layers
+                .push((Callback::from(&f[0].1)?, Callback::from(&f[1].1)?)),
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+    fn check<'a>(
+        &'a self,
+        key: &'a str,
+        stack: &mut Vec<&'a str>,
+        done: &mut HashSet<&'a str>,
+    ) -> Result<(), String> {
+        if stack.contains(&key) {
+            return Err(format!("circular dependency through '{key}'"));
+        }
+        if stack.len() >= 32 {
+            return Err("dependency depth exceeds 32".into());
+        }
+        if !done.insert(key) {
+            return Ok(());
+        }
+        let service = self
+            .services
+            .get(key)
+            .ok_or_else(|| format!("unknown service '{key}'"))?;
+        stack.push(key);
+        for dep in &service.needs {
+            self.check(dep, stack, done)?;
+            if service.scope == "application" && self.services[dep].scope != "application" {
+                return Err(format!("application service '{key}' cannot retain '{dep}'"));
+            }
+        }
+        stack.pop();
+        Ok(())
+    }
+    fn resolve(&self, key: &str, context: &Arc<Value>, cache: &mut Cache) -> Arc<Value> {
+        if let Some(v) = self
+            .application
+            .values
+            .get(key)
+            .or_else(|| cache.values.get(key))
+        {
+            return v.clone();
+        }
+        let service = &self.services[key];
+        let input = self.with_services(&service.needs, context, cache);
+        let result = service.factory.call(&input);
+        if service.scope != "transient" {
+            cache.values.insert(key.to_owned(), result.clone());
+        }
+        cache.cleanup.push((service.release, result.clone()));
+        result
+    }
+    fn with_services(
+        &self,
+        names: &[String],
+        context: &Arc<Value>,
+        cache: &mut Cache,
+    ) -> Arc<Value> {
+        let deps = names
+            .iter()
+            .map(|k| (k.clone(), self.resolve(k, context, cache)))
+            .collect();
+        let Data::Record(name, fields) = &context.data else {
+            unreachable!()
+        };
+        let mut fields = fields.clone();
+        fields.push((
+            "services".into(),
+            make(Data::Record("Services".into(), deps), 0),
+        ));
+        make(Data::Record(name.clone(), fields), 0)
+    }
+    pub fn validate(&self, routes: &[Route]) -> Result<(), String> {
+        let mut done = HashSet::new();
+        for name in self
+            .services
+            .keys()
+            .chain(routes.iter().flat_map(|r| &r.contract.needs))
+        {
+            self.check(name, &mut vec![], &mut done)?;
+        }
+        Ok(())
+    }
+    pub fn start(&mut self, state: Arc<Value>) -> Arc<Value> {
+        let mut cache = Cache::default();
+        let context = make(
+            Data::Record("Application".into(), vec![("state".into(), state)]),
+            0,
+        );
+        let names = self
+            .services
+            .iter()
+            .filter(|(_, s)| s.scope == "application")
+            .map(|(k, _)| k.clone())
+            .collect::<Vec<_>>();
+        let input = self.with_services(&names, &context, &mut cache);
+        self.application = cache;
+        for (start, _) in &self.hooks {
+            if let Some(f) = start {
+                f.call(&input);
+            }
+        }
+        input
+    }
+    pub fn stop(&mut self, context: Arc<Value>) {
+        for (_, stop) in self.hooks.iter().rev() {
+            if let Some(f) = stop {
+                f.call(&context);
+            }
+        }
+        drop(context);
+        self.application.clear()
+    }
+    pub fn dispatch(&self, handler: Handler, request: Arc<Value>, contract: &Contract) -> Response {
+        let mut cache = Cache::default();
+        let input = self.with_services(&contract.needs, &request, &mut cache);
+        let mut entered = 0;
+        let mut result = None;
+        for (before, _) in &self.layers {
+            entered += 1;
+            if let Some(f) = before {
+                let v = f.call(&input);
+                if !matches!(v.data, Data::Nothing) {
+                    result = Some(v);
+                    break;
+                }
+            }
+        }
+        let early = result.is_some();
+        let mut output = result.unwrap_or_else(|| Callback(handler).call(&input));
+        for (_, after) in self.layers[..entered].iter().rev() {
+            if let Some(f) = after {
+                output = f.call(&output)
+            }
+        }
+        let response = if early {
+            model::response(&output)
+        } else {
+            contract.respond(&output)
+        };
+        drop(output);
+        drop(input);
+        cache.clear();
+        response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    static CREATED: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn unused(_: *const Value) -> *const Value {
+        std::ptr::null()
+    }
+    unsafe extern "C" fn factory(_: *const Value) -> *const Value {
+        CREATED.fetch_add(1, Ordering::Relaxed);
+        put(Data::Boolean(true), 0)
+    }
+    #[test]
+    fn replacing_factory_preserves_transient_scope() {
+        let mut pipeline = Pipeline::default();
+        pipeline.services.insert(
+            "test".into(),
+            Service {
+                scope: "transient".into(),
+                needs: vec![],
+                factory: Callback(unused),
+                release: None,
+            },
+        );
+        let replace = make(
+            Data::Record(
+                "!swift:Override".into(),
+                vec![
+                    ("name".into(), string("test")),
+                    ("factory".into(), make(Data::Callback(Callback(factory)), 0)),
+                    ("release".into(), make(Data::Nothing, 0)),
+                ],
+            ),
+            0,
+        );
+        assert!(pipeline.register(&replace).unwrap());
+        let mut cache = Cache::default();
+        let request = make(Data::Record("Request".into(), vec![]), 0);
+        for _ in 0..2 {
+            assert!(matches!(
+                pipeline.resolve("test", &request, &mut cache).data,
+                Data::Boolean(true)
+            ))
+        }
+        assert_eq!(CREATED.load(Ordering::Relaxed), 2);
+        cache.clear();
+    }
+}

@@ -16,22 +16,93 @@ impl PartialEq for Store {
 
 impl Store {
     fn open(path: &str, prototype: Arc<Value>) -> Result<Self, String> {
+        let (prototype, migration) = match &prototype.data {
+            Data::Record(kind, f) if kind == "!swift:Migration" => {
+                let (Data::Number(n), Data::Callback(upgrade)) = (&f[0].1.data, &f[3].1.data)
+                else {
+                    return Err("migration requires version and upgrade callback".into());
+                };
+                let version = n
+                    .to_integer()
+                    .to_i64()
+                    .filter(|v| n.is_integer() && *v > 1)
+                    .ok_or("migration version must be an integer greater than 1")?;
+                (f[2].1.clone(), Some((version, f[1].1.clone(), *upgrade)))
+            }
+            _ => (prototype, None),
+        };
         let schema = model::schema(&prototype)?.to_string();
         let mut db = Connection::open(path).map_err(|e| e.to_string())?;
         let tx = db.transaction().map_err(|e| e.to_string())?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS swift_schema(version INTEGER PRIMARY KEY, model TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS swift_records(id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);").map_err(|e|e.to_string())?;
-        tx.execute("INSERT OR IGNORE INTO swift_schema VALUES(1,?1)", [&schema])
-            .map_err(|e| e.to_string())?;
-        let saved: String = tx
+        let saved: Option<(i64, String)> = tx
             .query_row(
-                "SELECT model FROM swift_schema ORDER BY version DESC LIMIT 1",
+                "SELECT version,model FROM swift_schema ORDER BY version DESC LIMIT 1",
                 [],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
+            .optional()
             .map_err(|e| e.to_string())?;
-        if saved != schema {
-            return Err("store schema differs from the supplied prototype".into());
+        let target = migration.as_ref().map_or(1, |m| m.0);
+        match saved {
+            None => {
+                tx.execute(
+                    "INSERT INTO swift_schema VALUES(?1,?2)",
+                    params![target, schema],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            Some((version, old)) if old == schema && (migration.is_none() || version == target) => {
+            }
+            Some((version, old)) => {
+                let Some((next, prior, upgrade)) = migration else {
+                    return Err("store schema differs from the supplied prototype".into());
+                };
+                if version != next - 1
+                    || model::schema(&prior)?
+                        != serde_json::from_str::<serde_json::Value>(&old)
+                            .map_err(|_| "invalid stored schema")?
+                {
+                    return Err(
+                        "migration requires the immediately preceding version and matching schema"
+                            .into(),
+                    );
+                }
+                let mut cursor = 0i64;
+                loop {
+                    let row: Option<(i64, String)> = tx
+                        .query_row(
+                            "SELECT id,payload FROM swift_records WHERE id>?1 ORDER BY id LIMIT 1",
+                            [cursor],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()
+                        .map_err(|e| e.to_string())?;
+                    let Some((id, raw)) = row else { break };
+                    let json = serde_json::from_str(&raw).map_err(|_| "invalid stored JSON")?;
+                    let original = model::decode(&prior, &json, vec![])
+                        .map_err(|_| "stored row violates previous schema")?;
+                    let updated = model::encode(&upgrade.call(&original))
+                        .ok_or("invalid migration output")?;
+                    let valid = model::decode(&prototype, &updated, vec![])
+                        .map_err(|_| format!("migration failed validation for row {id}"))?;
+                    let raw = model::encode(&valid)
+                        .ok_or("invalid migrated record")?
+                        .to_string();
+                    tx.execute(
+                        "UPDATE swift_records SET payload=?1 WHERE id=?2",
+                        params![raw, id],
+                    )
+                    .map_err(|e| e.to_string())?;
+                    cursor = id;
+                }
+                tx.execute(
+                    "INSERT INTO swift_schema VALUES(?1,?2)",
+                    params![target, schema],
+                )
+                .map_err(|e| e.to_string())?;
+            }
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(Self {
@@ -57,7 +128,7 @@ impl Store {
         ))
     }
     fn execute(&self, op: StoreOp, a: &Value, b: &Value) -> Result<(u16, Arc<Value>), u16> {
-        let conn = self.db.lock().map_err(|_| 500u16)?;
+        let mut conn = self.db.lock().map_err(|_| 500u16)?;
         let db_error = |_: rusqlite::Error| 500u16;
         let id = || match &a.data {
             Data::Number(n) if n.is_integer() => n.to_integer().to_i64().ok_or(422u16),
@@ -69,6 +140,24 @@ impl Store {
             Ok::<_, u16>(json.to_string())
         };
         match op {
+            StoreOp::Batch => {
+                let Data::List(items) = &a.data else {
+                    return Err(422);
+                };
+                if items.is_empty() || items.len() > 1000 {
+                    return Err(422);
+                }
+                let tx = conn.transaction().map_err(db_error)?;
+                let mut inserted = vec![];
+                for item in items {
+                    let raw = payload(item)?;
+                    tx.execute("INSERT INTO swift_records(payload) VALUES(?1)", [&raw])
+                        .map_err(db_error)?;
+                    inserted.push(self.entry(tx.last_insert_rowid(), &raw)?);
+                }
+                tx.commit().map_err(db_error)?;
+                Ok((201, make(Data::List(inserted), 0)))
+            }
             StoreOp::Insert => {
                 let raw = payload(a)?;
                 conn.execute("INSERT INTO swift_records(payload) VALUES(?1)", [&raw])
@@ -111,11 +200,27 @@ impl Store {
                 }
                 Ok((204, make(Data::Nothing, 0)))
             }
-            StoreOp::All => {
+            StoreOp::All | StoreOp::Page => {
+                let (cursor, limit) = if op == StoreOp::Page {
+                    let Data::Number(n) = &b.data else {
+                        return Err(422);
+                    };
+                    (
+                        Some(id()?).filter(|n| *n >= 0).ok_or(422u16)?,
+                        n.to_integer()
+                            .to_i64()
+                            .filter(|l| n.is_integer() && (1..=1000).contains(l))
+                            .ok_or(422u16)?,
+                    )
+                } else {
+                    (0, 100)
+                };
                 let mut stmt = conn
-                    .prepare("SELECT id,payload FROM swift_records ORDER BY id LIMIT 100")
+                    .prepare(
+                        "SELECT id,payload FROM swift_records WHERE id>?1 ORDER BY id LIMIT ?2",
+                    )
                     .map_err(db_error)?;
-                let mut rows = stmt.query([]).map_err(db_error)?;
+                let mut rows = stmt.query([cursor, limit]).map_err(db_error)?;
                 let mut list = vec![];
                 while let Some(row) = rows.next().map_err(db_error)? {
                     list.push(self.entry(
@@ -141,9 +246,9 @@ unsafe extern "C" fn z_swift_store_v1(
 ) -> *const Value {
     if op == StoreOp::Open {
         return put(
-            Data::Store(
+            Data::Store(Box::new(
                 Store::open(text(value(store), line), owned(a)).unwrap_or_else(|e| fail(line, e)),
-            ),
+            )),
             line,
         );
     }
@@ -173,4 +278,83 @@ unsafe extern "C" fn z_swift_store_v1(
         ),
         line,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn num(n: i64) -> Arc<Value> {
+        make(Data::Number(BigRational::from_integer(n.into())), 0)
+    }
+    unsafe extern "C" fn upgrade(input: *const Value) -> *const Value {
+        let Data::Text(s) = &value(input).data else {
+            return std::ptr::null();
+        };
+        Arc::into_raw(num(s.len() as i64))
+    }
+    unsafe extern "C" fn broken(input: *const Value) -> *const Value {
+        if matches!(&value(input).data,Data::Text(s) if s=="second") {
+            return std::ptr::null();
+        }
+        Arc::into_raw(num(1))
+    }
+    fn migration(f: Handler) -> Arc<Value> {
+        make(
+            Data::Record(
+                "!swift:Migration".into(),
+                vec![
+                    ("version".into(), num(2)),
+                    ("previous".into(), string("")),
+                    ("model".into(), num(0)),
+                    ("upgrade".into(), make(Data::Callback(Callback(f)), 0)),
+                ],
+            ),
+            0,
+        )
+    }
+    #[test]
+    fn atomic_batches_and_cursor() {
+        let db = Store::open(":memory:", string("")).unwrap();
+        let batch = make(Data::List(vec![string("first"), num(1)]), 0);
+        assert_eq!(
+            db.execute(StoreOp::Batch, &batch, &NOTHING).unwrap_err(),
+            422
+        );
+        let (_, empty) = db.execute(StoreOp::All, &NOTHING, &NOTHING).unwrap();
+        assert_eq!(model::encode(&empty).unwrap(), serde_json::json!([]));
+        let batch = make(Data::List(vec![string("first"), string("second")]), 0);
+        db.execute(StoreOp::Batch, &batch, &NOTHING).unwrap();
+        let (_, page) = db.execute(StoreOp::Page, &num(1), &num(1)).unwrap();
+        assert_eq!(
+            model::encode(&page).unwrap(),
+            serde_json::json!([{"id":2,"value":"second"}])
+        );
+    }
+    #[test]
+    fn migration_rolls_back_and_reopens() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("test.db");
+        let path = file.to_str().unwrap();
+        let db = Store::open(path, string("")).unwrap();
+        db.execute(
+            StoreOp::Batch,
+            &make(Data::List(vec![string("first"), string("second")]), 0),
+            &NOTHING,
+        )
+        .unwrap();
+        drop(db);
+        assert!(Store::open(path, migration(broken)).is_err());
+        let old = Store::open(path, string("")).unwrap();
+        assert_eq!(
+            model::encode(&old.execute(StoreOp::Get, &num(1), &NOTHING).unwrap().1).unwrap()["value"],
+            "first"
+        );
+        drop(old);
+        drop(Store::open(path, migration(upgrade)).unwrap());
+        let db = Store::open(path, migration(upgrade)).unwrap();
+        assert_eq!(
+            model::encode(&db.execute(StoreOp::Get, &num(2), &NOTHING).unwrap().1).unwrap()["value"],
+            6
+        );
+    }
 }

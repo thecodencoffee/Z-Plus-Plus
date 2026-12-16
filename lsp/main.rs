@@ -1,4 +1,5 @@
 //! Minimal LSP 3.17 transport: full document synchronization and shared frontend diagnostics.
+mod swift;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -181,8 +182,21 @@ fn run() -> io::Result<u8> {
                 initialized = true;
                 send(
                     &mut out,
-                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1},"positionEncoding":"utf-16"},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
+                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
                 )?;
+            }
+            "textDocument/completion"
+            | "textDocument/hover"
+            | "textDocument/definition"
+            | "textDocument/signatureHelp"
+                if initialized =>
+            {
+                let result = params["textDocument"]["uri"]
+                    .as_str()
+                    .and_then(|uri| documents.get(uri))
+                    .map(|(_, text)| swift::answer(method, params, text))
+                    .unwrap_or(Value::Null);
+                send(&mut out, json!({"jsonrpc":"2.0","id":id,"result":result}))?;
             }
             "shutdown" => {
                 shutdown = true;

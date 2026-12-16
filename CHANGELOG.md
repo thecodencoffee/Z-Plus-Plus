@@ -2,6 +2,12 @@
 
 ## 0.2.0-alpha.1 — 2026-12-16 (unreleased update)
 
+### SwiftAPI development update
+
+- Added typed query and form extraction, reusable validation rules, response contracts, route groups, application hooks and scoped dependencies.
+- Added transactional SQLite migrations and batch inserts, cursor paging, live collection updates, tab-local state, responsive columns and interactive reports.
+- Added development rebuilds, HTTP test plans, OpenAPI export, HTML export and editor assistance. See [verification and limitations](docs/SWIFTAPI_PROGRESS.md).
+
 ### Added
 
 - **SwiftAPI** compiles Z++ route handlers into native callbacks. The optional Rust runtime serves HTTP requests, validates JSON against record prototypes and generates OpenAPI documentation at `/docs`, `/redoc` and `/openapi.json`.

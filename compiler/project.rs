@@ -95,7 +95,12 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                             return Ok(format!("!store:{function}"));
                         }
                         return match function {
-                            "route" | "serve" | "Application" | "Response" | "lookup" => {
+                            symbol
+                                if crate::swift::fields(&format!("!swift:{symbol}")).is_some()
+                                    || crate::swift::FUNCTIONS
+                                        .iter()
+                                        .any(|(n, _)| *n == symbol) =>
+                            {
                                 Ok(format!("!swift:{function}"))
                             }
                             _ => Err(Diagnostic::new(
@@ -355,11 +360,11 @@ fn rewrite(
                     Ok(n) => *name = n,
                     Err(e) => errors.push(e),
                 }
-                if name == "!swift:route"
+                if matches!(name.as_str(), "!swift:route" | "!swift:callback")
                     && let Some(Expr {
                         kind: ExprKind::Name(handler),
                         span,
-                    }) = args.get_mut(2)
+                    }) = args.get_mut(if name == "!swift:route" { 2 } else { 0 })
                 {
                     match resolve(handler, *span) {
                         Ok(n) => *handler = n,

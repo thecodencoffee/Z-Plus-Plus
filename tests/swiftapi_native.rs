@@ -14,9 +14,26 @@ impl Drop for Server {
     }
 }
 fn request(addr: &str, method: &str, path: &str, body: &str, status: u16) -> String {
+    exchange(
+        addr,
+        method,
+        path,
+        body,
+        status,
+        "Content-Type: application/json",
+    )
+}
+fn exchange(
+    addr: &str,
+    method: &str,
+    path: &str,
+    body: &str,
+    status: u16,
+    headers: &str,
+) -> String {
     let mut conn = TcpStream::connect(addr).unwrap();
     conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    write!(conn,"{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+    write!(conn,"{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n{headers}\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
     let mut result = String::new();
     conn.read_to_string(&mut result).unwrap();
     assert!(
@@ -28,6 +45,7 @@ fn request(addr: &str, method: &str, path: &str, body: &str, status: u16) -> Str
 #[test]
 #[ignore = "requires SwiftAPI runtime and ZPP_LLC on Linux or ZPP_CLANG on Windows"]
 fn native_http() {
+    let build_start = std::time::Instant::now();
     let tmp = tempfile::tempdir().unwrap();
     let src = tmp.path().join("main.z");
     let exe = tmp.path().join("app.exe");
@@ -46,6 +64,9 @@ fn native_http() {
             .unwrap()
             .success()
     );
+    let compile = build_start.elapsed();
+    let bytes = fs::metadata(&exe).unwrap().len();
+    let launch = std::time::Instant::now();
     let mut child = Server(Command::new(exe).stderr(Stdio::piped()).spawn().unwrap());
     let mut reader = BufReader::new(child.0.stderr.take().unwrap());
     let mut startup = String::new();
@@ -54,6 +75,12 @@ fn native_http() {
         .trim()
         .strip_prefix("SwiftAPI listening on http://")
         .expect(&startup);
+    if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
+        eprintln!(
+            "catalog compile={compile:?} executable={bytes} bytes startup={:?}",
+            launch.elapsed()
+        );
+    }
     assert_eq!(request(addr, "GET", "/items/profile", "", 200), "Profile");
     assert_eq!(
         request(addr, "GET", "/items/42", "", 200),
@@ -84,17 +111,16 @@ fn native_http() {
     request(addr, "GET", "/redoc", "", 200);
     if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
         for path in ["/items/profile", "/items/42", "/openapi.json"] {
-            let mut times = Vec::new();
-            for _ in 0..1000 {
-                let start = std::time::Instant::now();
-                request(addr, "GET", path, "", 200);
-                times.push(start.elapsed());
-            }
-            times.sort();
-            eprintln!(
-                "{path} fresh TCP n=1000 median={:?} p95={:?} p99={:?}",
-                times[499], times[949], times[989]
-            );
+            bench(addr, "GET", path, "", 1);
+        }
+        bench(addr, "GET", "/", "", 1);
+        bench(addr, "POST", "/items", valid, 1);
+        bench(addr, "GET", "/items/42", "", 8);
+        #[cfg(target_os = "linux")]
+        if let Ok(status) = fs::read_to_string(format!("/proc/{}/status", child.0.id()))
+            && let Some(peak) = status.lines().find(|s| s.starts_with("VmHWM:"))
+        {
+            eprintln!("catalog {peak}")
         }
     }
     #[cfg(unix)]
@@ -168,6 +194,9 @@ fn persistent_products() {
         } else {
             assert!(request(addr, "GET", "/products", "", 200).contains(item));
             assert!(request(addr, "GET", "/products/1", "", 200).contains(item));
+            if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
+                bench(addr, "GET", "/products/1", "", 1)
+            }
             let replacement = r#"{"name":"Lamp","quantity":1}"#;
             assert!(request(addr, "PUT", "/products/1", replacement, 200).contains(replacement));
             assert!(request(addr, "GET", "/products/1", "", 200).contains(replacement));
@@ -176,4 +205,183 @@ fn persistent_products() {
             assert_eq!(request(addr, "GET", "/products", "", 200), "[]");
         }
     }
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn contracts_and_services() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("contracts.z");
+    let exe = tmp.path().join("contracts.exe");
+    let source = include_str!("../examples/swiftapi/contracts.z").replace("app, 8000.", "app, 0.");
+    fs::write(&src, &source).unwrap();
+    fs::write(tmp.path().join("guide.txt"), "streamed bytes").unwrap();
+    let build = |exe: &std::path::Path| {
+        assert!(
+            Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+                .arg("build")
+                .arg(&src)
+                .arg("-o")
+                .arg(exe)
+                .status()
+                .unwrap()
+                .success()
+        )
+    };
+    build(&exe);
+    let mut server = Server(
+        Command::new(&exe)
+            .env("ZPP_SWIFT_ASSETS", tmp.path())
+            .env("ZPP_SWIFT_BODY_BYTES", "1024")
+            .env("ZPP_SWIFT_GZIP", "1")
+            .env("ZPP_SWIFT_ORIGIN", "https://example.org")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut startup = String::new();
+    let mut reader = BufReader::new(server.0.stderr.take().unwrap());
+    reader.read_line(&mut startup).unwrap();
+    let addr = startup
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&startup);
+    assert_eq!(
+        request(addr, "GET", "/v1/search", "", 200),
+        r#"{"label":"catalog!","page":1,"phrase":null}"#
+    );
+    assert_eq!(
+        request(addr, "GET", "/v1/search?page=5&phrase=", "", 200),
+        r#"{"label":"catalog!","page":5,"phrase":""}"#
+    );
+    let mut compressed = TcpStream::connect(addr).unwrap();
+    compressed
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    write!(compressed,"GET /openapi.json HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nOrigin: https://example.org\r\nAccept-Encoding: gzip\r\n\r\n").unwrap();
+    let mut bytes = vec![];
+    compressed.read_to_end(&mut bytes).unwrap();
+    let head = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
+    for key in [
+        "access-control-allow-origin: https://example.org",
+        "content-encoding: gzip",
+        "x-request-id:",
+        "server-timing:",
+    ] {
+        assert!(head.contains(key), "{key}")
+    }
+    for page in ["0", "51", "oops"] {
+        assert!(request(addr, "GET", &format!("/v1/search?page={page}"), "", 422).contains("page"))
+    }
+    assert_eq!(request(addr, "GET", "/blocked", "", 403), "Forbidden");
+    assert_eq!(
+        exchange(addr, "GET", "/theme", "", 200, "Cookie: theme=dark"),
+        "dark"
+    );
+    assert!(request(addr, "GET", "/guide", "", 200).contains("streamed bytes"));
+    let valid = r#"{"title":"Desk","quantity":3}"#;
+    assert!(request(addr, "POST", "/v1/items", valid, 201).contains(r#""category":"home""#));
+    request(addr, "POST", "/v1/items", &"x".repeat(1025), 413);
+    for body in [
+        r#"{"title":"a","quantity":2}"#,
+        r#"{"title":"Book","quantity":-1}"#,
+        r#"{"title":"Desk","quantity":2,"category":"invalid"}"#,
+    ] {
+        request(addr, "POST", "/v1/items", body, 422);
+    }
+    exchange(
+        addr,
+        "POST",
+        "/v1/form",
+        "title=Test&quantity=3",
+        200,
+        "Content-Type: application/x-www-form-urlencoded",
+    );
+    exchange(
+        addr,
+        "POST",
+        "/v1/form",
+        "--abc\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nBook\r\n--abc\r\nContent-Disposition: form-data; name=\"quantity\"\r\n\r\n2\r\n--abc--\r\n",
+        200,
+        "Content-Type: multipart/form-data; boundary=abc",
+    );
+    let doc: serde_json::Value =
+        serde_json::from_str(&request(addr, "GET", "/openapi.json", "", 200)).unwrap();
+    assert_eq!(
+        doc["paths"]["/v1/search"]["get"]["parameters"][0]["schema"]["default"],
+        1
+    );
+    assert_eq!(
+        doc["paths"]["/v1/items"]["post"]["responses"]["201"]["content"]["application/json"]["schema"]
+            ["properties"]["title"]["minLength"],
+        2
+    );
+    #[cfg(unix)]
+    {
+        assert!(
+            Command::new("kill")
+                .arg("-INT")
+                .arg(server.0.id().to_string())
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert!(server.0.wait().unwrap().success());
+        let mut events = String::new();
+        server
+            .0
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut events)
+            .unwrap();
+        assert!(
+            events.starts_with("open\nstart\nrequest\nafter\nrelease catalog!\nrelease catalog\n"),
+            "{events}"
+        );
+        assert_eq!(events.lines().filter(|s| *s == "request").count(), 2);
+        assert!(events.ends_with("stop\nrelease catalog\n"), "{events}");
+    }
+    let bad = tmp.path().join("bad.exe");
+    fs::write(
+        &src,
+        source.replace(
+            "\"application\", empty list",
+            "\"application\", (list of \"shared\")",
+        ),
+    )
+    .unwrap();
+    build(&bad);
+    let rejection = Command::new(bad).output().unwrap();
+    assert!(!rejection.status.success());
+    assert!(String::from_utf8_lossy(&rejection.stderr).contains("circular dependency"));
+    assert!(rejection.stdout.is_empty());
+}
+
+fn bench(addr: &str, method: &str, path: &str, body: &str, clients: usize) {
+    let mut times = std::thread::scope(|scope| {
+        let workers = (0..clients)
+            .map(|_| {
+                scope.spawn(|| {
+                    (0..1000 / clients)
+                        .map(|_| {
+                            let start = std::time::Instant::now();
+                            request(addr, method, path, body, 200);
+                            start.elapsed()
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect::<Vec<_>>();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    times.sort();
+    eprintln!(
+        "{method} {path} fresh TCP clients={clients} n=1000 median={:?} p95={:?} p99={:?}",
+        times[499], times[949], times[989]
+    );
 }

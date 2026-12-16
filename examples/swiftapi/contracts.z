@@ -1,0 +1,75 @@
+Use "std:SwiftAPI" as web.
+Structure Search with page, phrase.
+Structure Item with title, quantity, category.
+Structure Result with page, label, phrase.
+
+Function settings using context.
+    Print "open".
+    Return "catalog".
+End function.
+Function perRequest using context.
+    Print "request".
+    Return field settings of field services of context.
+End function.
+Function label using context.
+    Return (field shared of field services of context) + "!".
+End function.
+Function release using resource.
+    Print "release " + resource.
+End function.
+Function starting using context.
+    Print "start".
+End function.
+Function stopping using context.
+    Print "stop".
+End function.
+Function guard using request.
+    If field path of request is equal to "/blocked".
+        Return new Response from web with 403, "Forbidden".
+    End if.
+    Return nothing.
+End function.
+Function observe using response.
+    Print "after".
+    Return response.
+End function.
+Function search using request.
+    Let query be field query of request.
+    Let services be field services of request.
+    Return new Result with field page of query, field label of services, field phrase of query.
+End function.
+Function echo using request.
+    Return field body of request.
+End function.
+Function cookie using request.
+    Return call lookup from web with field cookies of request, "theme", "system".
+End function.
+Function download using request.
+    Return new Download from web with "guide.txt".
+End function.
+
+Let cleanup be call callback from web with release.
+Let config be new Service from web with "settings", "application", empty list, (call callback from web with settings), cleanup.
+Let shared be new Service from web with "shared", "request", (list of "settings"), (call callback from web with perRequest), cleanup.
+Let transient be new Service from web with "label", "transient", (list of "shared"), (call callback from web with label), cleanup.
+Let hooks be new Lifecycle from web with (call callback from web with starting), (call callback from web with stopping).
+Let layer be new Middleware from web with (call callback from web with guard), (call callback from web with observe).
+Let pageRule be new Bounds from web with 0, 1, 50.
+Let filters be new Search with (new Default from web with pageRule, 1), (new Optional from web with "").
+Let output be new Result with 0, "", (new Optional from web with "").
+Let get be call route from web with "GET", "/search", search.
+Let endpoint be new Endpoint from web with get, filters, output, 200, "Search the catalog".
+Let secured be new With from web with endpoint, (list of "label", "shared").
+Let title be new Bounds from web with "", 2, 60.
+Let count be new Bounds from web with 0, 0, 999.
+Let kind be new Choice from web with (list of "home", "office").
+Let itemModel be new Item with title, count, (new Default from web with kind, "home").
+Let post be call route from web with "POST", "/items", echo, itemModel.
+Let create be new Endpoint from web with post, nothing, itemModel, 201, "Validate an item".
+Let form be call route from web with "POST", "/form", echo, (new Form from web with itemModel).
+Let group be new Group from web with "/v1", "Catalog", (list of secured, create, form).
+Let blocked be call route from web with "GET", "/blocked", cookie.
+Let theme be call route from web with "GET", "/theme", cookie.
+Let guide be call route from web with "GET", "/guide", download.
+Let app be list of config, shared, transient, hooks, layer, group, blocked, theme, guide.
+Call serve from web with app, 8000.

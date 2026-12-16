@@ -18,8 +18,47 @@ pub(super) fn document(routes: &[Route], info: Json) -> Result<Json, String> {
             })
             .collect::<Vec<_>>();
         let mut op = json!({"parameters":params,"responses":{"200":{"description":"Handler response"},"204":{"description":"Empty response"},"default":{"description":"Application-defined status"},"422":{"description":"Validation failed"},"503":{"description":"Busy"}}});
+        let c = &r.contract;
+        if !c.summary.is_empty() {
+            op["summary"] = json!(c.summary)
+        }
+        if !c.tag.is_empty() {
+            op["tags"] = json!([c.tag])
+        }
+        if let Some(q) = &c.query {
+            let schema = model::schema(q)?;
+            let props = schema["properties"]
+                .as_object()
+                .ok_or("query model must be a record")?;
+            for (key, field) in props {
+                let required = schema["required"]
+                    .as_array()
+                    .is_some_and(|v| v.iter().any(|k| k == key));
+                op["parameters"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"in":"query","name":key,"required":required,"schema":field}));
+            }
+        }
+        if let Some(status) = c.status {
+            let responses = op["responses"].as_object_mut().unwrap();
+            responses.remove("200");
+            responses.remove("204");
+            let mut result =
+                json!({"description":status.canonical_reason().unwrap_or("Successful response")});
+            if let Some(output) = &c.output {
+                result["content"] = json!({"application/json":{"schema":model::schema(output)?}})
+            }
+            responses.insert(status.as_str().into(), result);
+        }
         if let Some(body) = &r.model {
-            op["requestBody"] = json!({"required":true,"content":{"application/json":{"schema":model::schema(body)?}}})
+            let item = json!({"schema":model::schema(body)?});
+            let content = if matches!(&body.data,Data::Record(n,_) if n=="!swift:Form") {
+                json!({"application/x-www-form-urlencoded":item,"multipart/form-data":item})
+            } else {
+                json!({"application/json":item})
+            };
+            op["requestBody"] = json!({"required":true,"content":content});
         }
         paths[&r.path][r.method.as_str().to_ascii_lowercase()] = op;
     }

@@ -1,0 +1,150 @@
+//! Virtual standard-library declarations shared by semantic checks and editor tooling.
+pub const RECORDS: &[(&str, &[&str])] = &[
+    (
+        "!swift:Application",
+        &["title", "version", "description", "routes"],
+    ),
+    (
+        "!swift:Migration",
+        &["version", "previous", "model", "upgrade"],
+    ),
+    ("!swift:Response", &["status", "body"]),
+    (
+        "!swift:Endpoint",
+        &["route", "query", "output", "status", "summary"],
+    ),
+    ("!swift:Group", &["prefix", "tag", "routes"]),
+    ("!swift:With", &["route", "dependencies"]),
+    (
+        "!swift:Service",
+        &["name", "scope", "dependencies", "factory", "release"],
+    ),
+    ("!swift:Override", &["name", "factory", "release"]),
+    ("!swift:Lifecycle", &["startup", "shutdown"]),
+    ("!swift:Middleware", &["before", "after"]),
+    ("!swift:Default", &["model", "value"]),
+    ("!swift:Optional", &["model"]),
+    ("!swift:Bounds", &["model", "minimum", "maximum"]),
+    ("!swift:Choice", &["choices"]),
+    ("!swift:Dictionary", &["model"]),
+    ("!swift:Form", &["model"]),
+    ("!swift:Redirect", &["path"]),
+    ("!swift:Html", &["markup"]),
+    ("!swift:Download", &["filename"]),
+    (
+        "!ui:Columns",
+        &["desktop", "tablet", "mobile", "gap", "children"],
+    ),
+    ("!ui:State", &["session", "initial", "children"]),
+    ("!ui:Display", &["label"]),
+    ("!ui:Adjust", &["label", "delta", "variant"]),
+    ("!ui:Report", &["title", "metrics"]),
+    ("!ui:Metric", &["label", "category", "value", "details"]),
+    ("!ui:ThemeSwitch", &[]),
+    ("!ui:Navigation", &["children"]),
+    ("!ui:Row", &["children"]),
+    ("!ui:Column", &["children"]),
+    ("!ui:Progress", &["label", "percent"]),
+    ("!ui:Page", &["title", "children"]),
+    ("!ui:Grid", &["children"]),
+    ("!ui:Card", &["children"]),
+    ("!ui:Heading", &["content"]),
+    ("!ui:Text", &["content"]),
+    ("!ui:Counter", &["label", "initial"]),
+    ("!ui:Collection", &["endpoint", "model"]),
+    ("!ui:Link", &["label", "path"]),
+];
+pub const FUNCTIONS: &[(&str, &str)] = &[
+    ("route", "method, path, handler [, body]"),
+    ("serve", "application, port [, state]"),
+    ("lookup", "record, key, fallback"),
+    ("callback", "functionName"),
+    ("pageAfter", "store, cursor, limit"),
+    ("insertBatch", "store, values"),
+    ("openStore", "path, model"),
+    ("insert", "store, value"),
+    ("entries", "store"),
+    ("fetch", "store, id"),
+    ("replace", "store, id, value"),
+    ("remove", "store, id"),
+];
+pub fn fields(name: &str) -> Option<&'static [&'static str]> {
+    RECORDS.iter().find(|(n, _)| *n == name).map(|(_, f)| *f)
+}
+
+/// Check only facts visible at construction. Computed values are checked again at runtime.
+pub(crate) fn check_record(
+    name: &str,
+    args: &[crate::ast::Expr],
+) -> Result<(), crate::diagnostic::Diagnostic> {
+    use crate::{ast::ExprKind, diagnostic::Diagnostic};
+    let literal = |i: usize| match &args[i].kind {
+        ExprKind::Number(n) => n.parse::<i64>().ok(),
+        _ => None,
+    };
+    let error = |i: usize, msg: &str| Diagnostic::new("Z2206", msg, args[i].span);
+    match name {
+        "!swift:Service" => {
+            if let ExprKind::Text(scope) = &args[1].kind
+                && !matches!(scope.as_str(), "application" | "request" | "transient")
+            {
+                return Err(error(1, "choose application, request or transient scope"));
+            }
+            if let (ExprKind::Text(key), ExprKind::List(deps)) = (&args[0].kind, &args[2].kind)
+                && deps
+                    .iter()
+                    .any(|d| matches!(&d.kind,ExprKind::Text(n) if n==key))
+            {
+                return Err(error(2, "a service cannot depend on itself"));
+            }
+        }
+        "!swift:Bounds" if matches!((literal(1),literal(2)),(Some(a),Some(b)) if a>b) => {
+            return Err(error(1, "the minimum must be at most the maximum"));
+        }
+        "!swift:Endpoint" if literal(3).is_some_and(|s| !(200..300).contains(&s)) => {
+            return Err(error(3, "declare a successful status from 200 to 299"));
+        }
+        "!swift:Response" if literal(0).is_some_and(|s| !(200..600).contains(&s)) => {
+            return Err(error(0, "response status must be between 200 and 599"));
+        }
+        "!ui:Columns" => {
+            for i in 0..3 {
+                if literal(i).is_some_and(|v| !(1..=12).contains(&v)) {
+                    return Err(error(i, "choose 1 to 12 columns"));
+                }
+            }
+            if literal(3).is_some_and(|v| !(0..=128).contains(&v)) {
+                return Err(error(3, "choose a gap between 0 and 128 pixels"));
+            }
+        }
+        "!ui:Adjust" if matches!(&args[2].kind,ExprKind::Text(s) if !matches!(s.as_str(),"primary"|"secondary"|"outlined"|"subtle"|"destructive"|"text")) =>
+        {
+            return Err(error(
+                2,
+                "button variant must be primary, secondary, outlined, subtle, destructive or text",
+            ));
+        }
+        "!ui:Progress" if literal(1).is_some_and(|s| !(0..=100).contains(&s)) => {
+            return Err(error(1, "progress must be between 0 and 100"));
+        }
+        "!ui:Card" | "!ui:Grid" | "!ui:Page" | "!ui:Navigation" | "!ui:Row" | "!ui:Column" => {
+            let i = usize::from(name == "!ui:Page");
+            if let ExprKind::List(children) = &args[i].kind {
+                for child in children {
+                    if let ExprKind::New(n, _) = &child.kind
+                        && (!n.starts_with("!ui:")
+                            || matches!(n.as_str(), "!ui:Page" | "!ui:Metric"))
+                    {
+                        return Err(Diagnostic::new(
+                            "Z2207",
+                            "use a display component here. Page is a root and Metric belongs in Report",
+                            child.span,
+                        ));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}

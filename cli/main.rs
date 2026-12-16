@@ -1,4 +1,5 @@
 mod linux;
+mod web;
 use std::{
     env, fs,
     io::{self, Read, Write},
@@ -20,7 +21,7 @@ fn main() -> ExitCode {
     }
 }
 fn run() -> Result<u8, String> {
-    let args: Vec<_> = env::args_os().skip(1).collect();
+    let mut args: Vec<_> = env::args_os().skip(1).collect();
     if args.len() == 4 && args[0] == "new" && args[2] == "--template" && args[3] == "swiftapi" {
         let root = PathBuf::from(&args[1]);
         fs::create_dir(&root).map_err(|e| e.to_string())?;
@@ -34,6 +35,11 @@ fn run() -> Result<u8, String> {
             include_str!("../examples/swiftapi/README.md"),
         )
         .map_err(|e| e.to_string())?;
+        fs::write(
+            root.join("tests.json"),
+            include_str!("../examples/swiftapi/tests.json"),
+        )
+        .map_err(|e| e.to_string())?;
         return Ok(0);
     }
     if args.len() == 1 && args[0] == "--version" {
@@ -45,9 +51,26 @@ fn run() -> Result<u8, String> {
     }
     if args.is_empty() || args[0] == "--help" {
         println!(
-            "Z++\n  z++ new <directory> --template swiftapi\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
+            "Z++\n  z++ new <directory> --template swiftapi\n  z++ dev|test|docs|export|run [file.z]\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
         );
         return Ok(0);
+    }
+    if args.len() <= 2
+        && matches!(
+            args[0].to_str(),
+            Some("dev" | "test" | "docs" | "export" | "run")
+        )
+    {
+        let source = args
+            .get(1)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("main.z"));
+        if args[0] != "run" {
+            return web::command(args[0].to_str().unwrap(), &source)
+                .map(|_| 0)
+                .map_err(|e| e.to_string());
+        }
+        args = vec![source.into_os_string()];
     }
     let (mode, index) = if matches!(args[0].to_str(), Some("check" | "build" | "dump")) {
         (

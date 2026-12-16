@@ -3,19 +3,66 @@
 <style>body{font:16px system-ui;margin:4vw auto;max-width:56rem;padding:1rem;background:#f5f7fa;color:#14263e}section{padding:1.5rem;background:white;border-radius:1rem;margin:1rem 0}input,textarea,button{font:inherit;padding:.65rem;display:block;margin:.5rem 0;max-width:90%}button{background:#144eae;color:white;border:none;border-radius:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 <h1>SwiftAPI explorer</h1><a href="/openapi.json">OpenAPI JSON</a>
 <script>
-function add(parent,tag,text=''){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
-fetch('/openapi.json').then(r=>r.json()).then(spec=>{
-for(const [path,methods] of Object.entries(spec.paths))for(const [method,op] of Object.entries(methods)){
- const card=add(document.body,'section');add(card,'h2',method.toUpperCase()+' '+path);
- const inputs=op.parameters.map(p=>[p.name,add(add(card,'label',p.name+' · '+p.schema.type),'input')]);
- let body;
- if(op.requestBody){add(card,'pre',JSON.stringify(op.requestBody.content['application/json'].schema,null,2));body=add(add(card,'label','JSON body'),'textarea')}
- const send=add(card,'button','Send request'),out=add(card,'pre');out.ariaLive='polite';
- send.onclick=async()=>{send.disabled=true;try{
- let url=path;for(const [name,input] of inputs)url=url.replace('{'+name+'}',encodeURIComponent(input.value));
- const r=await fetch(location.origin+url,{method:method.toUpperCase(),body:body?.value,headers:body?{'Content-Type':'application/json'}:{}});
- out.textContent=r.status+' '+await r.text()
- }catch(e){out.textContent=e.message}finally{send.disabled=false}}
+function add(parent, tag, text='') {
+  const el=document.createElement(tag);
+  el.textContent=text;
+  parent.append(el);
+  return el;
 }
-})
+function example(schema) {
+  if ('default' in schema) return schema.default;
+  if (schema.enum) return schema.enum[0];
+  if (schema.anyOf) return example(schema.anyOf[0]);
+  if (schema.type==='object') return Object.fromEntries(Object.entries(schema.properties||{}).map(([key,v])=>[key,example(v)]));
+  if (schema.type==='array') return [example(schema.items)];
+  if (schema.type==='string') return 'example'.padEnd(Math.min(schema.minLength||0,256),'x').slice(0,schema.maxLength);
+  if (schema.type==='boolean') return false;
+  return schema.minimum ?? 0;
+}
+fetch('/openapi.json').then(r=>r.json()).then(spec=>{
+  document.querySelector('h1').textContent=spec.info.title+' · '+spec.info.version;
+  if(spec.info.description) add(document.body,'p',spec.info.description);
+  for(const [path,methods] of Object.entries(spec.paths)) for(const [method,op] of Object.entries(methods)){
+    const card=add(document.body,'section');
+    add(card,'h2',method.toUpperCase()+' '+path);
+    if(op.summary) add(card,'p',op.summary);
+    const inputs=op.parameters.map(p=>{
+      const label=add(card,'label',p.name+' · '+p.in+' · '+(p.schema.type||'optional')+(p.required?' (required)':''));
+      const input=add(label,'input');
+      input.placeholder=p.schema.default ?? '';
+      return [p,input];
+    });
+    let body,media;
+    if(op.requestBody){
+      media=Object.keys(op.requestBody.content)[0];
+      const schema=op.requestBody.content[media].schema;
+      const details=add(card,'details');
+      add(details,'summary','Request schema');
+      add(details,'pre',JSON.stringify(schema,null,2));
+      body=add(add(card,'label',media),'textarea');
+      body.rows=6;body.cols=48;
+      body.value=JSON.stringify(example(schema),null,2);
+    }
+    const details=add(card,'details');
+    add(details,'summary','Responses');
+    add(details,'pre',JSON.stringify(op.responses,null,2));
+    const send=add(card,'button','Send request'),out=add(card,'pre');
+    out.ariaLive='polite';
+    send.onclick=async()=>{
+      send.disabled=true;
+      try{
+        let url=path;
+        const query=new URLSearchParams();
+        for(const [p,input] of inputs){
+          if(p.required && !input.value) throw Error('Enter '+p.name);
+          if(p.in==='path') url=url.replace('{'+p.name+'}',encodeURIComponent(input.value));
+          else if(input.value) query.set(p.name,input.value);
+        }
+        const data=media==='application/x-www-form-urlencoded'?new URLSearchParams(JSON.parse(body.value)):body?.value;
+        const r=await fetch(location.origin+url+(query.size?'?'+query:''),{method:method.toUpperCase(),body:data,headers:media?{'Content-Type':media}:{}});
+        out.textContent=r.status+' '+await r.text();
+      }catch(e){out.textContent=e.message}finally{send.disabled=false}
+    };
+  }
+});
 </script></html>

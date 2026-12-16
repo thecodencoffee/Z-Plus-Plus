@@ -62,3 +62,28 @@ fn inline_duplicate_patterns_report_the_second_route() {
         .unwrap_err();
     assert_eq!(errors[0].code, "Z2204")
 }
+
+#[test]
+fn invalid_contracts_have_source_diagnostics() {
+    for (expr, code) in [
+        (
+            "new Service from web with \"a\", \"request\", (list of \"a\"), nothing, nothing",
+            "Z2206",
+        ),
+        ("new Bounds from web with 0, 10, 1", "Z2206"),
+        ("new Response from web with 700, nothing", "Z2206"),
+        (
+            "new Card from ui with (list of (new Page from ui with \"Nested\", empty list))",
+            "Z2207",
+        ),
+        ("call callback from web with missing", "Z2205"),
+    ] {
+        let source = format!(
+            "Use \"std:SwiftAPI\" as web.\nUse \"std:SwiftUI\" as ui.\nLet invalid be {expr}."
+        );
+        let result = compile(SourceFile::new(0, "bad.z", source));
+        let errors = result.compilation.unwrap_err();
+        assert_eq!(errors[0].code, code, "{errors:?}");
+        assert_eq!(result.sources[0].position(errors[0].span.start).0, 2)
+    }
+}

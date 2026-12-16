@@ -120,6 +120,8 @@ pub enum StoreOp {
     Replace = 3,
     Delete = 4,
     All = 5,
+    Page = 6,
+    Batch = 7,
 }
 impl StoreOp {
     pub fn resolve(name: &str) -> Option<(Self, usize)> {
@@ -129,6 +131,8 @@ impl StoreOp {
             "fetch" => (Self::Get, 2),
             "replace" => (Self::Replace, 3),
             "remove" => (Self::Delete, 2),
+            "pageAfter" => (Self::Page, 3),
+            "insertBatch" => (Self::Batch, 2),
             "entries" => (Self::All, 1),
             _ => return None,
         })

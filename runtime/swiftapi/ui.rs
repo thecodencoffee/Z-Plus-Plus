@@ -1,7 +1,7 @@
 //! Server-rendered SwiftUI records. Only interactive controls require hydration.
 use super::*;
 use std::fmt::Write as _;
-fn escaped(v: &Value) -> Option<String> {
+pub(super) fn escaped(v: &Value) -> Option<String> {
     let Data::Text(s) = &v.data else { return None };
     Some(
         s.replace('&', "&amp;")
@@ -11,10 +11,20 @@ fn escaped(v: &Value) -> Option<String> {
             .replace('\'', "&#39;"),
     )
 }
+fn int(v: &Value) -> Option<i64> {
+    let Data::Number(n) = &v.data else {
+        return None;
+    };
+    n.to_integer().to_i64().filter(|_| n.is_integer())
+}
 struct Page {
+    state: Option<i64>,
+    bindings: bool,
+    sessions: HashSet<String>,
     html: String,
     interactive: bool,
     collections: bool,
+    widgets: bool,
 }
 impl Page {
     fn children(&mut self, v: &Value) -> Option<()> {
@@ -27,8 +37,84 @@ impl Page {
             };
             let out = &mut self.html;
             match name.as_str() {
+                "!ui:Columns" => {
+                    let count = |i: usize| int(&f[i].1).filter(|n| (1..=12).contains(n));
+                    let gap = int(&f[3].1).filter(|n| (0..=128).contains(n))?;
+                    write!(out,"<div class='grid columns' style='--desktop:{};--tablet:{};--mobile:{};gap:{gap}px'>",count(0)?,count(1)?,count(2)?).ok()?;
+                    self.children(&f[4].1)?;
+                    self.html.push_str("</div>");
+                }
+                "!ui:State" => {
+                    let key = escaped(&f[0].1)?;
+                    if !key.is_empty() && !self.sessions.insert(key.clone()) {
+                        return None;
+                    }
+                    let initial = int(&f[1].1)?;
+                    let parent = self.state.replace(initial);
+                    self.bindings = true;
+                    write!(
+                        out,
+                        "<div class=row data-initial='{initial}' data-session='{key}'>"
+                    )
+                    .ok()?;
+                    self.children(&f[2].1)?;
+                    self.state = parent;
+                    self.html.push_str("</div>");
+                }
+                "!ui:Display" => write!(
+                    out,
+                    "<output data-display aria-live=polite aria-label='{}'>{}</output>",
+                    escaped(&f[0].1)?,
+                    self.state?
+                )
+                .ok()?,
+                "!ui:Adjust" => {
+                    self.state?;
+                    let style = as_text(&f[2].1).ok()?;
+                    if !matches!(
+                        style,
+                        "primary" | "secondary" | "outlined" | "subtle" | "destructive" | "text"
+                    ) {
+                        return None;
+                    }
+                    write!(
+                        out,
+                        "<button type=button class='{style}' data-adjust='{}'>{}</button>",
+                        int(&f[1].1)?,
+                        escaped(&f[0].1)?
+                    )
+                    .ok()?;
+                }
                 "!ui:Heading" => write!(out, "<h2>{}</h2>", escaped(&f[0].1)?).ok()?,
                 "!ui:Text" => write!(out, "<p>{}</p>", escaped(&f[0].1)?).ok()?,
+                "!ui:ThemeSwitch" => {
+                    self.widgets = true;
+                    out.push_str("<button type=button data-theme-button>Theme</button>");
+                }
+                "!ui:Report" => {
+                    self.widgets = true;
+                    widgets::report(out, &f[0].1, &f[1].1)?;
+                }
+                "!ui:Progress" => {
+                    let Data::Number(n) = &f[1].1.data else {
+                        return None;
+                    };
+                    let percent = n
+                        .to_integer()
+                        .to_u8()
+                        .filter(|v| n.is_integer() && *v <= 100)?;
+                    write!(out,"<label>{} <progress max=100 value={percent}></progress> {percent}%</label>",escaped(&f[0].1)?).ok()?;
+                }
+                "!ui:Navigation" | "!ui:Row" | "!ui:Column" => {
+                    let (open, close) = match name.as_str() {
+                        "!ui:Navigation" => ("<nav>", "</nav>"),
+                        "!ui:Row" => ("<div class=row>", "</div>"),
+                        _ => ("<div class=column>", "</div>"),
+                    };
+                    out.push_str(open);
+                    self.children(&f[0].1)?;
+                    self.html.push_str(close);
+                }
                 "!ui:Grid" | "!ui:Card" => {
                     let class = if name == "!ui:Grid" { "grid" } else { "card" };
                     write!(out, "<div class=\"{class}\">").ok()?;
@@ -68,17 +154,59 @@ impl Page {
                         if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
                             return None;
                         }
-                        let kind = match field["type"].as_str()? {
-                            "boolean" => "checkbox",
-                            "string" => "text required maxlength=512",
-                            "integer" => "number required step=1",
-                            _ => return None,
-                        };
-                        write!(
-                            out,
-                            "<label>{name} <input name='{name}' type={kind}></label>"
-                        )
-                        .ok()?;
+                        write!(out, "<label>{name} ").ok()?;
+                        if let Some(options) = field["enum"].as_array() {
+                            write!(out, "<select name='{name}'>").ok()?;
+                            for option in options {
+                                let value = escaped(&string(option.as_str()?))?;
+                                let selected = if field["default"] == *option {
+                                    " selected"
+                                } else {
+                                    ""
+                                };
+                                write!(out, "<option{selected}>{value}</option>").ok()?;
+                            }
+                            out.push_str("</select>");
+                        } else {
+                            let kind = match field["type"].as_str()? {
+                                "boolean" => "checkbox",
+                                "string" => "text",
+                                "integer" => "number",
+                                _ => return None,
+                            };
+                            write!(out, "<input name='{name}' type={kind}").ok()?;
+                            if kind != "checkbox"
+                                && schema["required"]
+                                    .as_array()
+                                    .is_some_and(|keys| keys.iter().any(|k| k == name))
+                            {
+                                out.push_str(" required")
+                            }
+                            for (rule, attr) in [
+                                ("minimum", "min"),
+                                ("maximum", "max"),
+                                ("minLength", "minlength"),
+                                ("maxLength", "maxlength"),
+                            ] {
+                                if let Some(n) = field[rule].as_i64() {
+                                    write!(out, " {attr}={n}").ok()?;
+                                }
+                            }
+                            if let Some(v) = field.get("default") {
+                                if v == true {
+                                    out.push_str(" checked")
+                                } else if !v.is_boolean() {
+                                    let value = escaped(&string(
+                                        &v.as_str()
+                                            .map(str::to_owned)
+                                            .unwrap_or_else(|| v.to_string()),
+                                    ))?;
+                                    write!(out, " value='{value}'").ok()?;
+                                }
+                            }
+                            out.push('>');
+                        }
+                        out.push_str("<small role=alert></small></label>");
                     }
                     out.push_str("<button>Add</button></fieldset></form><p role=status></p><ul></ul></section>");
                     self.collections = true;
@@ -110,12 +238,22 @@ pub(super) fn render(fields: &[(String, Arc<Value>)]) -> Option<String> {
             "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>{title}</title><style>{css}</style><main><h1>{title}</h1>"
         ),
         interactive: false,
+        state: None,
+        bindings: false,
+        sessions: HashSet::new(),
         collections: false,
+        widgets: false,
     };
     page.children(&fields[1].1)?;
     page.html.push_str("</main>");
     if page.interactive {
         page.html.push_str("<script>for(const button of document.querySelectorAll('.counter button')){const output=button.previousElementSibling;button.onclick=()=>{output.value=String(BigInt(output.value)+1n)}}</script>")
+    }
+    if page.bindings {
+        page.html.push_str(include_str!("state.html"));
+    }
+    if page.widgets {
+        page.html.push_str(include_str!("widgets.html"));
     }
     if page.collections {
         page.html.push_str(include_str!("collection.html"));

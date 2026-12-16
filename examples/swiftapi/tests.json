@@ -1,0 +1,7 @@
+[
+  {"get":"/","status":200,"contains":"Explore the catalog"},
+  {"get":"/items/42","status":200,"contains":"Item 42"},
+  {"get":"/items/profile","status":200,"contains":"Profile"},
+  {"get":"/items/invalid","status":422,"contains":"integer"},
+  {"get":"/openapi.json","status":200,"contains":"/items/{id}"}
+]

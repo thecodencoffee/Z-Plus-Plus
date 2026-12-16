@@ -32,9 +32,11 @@ enum Data {
     Error(String, String),
     Range(BigInt, BigInt),
     #[cfg(feature = "swiftapi")]
-    Route(swiftapi::Route),
+    Route(Box<swiftapi::Route>),
+    #[cfg(feature = "swiftapi")]
+    Callback(swiftapi::Callback),
     #[cfg(feature = "sqlite")]
-    Store(swiftapi::store::Store),
+    Store(Box<swiftapi::store::Store>),
     Iterator(Cursor),
     Nothing,
 }
@@ -259,7 +261,7 @@ fn render(v: &Value, nested: bool) -> String {
             Data::Nothing => append(out, "nothing"),
             Data::Range(start, end) => append(out, &format!("range from {start} to {end}")),
             #[cfg(feature = "swiftapi")]
-            Data::Route(_) => append(out, "route"),
+            Data::Callback(_) | Data::Route(_) => append(out, "route"),
             #[cfg(feature = "sqlite")]
             Data::Store(_) => append(out, "store"),
             Data::Iterator(_) => append(out, "iterator"),

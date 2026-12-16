@@ -1,0 +1,20 @@
+<script>
+for (const scope of document.querySelectorAll('[data-initial]')) {
+  const key = scope.dataset.session && 'swiftui:' + location.pathname + ':' + scope.dataset.session;
+  const bound = selector => [...scope.querySelectorAll(selector)].filter(el => el.closest('[data-initial]') === scope);
+  let value = BigInt(scope.dataset.initial);
+  if (key) {
+    try { value = BigInt(sessionStorage.getItem(key) ?? value); } catch {}
+  }
+  const outputs = bound('output[data-display]');
+  const update = () => { for (const output of outputs) output.value = String(value); };
+  update();
+  for (const button of bound('[data-adjust]')) {
+    button.onclick = () => {
+      value += BigInt(button.dataset.adjust);
+      update();
+      if (key) { try { sessionStorage.setItem(key, String(value)); } catch {} }
+    };
+  }
+}
+</script>

@@ -11,6 +11,8 @@ use std::{
 
 #[derive(Clone)]
 pub(super) struct Dispatch {
+    pub contract: Contract,
+    pub pipeline: Arc<std::sync::OnceLock<lifecycle::Pipeline>>,
     pub handler: Handler,
     pub state: Arc<Value>,
     pub integers: Arc<Vec<String>>,
@@ -41,6 +43,17 @@ pub(super) async fn observe(req: Request, next: Next) -> Response {
 }
 
 async fn body(req: Request, prototype: &Value) -> Result<Arc<Value>, Response> {
+    if matches!(&prototype.data,Data::Record(n,_) if n=="!swift:Form") {
+        let form = tokio::time::timeout(Duration::from_secs(15), form_fields(req))
+            .await
+            .map_err(|_| StatusCode::REQUEST_TIMEOUT.into_response())??;
+        return model::decode(
+            prototype,
+            &model::fields_json(prototype, form),
+            vec!["body".into()],
+        )
+        .map_err(|e| *e);
+    }
     let parsed = tokio::time::timeout(
         Duration::from_secs(15),
         axum::Json::<serde_json::Value>::from_request(req, &()),
@@ -86,6 +99,22 @@ impl Dispatch {
             };
             args.push((k, val))
         }
+        let query = if let Some(q) = &self.contract.query {
+            match model::decode(q, &model::fields_json(q, query), vec!["query".into()]) {
+                Ok(v) => v,
+                Err(e) => return *e,
+            }
+        } else {
+            record(query.into_iter())
+        };
+        let cookies = record(
+            req.headers()
+                .get_all("cookie")
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .flat_map(|s| s.split(';'))
+                .filter_map(|s| s.trim().split_once('=').map(|(k, v)| (k.into(), v.into()))),
+        );
         let method = string(req.method().as_str());
         let path = string(req.uri().path());
         let url = string(&req.uri().to_string());
@@ -122,21 +151,56 @@ impl Dispatch {
                             make(Data::Record("Params".into(), args), 0),
                         ),
                         ("body".into(), payload),
-                        ("query".into(), record(query.into_iter())),
+                        ("query".into(), query),
+                        ("cookies".into(), cookies),
                         ("headers".into(), headers),
                     ],
                 ),
                 0,
             );
-            // SAFETY: the compiled handler borrows this live request and returns one owned handle.
-            let raw = unsafe { (self.handler)(Arc::as_ptr(&request)) };
-            if raw.is_null() {
-                return StatusCode::NO_CONTENT.into_response();
-            }
-            let result = unsafe { Arc::from_raw(raw) };
-            model::response(&result)
+            self.pipeline
+                .get()
+                .expect("initialized before serving")
+                .dispatch(self.handler, request, &self.contract)
         })
         .await
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+    }
+}
+
+async fn form_fields(req: Request) -> Result<HashMap<String, String>, Response> {
+    use axum::extract::Multipart;
+    if req
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("multipart/form-data"))
+    {
+        let mut form = Multipart::from_request(req, &())
+            .await
+            .map_err(|e| e.into_response())?;
+        let mut values = HashMap::new();
+        while let Some(field) = form.next_field().await.map_err(|e| e.into_response())? {
+            let key = field
+                .name()
+                .ok_or_else(|| StatusCode::BAD_REQUEST.into_response())?
+                .to_string();
+            let bytes = field.bytes().await.map_err(|e| e.into_response())?;
+            let data = String::from_utf8(bytes.to_vec()).map_err(|_| {
+                model::invalid(vec!["body".into(), key.clone()], "expected UTF-8 data")
+            })?;
+            if values.insert(key.clone(), data).is_some() {
+                return Err(model::invalid(
+                    vec!["body".into(), key],
+                    "duplicate form key",
+                ));
+            }
+        }
+        Ok(values)
+    } else {
+        axum::Form::<HashMap<String, String>>::from_request(req, &())
+            .await
+            .map(|v| v.0)
+            .map_err(|e| e.into_response())
     }
 }

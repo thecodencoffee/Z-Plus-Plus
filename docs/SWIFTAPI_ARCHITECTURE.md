@@ -40,13 +40,14 @@ components, state, tooling, packaging and benchmarks.
 
 The virtual std:SwiftAPI and std:SwiftUI imports resolve qualified operations
 and nominal structures without adding reserved words. The semantic call
-targets Route, Serve, Lookup and Store travel through ordinary IR Call nodes.
+targets Route, Callback, Serve, Lookup and Store travel through ordinary IR Call nodes.
 Only modules using the optional calls emit their external declarations.
-All v1 operations use the ABI 2 ownership rule and a final u32 source line.
+All v1 operations use the ABI 2 ownership rule. Each except callback takes a final u32 source line.
 Each returns one owned opaque value or null.
 
 | Symbol | Borrowed arguments before line |
 | --- | --- |
+| z_swift_callback_v1 | unary C function pointer only |
 | z_swift_route_v1 | method, path, C callback address, optional prototype |
 | z_swift_serve_v1 | route list or Application, port, optional shared state |
 | z_swift_lookup_v1 | record, field name, fallback |
@@ -68,4 +69,23 @@ store.rs holds one mutex-protected connection per openStore call. The
 bundled rusqlite feature (MIT, SQLite public domain) adds a C compiler
 requirement to database-enabled runtime builds and avoids a separate
 SQLite installation. It is an optional document store. The versioned
-schema table guards incompatible reopens but cannot migrate records yet.
+schema table guards incompatible reopens. Explicit upgrade callbacks rewrite rows inside the same transaction as the schema history update.
+
+## Service and browser execution
+
+compiler/swift.rs owns the constructor field lists and named signatures.
+lsp/swift.rs reads parsed imports from unsaved documents. contract.rs resolves
+nested route metadata before Axum registration. lifecycle.rs checks service
+edges and builds application and request caches. Prototypes and factory
+references remain immutable. Route descriptors and SQLite stores are boxed
+so their metadata does not increase every primitive value to the size of a
+router or database connection. Only the handler worker executes per-request
+native functions. Startup and shutdown run outside request dispatch.
+
+Tower HTTP handles gzip, request limits and CORS. Tokio utilities stream files.
+live.rs uses Axum WebSockets and a watch channel with a maximum of 128 live
+connections. Refresh events carry no record data. The browser fetches the
+current collection via HTTP. Browser state is scoped by DOM containment
+and optionally session storage. The dev supervisor uses ctrlc and ureq
+without TLS for loopback-only checks. These two dependencies belong to
+the driver. No driver is required to run a built application.

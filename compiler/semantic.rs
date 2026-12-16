@@ -40,6 +40,7 @@ pub enum StatementKind {
 pub enum Callee {
     User(usize),
     Route(usize),
+    Callback(usize),
     Serve,
     Lookup,
     Store(crate::abi::StoreOp),
@@ -309,18 +310,8 @@ impl<'a> Resolver<'a> {
     fn expr(&self, e: &ast::Expr) -> Result<Expr, Diagnostic> {
         let kind = match &e.kind {
             ast::ExprKind::New(name, args) => {
-                let builtin = match name.as_str() {
-                    "!ui:Page" => Some(vec!["title", "children"]),
-                    "!ui:Grid" | "!ui:Card" => Some(vec!["children"]),
-                    "!ui:Heading" | "!ui:Text" => Some(vec!["content"]),
-                    "!ui:Counter" => Some(vec!["label", "initial"]),
-                    "!ui:Collection" => Some(vec!["endpoint", "model"]),
-                    "!ui:Link" => Some(vec!["label", "path"]),
-                    "!swift:Application" => Some(vec!["title", "version", "description", "routes"]),
-                    "!swift:Response" => Some(vec!["status", "body"]),
-                    _ => None,
-                }
-                .map(|fields| fields.into_iter().map(String::from).collect::<Vec<_>>());
+                let builtin = crate::swift::fields(name)
+                    .map(|fields| fields.iter().map(|s| s.to_string()).collect::<Vec<_>>());
                 let fields = builtin
                     .as_ref()
                     .or_else(|| self.structures.get(name))
@@ -338,6 +329,7 @@ impl<'a> Resolver<'a> {
                         e.span,
                     ));
                 }
+                crate::swift::check_record(name, args)?;
                 ExprKind::Call(
                     Callee::Builtin(Builtin::Record),
                     vec![
@@ -426,6 +418,25 @@ impl<'a> Resolver<'a> {
                     (Callee::Serve, if args.len() == 3 { 3 } else { 2 })
                 } else if name == "!swift:lookup" {
                     (Callee::Lookup, 3)
+                } else if name == "!swift:callback" {
+                    if let [
+                        ast::Expr {
+                            kind: ast::ExprKind::Name(n),
+                            ..
+                        },
+                    ] = args.as_slice()
+                        && let Some(&(id, 1)) = self.functions.get(n)
+                    {
+                        return Ok(Expr {
+                            kind: ExprKind::Call(Callee::Callback(id), vec![]),
+                            span: e.span,
+                        });
+                    }
+                    return Err(Diagnostic::new(
+                        "Z2205",
+                        "pass a local function name accepting one argument",
+                        e.span,
+                    ));
                 } else if name == "!swift:route" {
                     let ([method, path, handler] | [method, path, handler, _]) = args.as_slice()
                     else {
@@ -509,7 +520,7 @@ impl<'a> Resolver<'a> {
 
 fn valid_path(path: &str) -> bool {
     let mut names = std::collections::HashSet::new();
-    !matches!(path, "/docs" | "/redoc" | "/openapi.json")
+    !matches!(path, "/docs" | "/redoc" | "/openapi.json" | "/_swift/live")
         && path.starts_with('/')
         && !path.contains("//")
         && path.len() <= 512

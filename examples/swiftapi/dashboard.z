@@ -10,10 +10,22 @@ End function.
 Function dashboard using request.
     Let started be call tally with "In progress", "Start a task".
     Let finished be call tally with "Completed", "Finish a task".
-    Let grid be new Grid from ui with (list of started, finished).
+    Let grid be new Columns from ui with 2, 2, 1, 20, (list of started, finished).
     Let note be new Text from ui with "Counts are local to this page. Reload to reset.".
     Let link be new Link from ui with "Explore this API", "/docs".
-    Return new Page from ui with "Session tracker", (list of grid, note, link).
+    Let theme be new ThemeSwitch from ui.
+    Let navigation be new Navigation from ui with (list of link, theme).
+    Let design be new Metric from ui with "Design", "Studio", 18, "Eighteen design sessions this month.".
+    Let testing be new Metric from ui with "Testing", "Engineering", 12, "Twelve test sessions this month.".
+    Let coding be new Metric from ui with "Coding", "Engineering", 24, "Twenty-four coding sessions this month.".
+    Let report be new Report from ui with "Monthly sessions · sample data", (list of design, testing, coding).
+    Let value be new Display from ui with "Session goal".
+    Let lower be new Adjust from ui with "Decrease goal", -1, "outlined".
+    Let raise be new Adjust from ui with "Increase goal", 1, "primary".
+    Let goal be new State from ui with "goal", 5, (list of lower, value, raise).
+    Let caption be new Heading from ui with "Goal for this tab".
+    Let panel be new Card from ui with (list of caption, goal).
+    Return new Page from ui with "Session tracker", (list of grid, note, panel, navigation, report).
 End function.
 
 Let app be list of (call route from web with "GET", "/", dashboard).
