@@ -1,0 +1,23 @@
+Use "std:SwiftAPI" as web.
+Structure Product with name, quantity.
+Structure Item with id, title.
+
+Function lookup using request.
+    Let id be field id of field params of request.
+    Return new Item with id, ("Item " + (call text with id)).
+End function.
+
+Function profile using request.
+    Return "Profile".
+End function.
+
+Function submit using request.
+    Return field body of request.
+End function.
+
+Let detail be call route from web with "GET", "/items/{id:int}", lookup.
+Let fixed be call route from web with "GET", "/items/profile", profile.
+Let post be call route from web with "POST", "/items", submit, (new Product with "", 0).
+Let routes be list of detail, fixed, post.
+Let app be new Application from web with "Catalog", "1.0", "Validate a product", routes.
+Call serve from web with app, 8000.

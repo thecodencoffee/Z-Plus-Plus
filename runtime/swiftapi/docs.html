@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwiftAPI explorer</title>
+<style>body{font:16px system-ui;margin:4vw auto;max-width:56rem;padding:1rem;background:#f5f7fa;color:#14263e}section{padding:1.5rem;background:white;border-radius:1rem;margin:1rem 0}input,textarea,button{font:inherit;padding:.65rem;display:block;margin:.5rem 0;max-width:90%}button{background:#144eae;color:white;border:none;border-radius:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<h1>SwiftAPI explorer</h1><a href="/openapi.json">OpenAPI JSON</a>
+<script>
+function add(parent,tag,text=''){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+fetch('/openapi.json').then(r=>r.json()).then(spec=>{
+for(const [path,methods] of Object.entries(spec.paths))for(const [method,op] of Object.entries(methods)){
+ const card=add(document.body,'section');add(card,'h2',method.toUpperCase()+' '+path);
+ const inputs=op.parameters.map(p=>[p.name,add(add(card,'label',p.name+' · '+p.schema.type),'input')]);
+ let body;
+ if(op.requestBody){add(card,'pre',JSON.stringify(op.requestBody.content['application/json'].schema,null,2));body=add(add(card,'label','JSON body'),'textarea')}
+ const send=add(card,'button','Send request'),out=add(card,'pre');out.ariaLive='polite';
+ send.onclick=async()=>{send.disabled=true;try{
+ let url=path;for(const [name,input] of inputs)url=url.replace('{'+name+'}',encodeURIComponent(input.value));
+ const r=await fetch(location.origin+url,{method:method.toUpperCase(),body:body?.value,headers:body?{'Content-Type':'application/json'}:{}});
+ out.textContent=r.status+' '+await r.text()
+ }catch(e){out.textContent=e.message}finally{send.disabled=false}}
+}
+})
+</script></html>

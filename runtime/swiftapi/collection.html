@@ -1,0 +1,69 @@
+<script>
+for (const root of document.querySelectorAll('[data-collection]')) {
+  const endpoint = root.dataset.collection;
+  const form = root.querySelector('form');
+  const list = root.querySelector('ul');
+  const status = root.querySelector('[role=status]');
+  const inputs = [...form.querySelectorAll('input')];
+  let busy = false;
+  async function change(method, path, value, row) {
+    if (busy) return;
+    busy = true;
+    root.inert = true;
+    status.textContent = 'Working…';
+    try {
+      const res = await fetch(path, {method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(value)});
+      if (!res.ok) {
+        const error = await res.text();
+        if (res.status === 422 && error.startsWith('{')) {
+          const issue = JSON.parse(error).detail[0];
+          throw Error(issue.location.join(' · ') + ' — ' + issue.message);
+        }
+        throw Error(error || res.statusText);
+      }
+      if (method === 'DELETE') row.remove();
+      else {
+        const data = await res.json();
+        if (method === 'GET') list.replaceChildren(...data.map(render));
+        if (method === 'POST') { list.append(render(data)); form.reset(); }
+        if (method === 'PUT') row.replaceWith(render(data));
+      }
+      status.textContent = list.children.length + ' records';
+    } catch (error) {
+      status.textContent = error.message;
+      if (method === 'PUT') row.replaceWith(render(row.entry));
+    } finally {
+      root.inert = false;
+      busy = false;
+    }
+  }
+  function render(entry) {
+    const row = document.createElement('li');
+    row.entry = entry;
+    const path = endpoint + '/' + entry.id;
+    for (const input of inputs) {
+      const key = input.name, value = entry.value[key];
+      const label = document.createElement('label');
+      if (input.type === 'checkbox') {
+        const toggle = document.createElement('input');
+        toggle.type = 'checkbox';
+        toggle.checked = value;
+        toggle.onchange = () => change('PUT', path, {...entry.value, [key]:toggle.checked}, row);
+        label.append(toggle, ' ' + key);
+      } else label.textContent = value;
+      row.append(label);
+    }
+    const remove = document.createElement('button');
+    remove.textContent = 'Delete';
+    remove.onclick = () => change('DELETE', path, undefined, row);
+    row.append(remove);
+    return row;
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = Object.fromEntries(inputs.map(i => [i.name, i.type === 'checkbox' ? i.checked : i.type === 'number' ? i.valueAsNumber : i.value]));
+    change('POST', endpoint, data);
+  });
+  change('GET', endpoint);
+}
+</script>

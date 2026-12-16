@@ -1,0 +1,20 @@
+Use "std:SwiftAPI" as web.
+Use "std:SwiftUI" as ui.
+
+Function tally using title, label.
+    Let heading be new Heading from ui with title.
+    Let counter be new Counter from ui with label, 0.
+    Return new Card from ui with (list of heading, counter).
+End function.
+
+Function dashboard using request.
+    Let started be call tally with "In progress", "Start a task".
+    Let finished be call tally with "Completed", "Finish a task".
+    Let grid be new Grid from ui with (list of started, finished).
+    Let note be new Text from ui with "Counts are local to this page. Reload to reset.".
+    Let link be new Link from ui with "Explore this API", "/docs".
+    Return new Page from ui with "Session tracker", (list of grid, note, link).
+End function.
+
+Let app be list of (call route from web with "GET", "/", dashboard).
+Call serve from web with app, 8000.

@@ -1,0 +1,8 @@
+Use "std:SwiftAPI" as web.
+
+Function home using request.
+    Return "Hello from Z++".
+End function.
+
+Let app be list of (call route from web with "GET", "/", home).
+Call serve from web with app, 8000.

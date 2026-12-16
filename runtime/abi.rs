@@ -109,3 +109,28 @@ impl Builtin {
         }
     }
 }
+
+/// Optional SwiftAPI SQLite v1 operations. Keep discriminants stable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum StoreOp {
+    Open = 0,
+    Insert = 1,
+    Get = 2,
+    Replace = 3,
+    Delete = 4,
+    All = 5,
+}
+impl StoreOp {
+    pub fn resolve(name: &str) -> Option<(Self, usize)> {
+        Some(match name {
+            "openStore" => (Self::Open, 2),
+            "insert" => (Self::Insert, 2),
+            "fetch" => (Self::Get, 2),
+            "replace" => (Self::Replace, 3),
+            "remove" => (Self::Delete, 2),
+            "entries" => (Self::All, 1),
+            _ => return None,
+        })
+    }
+}

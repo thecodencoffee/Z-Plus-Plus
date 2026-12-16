@@ -39,6 +39,10 @@ pub enum StatementKind {
 #[derive(Clone, Copy, Debug)]
 pub enum Callee {
     User(usize),
+    Route(usize),
+    Serve,
+    Lookup,
+    Store(crate::abi::StoreOp),
     Builtin(Builtin),
 }
 #[derive(Debug)]
@@ -305,9 +309,24 @@ impl<'a> Resolver<'a> {
     fn expr(&self, e: &ast::Expr) -> Result<Expr, Diagnostic> {
         let kind = match &e.kind {
             ast::ExprKind::New(name, args) => {
-                let fields = self.structures.get(name).ok_or_else(|| {
-                    Diagnostic::new("Z2003", format!("unknown structure '{name}'"), e.span)
-                })?;
+                let builtin = match name.as_str() {
+                    "!ui:Page" => Some(vec!["title", "children"]),
+                    "!ui:Grid" | "!ui:Card" => Some(vec!["children"]),
+                    "!ui:Heading" | "!ui:Text" => Some(vec!["content"]),
+                    "!ui:Counter" => Some(vec!["label", "initial"]),
+                    "!ui:Collection" => Some(vec!["endpoint", "model"]),
+                    "!ui:Link" => Some(vec!["label", "path"]),
+                    "!swift:Application" => Some(vec!["title", "version", "description", "routes"]),
+                    "!swift:Response" => Some(vec!["status", "body"]),
+                    _ => None,
+                }
+                .map(|fields| fields.into_iter().map(String::from).collect::<Vec<_>>());
+                let fields = builtin
+                    .as_ref()
+                    .or_else(|| self.structures.get(name))
+                    .ok_or_else(|| {
+                        Diagnostic::new("Z2003", format!("unknown structure '{name}'"), e.span)
+                    })?;
                 if fields.len() != args.len() {
                     return Err(Diagnostic::new(
                         "Z2003",
@@ -368,17 +387,94 @@ impl<'a> Resolver<'a> {
             ast::ExprKind::Binary(op, l, r) => {
                 ExprKind::Binary(*op, Box::new(self.expr(l)?), Box::new(self.expr(r)?))
             }
-            ast::ExprKind::List(items) => ExprKind::List(
-                items
-                    .iter()
-                    .map(|i| self.expr(i))
-                    .collect::<Result<_, _>>()?,
-            ),
+            ast::ExprKind::List(items) => {
+                let mut routes = std::collections::HashSet::new();
+                let mut values = Vec::new();
+                for item in items {
+                    let value = self.expr(item)?;
+                    if let ExprKind::Call(Callee::Route(_), args) = &value.kind
+                        && let (ExprKind::Text(method), ExprKind::Text(path)) =
+                            (&args[0].kind, &args[1].kind)
+                    {
+                        let shape = path
+                            .split('/')
+                            .map(|s| if s.starts_with('{') { "{}" } else { s })
+                            .collect::<Vec<_>>()
+                            .join("/");
+                        if !routes.insert((method.clone(), shape)) {
+                            return Err(Diagnostic::new(
+                                "Z2204",
+                                format!("duplicate {method} route pattern {path} in this list"),
+                                item.span,
+                            ));
+                        }
+                    }
+                    values.push(value);
+                }
+                ExprKind::List(values)
+            }
             ast::ExprKind::Item(c, i) => {
                 ExprKind::Item(Box::new(self.expr(c)?), Box::new(self.expr(i)?))
             }
             ast::ExprKind::Call(name, args) => {
-                let (callee, arity) = if let Some(b) = Builtin::from_name(name) {
+                let (callee, arity) = if let Some((op, arity)) = name
+                    .strip_prefix("!store:")
+                    .and_then(crate::abi::StoreOp::resolve)
+                {
+                    (Callee::Store(op), arity)
+                } else if name == "!swift:serve" {
+                    (Callee::Serve, if args.len() == 3 { 3 } else { 2 })
+                } else if name == "!swift:lookup" {
+                    (Callee::Lookup, 3)
+                } else if name == "!swift:route" {
+                    let ([method, path, handler] | [method, path, handler, _]) = args.as_slice()
+                    else {
+                        return Err(Diagnostic::new(
+                            "Z2200",
+                            "route expects a method, path and function name",
+                            e.span,
+                        ));
+                    };
+                    if !matches!(&method.kind,ast::ExprKind::Text(m) if matches!(m.as_str(),"GET"|"POST"|"PUT"|"DELETE"|"PATCH"|"HEAD"|"OPTIONS"))
+                    {
+                        return Err(Diagnostic::new(
+                            "Z2201",
+                            "use an uppercase HTTP method such as GET",
+                            method.span,
+                        ));
+                    }
+                    if !matches!(&path.kind,ast::ExprKind::Text(p) if valid_path(p)) {
+                        return Err(Diagnostic::new(
+                            "Z2202",
+                            "use a literal path like /users/{id} with unique parameter names",
+                            path.span,
+                        ));
+                    }
+                    let ast::ExprKind::Name(n) = &handler.kind else {
+                        return Err(Diagnostic::new(
+                            "Z2203",
+                            "pass a handler name without calling it",
+                            handler.span,
+                        ));
+                    };
+                    let Some(&(id, 1)) = self.functions.get(n) else {
+                        return Err(Diagnostic::new(
+                            "Z2203",
+                            format!("define handler '{n}' with one request parameter"),
+                            handler.span,
+                        ));
+                    };
+                    return Ok(Expr {
+                        kind: ExprKind::Call(Callee::Route(id), {
+                            let mut v = vec![self.expr(method)?, self.expr(path)?];
+                            if let Some(model) = args.get(3) {
+                                v.push(self.expr(model)?)
+                            }
+                            v
+                        }),
+                        span: e.span,
+                    });
+                } else if let Some(b) = Builtin::from_name(name) {
                     (Callee::Builtin(b), b.arity())
                 } else if let Some((id, count)) = self.functions.get(name) {
                     (Callee::User(*id), *count)
@@ -409,4 +505,25 @@ impl<'a> Resolver<'a> {
         };
         Ok(Expr { kind, span: e.span })
     }
+}
+
+fn valid_path(path: &str) -> bool {
+    let mut names = std::collections::HashSet::new();
+    !matches!(path, "/docs" | "/redoc" | "/openapi.json")
+        && path.starts_with('/')
+        && !path.contains("//")
+        && path.len() <= 512
+        && path.split('/').skip(1).all(|part| {
+            if let Some(key) = part.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+                {
+                    let key = key.strip_suffix(":int").unwrap_or(key);
+                    !key.is_empty()
+                        && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                        && names.insert(key)
+                }
+            } else {
+                part.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
+            }
+        })
 }

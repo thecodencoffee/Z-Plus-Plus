@@ -13,6 +13,8 @@ use std::{
     },
 };
 pub mod abi;
+#[cfg(feature = "swiftapi")]
+mod swiftapi;
 use abi::Builtin;
 
 const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -29,6 +31,10 @@ enum Data {
     Outcome(bool, Arc<Value>),
     Error(String, String),
     Range(BigInt, BigInt),
+    #[cfg(feature = "swiftapi")]
+    Route(swiftapi::Route),
+    #[cfg(feature = "sqlite")]
+    Store(swiftapi::store::Store),
     Iterator(Cursor),
     Nothing,
 }
@@ -252,6 +258,10 @@ fn render(v: &Value, nested: bool) -> String {
             Data::Boolean(b) => append(out, if *b { "true" } else { "false" }),
             Data::Nothing => append(out, "nothing"),
             Data::Range(start, end) => append(out, &format!("range from {start} to {end}")),
+            #[cfg(feature = "swiftapi")]
+            Data::Route(_) => append(out, "route"),
+            #[cfg(feature = "sqlite")]
+            Data::Store(_) => append(out, "store"),
             Data::Iterator(_) => append(out, "iterator"),
             Data::Error(code, message) => {
                 append(out, "error ");

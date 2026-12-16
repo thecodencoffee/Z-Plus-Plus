@@ -1,3 +1,4 @@
+mod linux;
 use std::{
     env, fs,
     io::{self, Read, Write},
@@ -20,6 +21,21 @@ fn main() -> ExitCode {
 }
 fn run() -> Result<u8, String> {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if args.len() == 4 && args[0] == "new" && args[2] == "--template" && args[3] == "swiftapi" {
+        let root = PathBuf::from(&args[1]);
+        fs::create_dir(&root).map_err(|e| e.to_string())?;
+        fs::write(
+            root.join("main.z"),
+            include_str!("../examples/swiftapi/catalog.z"),
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            root.join("README.md"),
+            include_str!("../examples/swiftapi/README.md"),
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(0);
+    }
     if args.len() == 1 && args[0] == "--version" {
         println!(
             "Z++ {} (English computation core; runtime ABI 2)",
@@ -29,7 +45,7 @@ fn run() -> Result<u8, String> {
     }
     if args.is_empty() || args[0] == "--help" {
         println!(
-            "Z++\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
+            "Z++\n  z++ new <directory> --template swiftapi\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
         );
         return Ok(0);
     }
@@ -99,6 +115,12 @@ fn run() -> Result<u8, String> {
             _ => return Err("unknown dump stage".into()),
         }
         return Ok(0);
+    }
+    if cfg!(all(target_os = "linux", target_arch = "x86_64"))
+        && let Some(llc) = env::var_os("ZPP_LLC")
+    {
+        let output = (mode == "build").then(|| PathBuf::from(&args[3]));
+        return linux::compile(&compilation.ir, Path::new(&llc), output);
     }
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("native execution currently supports Windows x86-64 only".into());

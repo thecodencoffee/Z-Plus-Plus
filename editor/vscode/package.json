@@ -12,6 +12,7 @@
   "capabilities": {"untrustedWorkspaces": {"supported": false}},
   "contributes": {
     "languages": [{"id": "z-plus-plus", "aliases": ["Z++"], "extensions": [".z"], "configuration": "./language-configuration.json", "icon": {"light": "./icons/red-z.svg", "dark": "./icons/red-z.svg"}}],
+    "snippets": [{"language": "z-plus-plus", "path": "./snippets/swiftapi.json"}],
     "grammars": [{"language": "z-plus-plus", "scopeName": "source.z-plus-plus", "path": "./syntaxes/zpp.tmLanguage.json"}],
     "commands": [{"command": "z-plus-plus.run", "title": "Z++: Run Current File"}],
     "configuration": {

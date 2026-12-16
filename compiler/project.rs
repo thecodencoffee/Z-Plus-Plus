@@ -10,6 +10,9 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
+const WEB: usize = usize::MAX;
+const UI: usize = usize::MAX - 1;
+
 pub struct Project {
     pub sources: Vec<SourceFile>,
     pub compilation: Result<crate::Compilation, Vec<Diagnostic>>,
@@ -84,6 +87,24 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                     let target = *aliases.get(alias).ok_or_else(|| {
                         Diagnostic::new("Z2103", format!("unknown module alias '{alias}'"), span)
                     })?;
+                    if target == UI {
+                        return Ok(format!("!ui:{function}"));
+                    }
+                    if target == WEB {
+                        if crate::abi::StoreOp::resolve(function).is_some() {
+                            return Ok(format!("!store:{function}"));
+                        }
+                        return match function {
+                            "route" | "serve" | "Application" | "Response" | "lookup" => {
+                                Ok(format!("!swift:{function}"))
+                            }
+                            _ => Err(Diagnostic::new(
+                                "Z2103",
+                                "unknown SwiftAPI export (see docs/SWIFTAPI.md)",
+                                span,
+                            )),
+                        };
+                    }
                     let target_program = graph.programs[target].as_ref().unwrap();
                     if !target_program.exports.iter().any(|(n, _)| n == function) {
                         return Err(Diagnostic::new(
@@ -198,6 +219,17 @@ impl Graph<'_> {
                     format!("duplicate module alias '{}'", import.alias),
                     import.span,
                 ));
+                continue;
+            }
+            if matches!(import.path.as_str(), "std:SwiftAPI" | "std:SwiftUI") {
+                aliases.insert(
+                    import.alias,
+                    if import.path == "std:SwiftAPI" {
+                        WEB
+                    } else {
+                        UI
+                    },
+                );
                 continue;
             }
             let requested = parent.join(&import.path);
@@ -322,6 +354,17 @@ fn rewrite(
                 match resolve(name, e.span) {
                     Ok(n) => *name = n,
                     Err(e) => errors.push(e),
+                }
+                if name == "!swift:route"
+                    && let Some(Expr {
+                        kind: ExprKind::Name(handler),
+                        span,
+                    }) = args.get_mut(2)
+                {
+                    match resolve(handler, *span) {
+                        Ok(n) => *handler = n,
+                        Err(e) => errors.push(e),
+                    }
                 }
                 for a in args {
                     expr(a, resolve, errors);

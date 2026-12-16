@@ -1,0 +1,43 @@
+Use "std:SwiftAPI" as web.
+Use "std:SwiftUI" as ui.
+Structure Task with title, completed.
+
+Function taskModel.
+    Return new Task with "", false.
+End function.
+
+Function board using request.
+    Let tasks be new Collection from ui with "/tasks", (call taskModel).
+    Let card be new Card from ui with (list of tasks).
+    Return new Page from ui with "Task board", (list of card).
+End function.
+
+Function tasks using request.
+    Return call entries from web with field state of request.
+End function.
+
+Function saveTask using request.
+    Let task be field body of request.
+    Let size be call length with field title of task.
+    If size is less than 1 or size is greater than 512.
+        Return new Response from web with 422, "Use a title of 1 to 512 characters".
+    End if.
+    If field method of request is equal to "POST".
+        Return call insert from web with field state of request, task.
+    End if.
+    Return call replace from web with field state of request, field id of field params of request, task.
+End function.
+
+Function deleteTask using request.
+    Return call remove from web with field state of request, field id of field params of request.
+End function.
+
+Let model be call taskModel.
+Let database be call openStore from web with "tasks.db", model.
+Let home be call route from web with "GET", "/", board.
+Let createRoute be call route from web with "POST", "/tasks", saveTask, model.
+Let indexRoute be call route from web with "GET", "/tasks", tasks.
+Let editRoute be call route from web with "PUT", "/tasks/{id:int}", saveTask, model.
+Let deleteRoute be call route from web with "DELETE", "/tasks/{id:int}", deleteTask.
+Let app be list of home, createRoute, indexRoute, editRoute, deleteRoute.
+Call serve from web with app, 8000, database.

@@ -1,0 +1,29 @@
+{
+  "SwiftAPI application": {
+    "prefix": "swiftapi",
+    "description": "Native GET route and loopback HTTP server",
+    "body": [
+      "Use \"std:SwiftAPI\" as web.",
+      "",
+      "Function ${1:home} using request.",
+      "    Return \"${2:Hello}\".",
+      "End function.",
+      "",
+      "Let app be list of (call route from web with \"GET\", \"${3:/}\", $1).",
+      "Call serve from web with app, ${4:8000}."
+    ]
+  },
+  "SwiftAPI route": {
+    "prefix": "swiftroute",
+    "description": "Register a compiled handler taking one request",
+    "body": "Let ${1:routeName} be call route from ${2:web} with \"${3|GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS|}\", \"${4:/}\", ${5:handler}."
+  },
+  "SwiftUI page": {
+    "prefix": "swiftpage",
+    "description": "Return a page with a local interactive counter using the ui module alias",
+    "body": [
+      "Let counter be new Counter from ui with \"${1:Increase}\", 0.",
+      "Return new Page from ui with \"${2:Counter}\", (list of counter)."
+    ]
+  }
+}

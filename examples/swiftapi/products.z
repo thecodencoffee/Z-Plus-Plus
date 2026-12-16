@@ -1,0 +1,40 @@
+Use "std:SwiftAPI" as web.
+Structure Product with name, quantity.
+
+Function createProduct using request.
+    Let product be field body of request.
+    If field quantity of product is less than 0.
+        Return new Response from web with 422, "Quantity cannot be negative".
+    End if.
+    Return call insert from web with field state of request, product.
+End function.
+
+Function products using request.
+    Return call entries from web with field state of request.
+End function.
+
+Function productById using request.
+    Return call fetch from web with field state of request, field id of field params of request.
+End function.
+
+Function updateProduct using request.
+    Let product be field body of request.
+    If field quantity of product is less than 0.
+        Return new Response from web with 422, "Quantity cannot be negative".
+    End if.
+    Return call replace from web with field state of request, field id of field params of request, product.
+End function.
+
+Function deleteProduct using request.
+    Return call remove from web with field state of request, field id of field params of request.
+End function.
+
+Let model be new Product with "", 0.
+Let database be call openStore from web with "products.db", model.
+Let createRoute be call route from web with "POST", "/products", createProduct, model.
+Let indexRoute be call route from web with "GET", "/products", products.
+Let showRoute be call route from web with "GET", "/products/{id:int}", productById.
+Let editRoute be call route from web with "PUT", "/products/{id:int}", updateProduct, model.
+Let deleteRoute be call route from web with "DELETE", "/products/{id:int}", deleteProduct.
+Let app be list of createRoute, indexRoute, showRoute, editRoute, deleteRoute.
+Call serve from web with app, 8000, database.

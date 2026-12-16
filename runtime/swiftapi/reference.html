@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>SwiftAPI reference</title>
+<style>body{font:16px system-ui;max-width:60rem;margin:auto;padding:2rem}pre{white-space:pre-wrap}</style>
+<h1>API reference</h1><a href="/docs">Interactive explorer</a>
+<script>
+fetch('/openapi.json').then(r=>r.json()).then(spec=>{
+for(const [path,methods] of Object.entries(spec.paths)){
+ const h=document.createElement('h2'),pre=document.createElement('pre');
+ h.textContent=path;pre.textContent=JSON.stringify(methods,null,2);document.body.append(h,pre)
+}})
+</script></html>

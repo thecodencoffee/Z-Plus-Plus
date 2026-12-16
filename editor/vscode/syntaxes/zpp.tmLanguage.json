@@ -1,6 +1,7 @@
 {
   "scopeName": "source.z-plus-plus",
   "patterns": [
+    {"name":"support.function.swiftapi.z-plus-plus","match":"\\b(route|serve|lookup|openStore|entries|fetch|insert|replace|remove|Application|Response|Page|Grid|Card|Heading|Text|Counter|Link|Collection)(?=\\s+from\\b)"},
     {"name":"markup.heading.z-plus-plus","match":"^\\s*#.*$"},
     {"name":"string.quoted.double.z-plus-plus","begin":"\"","end":"\"|$","patterns":[{"name":"constant.character.escape.z-plus-plus","match":"\\\\."}]},
     {"name":"keyword.control.z-plus-plus","match":"\\b(Let|Set|Print|If|Else|End|While|For|each|in|Function|using|Return|Break|Continue|Call|call|with|be|to|Use|as|Export|from|Structure|new|field|list|empty|item|of|Find|inequalities)\\b"},
