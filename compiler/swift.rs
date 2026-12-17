@@ -1,5 +1,11 @@
 //! Virtual standard-library declarations shared by semantic checks and editor tooling.
+#[path = "../runtime/swiftapi/style.rs"]
+mod style;
 pub const RECORDS: &[(&str, &[&str])] = &[
+    ("!swift:Table", &["name", "model", "references"]),
+    ("!swift:Reference", &["field", "table"]),
+    ("!swift:Cluster", &["primary", "listeners"]),
+    ("!swift:Listener", &["application", "port", "state"]),
     (
         "!swift:Application",
         &["title", "version", "description", "routes"],
@@ -27,13 +33,40 @@ pub const RECORDS: &[(&str, &[&str])] = &[
     ("!swift:Bounds", &["model", "minimum", "maximum"]),
     ("!swift:Choice", &["choices"]),
     ("!swift:Dictionary", &["model"]),
+    ("!swift:Validate", &["model", "predicate", "message"]),
+    ("!swift:Coerce", &["model"]),
+    ("!swift:Layer", &["routes", "middleware"]),
+    ("!swift:Upload", &["maximum"]),
+    ("!swift:Headers", &["body", "headers"]),
+    ("!swift:Header", &["name", "value"]),
+    ("!swift:OnStream", &["routes", "notify"]),
+    ("!swift:Stream", &["contentType", "next"]),
     ("!swift:Form", &["model"]),
     ("!swift:Redirect", &["path"]),
     ("!swift:Html", &["markup"]),
+    ("!swift:Asset", &["filename"]),
     ("!swift:Download", &["filename"]),
     (
         "!ui:Columns",
         &["desktop", "tablet", "mobile", "gap", "children"],
+    ),
+    ("!ui:Reactive", &["definitions", "children"]),
+    ("!ui:Signal", &["name", "initial"]),
+    ("!ui:Derived", &["name", "left", "operation", "right"]),
+    ("!ui:Read", &["name", "label"]),
+    ("!ui:Edit", &["name", "label"]),
+    ("!ui:Event", &["source", "label", "event", "path", "target"]),
+    ("!ui:Style", &["property", "value", "screen"]),
+    ("!ui:Box", &["styles", "children"]),
+    ("!ui:Image", &["source", "description"]),
+    ("!ui:Stylesheet", &["path"]),
+    (
+        "!ui:Field",
+        &["name", "label", "placeholder", "hint", "control"],
+    ),
+    (
+        "!ui:SubmitForm",
+        &["endpoint", "model", "fields", "submit", "success"],
     ),
     ("!ui:State", &["session", "initial", "children"]),
     ("!ui:Display", &["label"]),
@@ -84,6 +117,12 @@ pub(crate) fn check_record(
     };
     let error = |i: usize, msg: &str| Diagnostic::new("Z2206", msg, args[i].span);
     match name {
+        "!swift:Upload" if literal(0).is_some_and(|n| !(1..=16777216).contains(&n)) => {
+            return Err(error(0, "choose a file limit between 1 and 16777216 bytes"));
+        }
+        "!swift:Listener" if literal(1).is_some_and(|n| !(0..=65535).contains(&n)) => {
+            return Err(error(1, "choose a port between 0 and 65535"));
+        }
         "!swift:Service" => {
             if let ExprKind::Text(scope) = &args[1].kind
                 && !matches!(scope.as_str(), "application" | "request" | "transient")
@@ -106,6 +145,30 @@ pub(crate) fn check_record(
         }
         "!swift:Response" if literal(0).is_some_and(|s| !(200..600).contains(&s)) => {
             return Err(error(0, "response status must be between 200 and 599"));
+        }
+        "!ui:Derived" if matches!(&args[2].kind,ExprKind::Text(op) if !matches!(op.as_str(),"plus"|"minus"|"times")) =>
+        {
+            return Err(error(2, "choose plus, minus or times"));
+        }
+        "!ui:Event" if matches!(&args[2].kind,ExprKind::Text(op) if !matches!(op.as_str(),"load"|"input"|"change"|"focus"|"blur"|"enter"|"click")) =>
+        {
+            return Err(error(
+                2,
+                "choose load, input, change, focus, blur, enter or click",
+            ));
+        }
+        "!ui:Style" => {
+            if let (ExprKind::Text(name), ExprKind::Text(value)) = (&args[0].kind, &args[1].kind) {
+                style::validate(name, value).map_err(|e| error(0, e))?;
+            }
+            if matches!(&args[2].kind,ExprKind::Text(v) if !matches!(v.as_str(),"all"|"tablet"|"mobile"))
+            {
+                return Err(error(2, "use all, tablet or mobile"));
+            }
+        }
+        "!ui:Field" if matches!(&args[4].kind,ExprKind::Text(v) if !matches!(v.as_str(),"auto"|"email"|"textarea"|"radio"|"tel"|"date")) =>
+        {
+            return Err(error(4, "use auto, email, textarea, radio, tel or date"));
         }
         "!ui:Columns" => {
             for i in 0..3 {
@@ -133,7 +196,10 @@ pub(crate) fn check_record(
                 for child in children {
                     if let ExprKind::New(n, _) = &child.kind
                         && (!n.starts_with("!ui:")
-                            || matches!(n.as_str(), "!ui:Page" | "!ui:Metric"))
+                            || matches!(
+                                n.as_str(),
+                                "!ui:Page" | "!ui:Metric" | "!ui:Style" | "!ui:Field"
+                            ))
                     {
                         return Err(Diagnostic::new(
                             "Z2207",
@@ -148,3 +214,5 @@ pub(crate) fn check_record(
     }
     Ok(())
 }
+
+pub(crate) mod graph;

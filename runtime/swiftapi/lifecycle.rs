@@ -42,6 +42,15 @@ pub(super) fn names(v: &Value) -> Result<Vec<String>, String> {
         })
         .collect()
 }
+pub(super) type Layer = (Option<Callback>, Option<Callback>);
+pub(super) fn layer(v: &Value) -> Result<Layer, String> {
+    if let Data::Record(n, f) = &v.data
+        && n == "!swift:Middleware"
+    {
+        return Ok((Callback::from(&f[0].1)?, Callback::from(&f[1].1)?));
+    }
+    Err("Layer expects Middleware".into())
+}
 struct Service {
     scope: String,
     needs: Vec<String>,
@@ -68,7 +77,7 @@ pub(super) struct Pipeline {
     services: std::collections::BTreeMap<String, Service>,
     application: Cache,
     hooks: Vec<(Option<Callback>, Option<Callback>)>,
-    layers: Vec<(Option<Callback>, Option<Callback>)>,
+    layers: Vec<Layer>,
 }
 impl Pipeline {
     pub fn register(&mut self, item: &Value) -> Result<bool, String> {
@@ -227,7 +236,7 @@ impl Pipeline {
         let input = self.with_services(&contract.needs, &request, &mut cache);
         let mut entered = 0;
         let mut result = None;
-        for (before, _) in &self.layers {
+        for (before, _) in self.layers.iter().chain(&contract.layers) {
             entered += 1;
             if let Some(f) = before {
                 let v = f.call(&input);
@@ -239,7 +248,13 @@ impl Pipeline {
         }
         let early = result.is_some();
         let mut output = result.unwrap_or_else(|| Callback(handler).call(&input));
-        for (_, after) in self.layers[..entered].iter().rev() {
+        for (_, after) in contract
+            .layers
+            .iter()
+            .rev()
+            .chain(self.layers.iter().rev())
+            .skip(self.layers.len() + contract.layers.len() - entered)
+        {
             if let Some(f) = after {
                 output = f.call(&output)
             }

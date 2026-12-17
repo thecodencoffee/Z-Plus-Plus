@@ -12,6 +12,77 @@ async function test() {
     const [banner] = await Promise.race([once(lines, "line"), exited]);
     const origin = String(banner).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
     assert.ok(origin, String(banner));
+    if (process.argv[3] === "estimate") {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(5000);
+      await page.goto(origin);
+      const amounts = () => page.locator('[data-read]').allTextContents();
+      assert.deepEqual(await amounts(),["30","30","30","30"]);
+      if (process.env.ZPP_SWIFT_BENCH) {
+        const timings = await page.evaluate(() => {
+          const field = document.querySelector('[data-edit=units]');
+          const output = document.querySelector('[data-read=total]');
+          const samples = [];
+          for (let batch=0; batch<110; batch++) {
+            const begin=performance.now();
+            for(let n=1; n<=100; n++) {
+              field.value=String(n);
+              field.dispatchEvent(new Event('input',{bubbles:true}));
+              if(output.value!==String(n*15)) throw Error('incorrect graph result');
+            }
+            if(batch>=10) samples.push((performance.now()-begin)*10);
+          }
+          return samples.sort((a,b)=>a-b);
+        });
+        console.log('Chromium',browser.version(),'100 batches of 100 synchronous input-to-DOM updates, batch means in microseconds, excludes paint',
+          JSON.stringify({median:timings[49],p95:timings[94],p99:timings[98]}));
+        await page.reload();
+      }
+      const qty = page.getByLabel("Quantity").first();
+      await qty.fill("4");
+      assert.deepEqual(await amounts(),["60","60","30","30"]);
+      await qty.press("Enter");
+      await page.locator('[data-read=total]').filter({hasText:"72"}).waitFor();
+      await page.getByLabel("Unit price").first().fill("10");
+      assert.deepEqual(await amounts(),["40","52","30","30"]);
+      await page.getByRole("button",{name:"Calculate delivery"}).last().click();
+      await page.locator('[data-read=total]').filter({hasText:"36"}).waitFor();
+      assert.deepEqual(await amounts(),["40","52","30","36"]);
+      await qty.fill("101");
+      await qty.press("Enter");
+      await page.locator('[data-feedback]').filter({hasText:"422"}).waitFor();
+      await qty.fill("2");
+      await qty.press("Enter");
+      await page.locator('[data-read=total]').filter({hasText:"26"}).waitFor();
+      if (process.env.ZPP_EVIDENCE) await page.screenshot({path:process.env.ZPP_EVIDENCE+"/estimate.png",fullPage:true});
+      await page.close();
+      return;
+    }
+    if (process.argv[3] === "contact") {
+      const page = await browser.newPage({viewport:{width:375,height:800}});
+      page.setDefaultTimeout(4000);
+      await page.goto(origin);
+      assert.equal(await page.locator(".z0").evaluate(el => getComputedStyle(el).padding),"16px");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.getByLabel("Email").fill("demo@example.org");
+      await page.getByLabel("Feedback").check();
+      const msg = page.getByLabel("Message", {exact:true});
+      await msg.fill("test");
+      const confirm = page.getByRole("button",{name:"Validate message"});
+      await confirm.click();
+      await page.getByRole("status").filter({hasText:"Please include more detail."}).waitFor();
+      assert.equal(await msg.getAttribute("aria-invalid"), "true");
+      assert.ok(await msg.evaluate(el => el === document.activeElement));
+      await msg.fill("Please include a delivery estimate.");
+      await confirm.click();
+      await page.getByRole("status").filter({hasText:"Message validated."}).waitFor();
+      assert.equal(await msg.inputValue(),"");
+      await page.setViewportSize({width:1280,height:800});
+      assert.equal(await page.locator(".z0").evaluate(el => getComputedStyle(el).padding),"0px");
+      if (process.env.ZPP_EVIDENCE) await page.screenshot({path:process.env.ZPP_EVIDENCE+"/contact.png",fullPage:true});
+      await page.close();
+      return;
+    }
     if (process.argv[3] === "tasks") {
       const page = await browser.newPage();
       page.setDefaultTimeout(5000);

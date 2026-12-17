@@ -136,6 +136,13 @@ fn get(server: &Running, path: &str) -> Result<(u16, String)> {
     if !path.starts_with('/') || path.starts_with("//") {
         return Err("expected a local path".into());
     }
+    let mut response = fetch(server, path)?;
+    Ok((
+        response.status().as_u16(),
+        response.body_mut().read_to_string()?,
+    ))
+}
+fn fetch(server: &Running, path: &str) -> Result<ureq::http::Response<ureq::Body>> {
     let agent = ureq::Agent::config_builder()
         .proxy(None)
         .http_status_as_error(false)
@@ -143,11 +150,92 @@ fn get(server: &Running, path: &str) -> Result<(u16, String)> {
         .timeout_global(Some(Duration::from_secs(5)))
         .build()
         .new_agent();
-    let mut response = agent.get(format!("{}{path}", server.origin)).call()?;
-    Ok((
-        response.status().as_u16(),
-        response.body_mut().read_to_string()?,
-    ))
+    Ok(agent.get(format!("{}{path}", server.origin)).call()?)
+}
+fn static_page(page: &str) -> bool {
+    page.starts_with("<!doctype html>")
+        && !page.contains("data-collection=")
+        && !page.contains("data-submit=")
+        && !page.contains("data-event=")
+}
+
+/// Export only explicitly selected static GET routes. Stage before creating the destination.
+pub fn site(source: &Path, manifest: &Path, dest: &Path) -> Result<()> {
+    let paths: Vec<String> = serde_json::from_slice(&fs::read(manifest)?)?;
+    if dest.try_exists()? || !paths.iter().any(|p| p == "/") {
+        return Err("choose a new output directory and include / in the manifest".into());
+    }
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let staging = tempfile::tempdir_in(parent)?;
+    let server = Build::compile(source)?.launch(false)?;
+    for path in paths {
+        if !path.starts_with('/')
+            || path.contains("//")
+            || path
+                .split('/')
+                .any(|p| p.starts_with('.') || p.ends_with('.'))
+            || !path
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
+        {
+            return Err(format!("invalid export path {path}").into());
+        }
+        let mut response = fetch(&server, &path)?;
+        let kind = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .to_owned();
+        if response.status() != 200 {
+            return Err(format!("GET {path} returned {}", response.status()).into());
+        }
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(16777216)
+            .read_to_vec()?;
+        let mut file = staging.path().join(&path[1..]);
+        if kind == "text/html" && static_page(std::str::from_utf8(&bytes)?) {
+            if !path.ends_with(".html") {
+                file.push("index.html")
+            }
+        } else if !matches!(
+            (
+                kind.as_str(),
+                file.extension().and_then(|s| s.to_str()).unwrap_or("")
+            ),
+            ("text/css", "css")
+                | ("image/png", "png")
+                | ("image/jpeg", "jpg" | "jpeg")
+                | ("image/avif", "avif")
+                | ("image/webp", "webp")
+                | ("image/gif", "gif")
+                | ("image/x-icon", "ico")
+                | ("font/woff", "woff")
+                | ("font/woff2", "woff2")
+                | ("font/ttf", "ttf")
+        ) {
+            return Err(format!(
+                "expected a static page or matching image, font or CSS asset at {path}"
+            )
+            .into());
+        }
+        fs::create_dir_all(file.parent().ok_or("invalid output path")?)?;
+        fs::File::create_new(file)?.write_all(&bytes)?;
+    }
+    fs::create_dir(dest)?;
+    for item in fs::read_dir(staging.path())? {
+        let item = item?;
+        fs::rename(item.path(), dest.join(item.file_name()))?;
+    }
+    Ok(())
 }
 pub fn command(mode: &str, source: &Path) -> Result<()> {
     if mode == "dev" {
@@ -156,10 +244,7 @@ pub fn command(mode: &str, source: &Path) -> Result<()> {
     let server = Build::compile(source)?.launch(false)?;
     if mode == "export" {
         let (status, page) = get(&server, "/")?;
-        if status != 200
-            || !page.starts_with("<!doctype html>")
-            || page.contains("data-collection=")
-        {
+        if status != 200 || !static_page(&page) {
             return Err("export requires an HTML home page without live collections".into());
         }
         print!("{page}");
@@ -188,6 +273,59 @@ pub fn command(mode: &str, source: &Path) -> Result<()> {
             }
             println!("PASS GET {path} ({status})");
         }
+    }
+    Ok(())
+}
+
+/// Stage a self-contained runtime folder without writing into an existing directory.
+pub fn bundle(source: &Path, dest: &Path, assets: Option<&Path>) -> Result<()> {
+    if dest.try_exists()? {
+        return Err("choose a new bundle directory".into());
+    }
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let stage = tempfile::tempdir_in(parent)?;
+    let output = stage
+        .path()
+        .join(if cfg!(windows) { "app.exe" } else { "app" });
+    let status = Command::new(env::current_exe()?)
+        .arg("build")
+        .arg(source)
+        .arg("-o")
+        .arg(output)
+        .arg("--portable")
+        .status()?;
+    if !status.success() {
+        return Err("bundle build failed".into());
+    }
+    if cfg!(target_os = "linux") {
+        let runtime = "libzpp_runtime.so";
+        fs::copy(runtime_dir()?.join(runtime), stage.path().join(runtime))?;
+    }
+    if let Some(dir) = assets {
+        let target = stage.path().join("assets");
+        fs::create_dir(&target)?;
+        for file in fs::read_dir(dir)? {
+            let file = file?;
+            let name = file.file_name();
+            let key = name.to_str().ok_or("expected ASCII asset filename")?;
+            if !file.file_type()?.is_file()
+                || key.starts_with('.')
+                || !key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+            {
+                return Err("use a flat asset directory containing regular, non-hidden files with simple filenames".into());
+            }
+            fs::copy(file.path(), target.join(&name))?;
+        }
+    }
+    fs::create_dir(dest)?;
+    for entry in fs::read_dir(stage.path())? {
+        let entry = entry?;
+        fs::rename(entry.path(), dest.join(entry.file_name()))?;
     }
     Ok(())
 }

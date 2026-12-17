@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0-alpha.1 — 2026-12-17 (unreleased update)
+
+- Added independent listeners, named route and dependency diagnostics, group middleware, predicate validators and opt-in scalar conversion.
+- Added bounded binary uploads, custom headers, lazy text streams and cancellation callbacks.
+- Added SQLite tables with foreign keys and an optional local PostgreSQL JSONB backend.
+- Added responsive styles, configurable forms, reactive integer expressions, browser events, multi-page export and relocatable application bundles.
+- Added [native, database and browser verification](docs/SWIFTAPI_PROGRESS.md), including the remaining limitations.
+
 ## 0.2.0-alpha.1 — 2026-12-16 (unreleased update)
 
 ### SwiftAPI development update

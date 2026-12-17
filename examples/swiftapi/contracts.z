@@ -48,6 +48,29 @@ Function download using request.
     Return new Download from web with "guide.txt".
 End function.
 
+Function allowed using quantity.
+    Return quantity is greater than 0.
+End function.
+Function chunk using index.
+    If index is equal to 0.
+        Return "first".
+    End if.
+    If index is equal to 1.
+        Return "second".
+    End if.
+    Return nothing.
+End function.
+Function feed using request.
+    Return new Stream from web with "text/plain", (call callback from web with chunk).
+End function.
+Function ended using outcome.
+    Print "stream " + outcome.
+End function.
+Function stamp using result.
+    Let header be new Header from web with "x-catalog", "active".
+    Return new Headers from web with result, (list of header).
+End function.
+
 Let cleanup be call callback from web with release.
 Let config be new Service from web with "settings", "application", empty list, (call callback from web with settings), cleanup.
 Let shared be new Service from web with "shared", "request", (list of "settings"), (call callback from web with perRequest), cleanup.
@@ -71,5 +94,11 @@ Let group be new Group from web with "/v1", "Catalog", (list of secured, create,
 Let blocked be call route from web with "GET", "/blocked", cookie.
 Let theme be call route from web with "GET", "/theme", cookie.
 Let guide be call route from web with "GET", "/guide", download.
-Let app be list of config, shared, transient, hooks, layer, group, blocked, theme, guide.
+Let positive be new Validate from web with (new Coerce from web with 0), (call callback from web with allowed), "Quantity must be positive".
+Let check be call route from web with "POST", "/check", echo, positive.
+Let upload be call route from web with "POST", "/upload", echo, (new Upload from web with 32).
+Let chunks be call route from web with "GET", "/chunks", feed.
+Let tracked be new OnStream from web with chunks, (call callback from web with ended).
+Let stamped be new Layer from web with tracked, (new Middleware from web with nothing, (call callback from web with stamp)).
+Let app be list of check, upload, stamped, config, shared, transient, hooks, layer, group, blocked, theme, guide.
 Call serve from web with app, 8000.

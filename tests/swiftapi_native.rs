@@ -152,7 +152,16 @@ fn persistent_products() {
     let exe = tmp.path().join("products.exe");
     fs::write(
         &src,
-        include_str!("../examples/swiftapi/products.z").replace("app, 8000,", "app, 0,"),
+        include_str!("../examples/swiftapi/products.z")
+            .replace("app, 8000,", "app, 0,")
+            .replace(
+                "products.db",
+                if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+                    "postgres:products"
+                } else {
+                    "products.db"
+                },
+            ),
     )
     .unwrap();
     assert!(
@@ -214,6 +223,23 @@ fn contracts_and_services() {
     let src = tmp.path().join("contracts.z");
     let exe = tmp.path().join("contracts.exe");
     let source = include_str!("../examples/swiftapi/contracts.z").replace("app, 8000.", "app, 0.");
+    let source = source
+        .replace(
+            "Function chunk using index.",
+            r#"Function endless using index.
+    Return "still connected".
+End function.
+Function listen using request.
+    Return new Stream from web with "text/plain", (call callback from web with endless).
+End function.
+Function chunk using index."#,
+        )
+        .replace(
+            "Let app be list of check,",
+            r#"Let longRoute be call route from web with "GET", "/long", listen.
+Let watched be new OnStream from web with longRoute, (call callback from web with ended).
+Let app be list of watched, check,"#,
+        );
     fs::write(&src, &source).unwrap();
     fs::write(tmp.path().join("guide.txt"), "streamed bytes").unwrap();
     let build = |exe: &std::path::Path| {
@@ -280,6 +306,57 @@ fn contracts_and_services() {
         "dark"
     );
     assert!(request(addr, "GET", "/guide", "", 200).contains("streamed bytes"));
+    assert_eq!(request(addr, "POST", "/check", r#""7""#, 200), "7");
+    assert!(request(addr, "POST", "/check", "0", 422).contains("Quantity must be positive"));
+    request(addr, "POST", "/check", r#""not numeric""#, 422);
+    let uploaded = exchange(
+        addr,
+        "POST",
+        "/upload",
+        "a\0b",
+        200,
+        "Content-Type: application/octet-stream",
+    );
+    assert!(uploaded.contains("YQBi"));
+    exchange(
+        addr,
+        "POST",
+        "/upload",
+        &"x".repeat(33),
+        413,
+        "Content-Type: application/octet-stream",
+    );
+    let multipart = exchange(
+        addr,
+        "POST",
+        "/upload",
+        "--abc\r\nContent-Disposition: form-data; name=\"file\"; filename=\"book.bin\"\r\nContent-Type: application/octet-stream\r\n\r\na\0b\r\n--abc--\r\n",
+        200,
+        "Content-Type: multipart/form-data; boundary=abc",
+    );
+    assert!(multipart.contains("book.bin") && multipart.contains("YQBi"));
+    let mut stream = TcpStream::connect(addr).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    write!(
+        stream,
+        "GET /chunks HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).unwrap();
+    assert!(
+        raw.contains("x-catalog: active") && raw.contains("5\r\nfirst\r\n6\r\nsecond\r\n0\r\n"),
+        "{raw}"
+    );
+    let mut client = TcpStream::connect(addr).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    write!(client, "GET /long HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    client.read_exact(&mut [0; 256]).unwrap();
+    drop(client);
     let valid = r#"{"title":"Desk","quantity":3}"#;
     assert!(request(addr, "POST", "/v1/items", valid, 201).contains(r#""category":"home""#));
     request(addr, "POST", "/v1/items", &"x".repeat(1025), 413);
@@ -341,6 +418,13 @@ fn contracts_and_services() {
             "{events}"
         );
         assert_eq!(events.lines().filter(|s| *s == "request").count(), 2);
+        for event in ["stream complete", "stream cancelled"] {
+            assert_eq!(
+                events.lines().filter(|s| *s == event).count(),
+                1,
+                "{events}"
+            );
+        }
         assert!(events.ends_with("stop\nrelease catalog\n"), "{events}");
     }
     let bad = tmp.path().join("bad.exe");
@@ -348,7 +432,7 @@ fn contracts_and_services() {
         &src,
         source.replace(
             "\"application\", empty list",
-            "\"application\", (list of \"shared\")",
+            "\"application\", (list of (\"sha\" + \"red\"))",
         ),
     )
     .unwrap();
@@ -384,4 +468,100 @@ fn bench(addr: &str, method: &str, path: &str, body: &str, clients: usize) {
         "{method} {path} fresh TCP clients={clients} n=1000 median={:?} p95={:?} p99={:?}",
         times[499], times[949], times[989]
     );
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn independent_listeners() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("listeners.z");
+    fs::write(
+        &src,
+        include_str!("../examples/swiftapi/listeners.z")
+            .replace("8001", "0")
+            .replace("8000", "0"),
+    )
+    .unwrap();
+    let exe = tmp.path().join("listeners.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .arg("build")
+            .arg(&src)
+            .arg("-o")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        Command::new(exe)
+            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut lines = BufReader::new(server.0.stderr.take().unwrap()).lines();
+    let mut addresses = vec![];
+    for (body, title) in [("first", "Public"), ("second", "Private")] {
+        let line = lines.next().unwrap().unwrap();
+        let addr = line
+            .strip_prefix("SwiftAPI listening on http://")
+            .expect(&line);
+        assert_eq!(request(addr, "GET", "/", "", 200), body);
+        let doc: serde_json::Value =
+            serde_json::from_str(&request(addr, "GET", "/openapi.json", "", 200)).unwrap();
+        assert_eq!(doc["info"]["title"], title);
+        addresses.push(addr.to_owned());
+    }
+    fs::write(tmp.path().join("stop"), "").unwrap();
+    assert!(server.0.wait().unwrap().success());
+    for addr in addresses {
+        assert!(TcpStream::connect(addr).is_err())
+    }
+}
+
+#[test]
+#[ignore = "requires SQLite runtime and native linker"]
+fn relational_storage() {
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("relations.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build", "examples/swiftapi/relations.z", "-o"])
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    for first in [true, false] {
+        let mut server = Server(
+            Command::new(&exe)
+                .current_dir(tmp.path())
+                .env("ZPP_SWIFT_PORT", "0")
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let banner = BufReader::new(server.0.stderr.take().unwrap())
+            .lines()
+            .next()
+            .unwrap()
+            .unwrap();
+        let addr = banner
+            .strip_prefix("SwiftAPI listening on http://")
+            .expect(&banner);
+        if first {
+            let task = r#"{"projectId":1,"title":"O'Brien"}"#;
+            request(addr, "POST", "/tasks", task, 409);
+            request(addr, "POST", "/projects", r#"{"title":"Release"}"#, 201);
+            request(addr, "POST", "/tasks", task, 201);
+        }
+        let rows: serde_json::Value =
+            serde_json::from_str(&request(addr, "GET", "/tasks", "", 200)).unwrap();
+        assert_eq!(
+            rows,
+            serde_json::json!([{"id":1,"value":{"projectId":1,"title":"O'Brien","done":false}}])
+        );
+        request(addr, "DELETE", "/projects/1", "", 409);
+    }
 }

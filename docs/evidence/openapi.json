@@ -27,6 +27,63 @@
         }
       }
     },
+    "/check": {
+      "post": {
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Quantity must be positive",
+                "format": "int64",
+                "type": "integer",
+                "x-accepts-text": true
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Handler response"
+          },
+          "204": {
+            "description": "Empty response"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "503": {
+            "description": "Busy"
+          },
+          "default": {
+            "description": "Application-defined status"
+          }
+        }
+      }
+    },
+    "/chunks": {
+      "get": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Handler response"
+          },
+          "204": {
+            "description": "Empty response"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "503": {
+            "description": "Busy"
+          },
+          "default": {
+            "description": "Application-defined status"
+          }
+        }
+      }
+    },
     "/guide": {
       "get": {
         "parameters": [],
@@ -52,6 +109,56 @@
     "/theme": {
       "get": {
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Handler response"
+          },
+          "204": {
+            "description": "Empty response"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "503": {
+            "description": "Busy"
+          },
+          "default": {
+            "description": "Application-defined status"
+          }
+        }
+      }
+    },
+    "/upload": {
+      "post": {
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-maxBytes": 32
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string",
+                    "x-maxBytes": 32
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Handler response"

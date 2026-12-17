@@ -149,6 +149,11 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
             Err(e) => errors.push(e),
         }
     }
+    if errors.is_empty()
+        && let Err(e) = crate::swift::graph::check(program)
+    {
+        errors.push(e);
+    }
     if errors.is_empty() {
         Ok(Module { functions })
     } else {

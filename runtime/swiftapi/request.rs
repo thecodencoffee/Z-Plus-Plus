@@ -42,26 +42,98 @@ pub(super) async fn observe(req: Request, next: Next) -> Response {
     res
 }
 
-async fn body(req: Request, prototype: &Value) -> Result<Arc<Value>, Response> {
-    if matches!(&prototype.data,Data::Record(n,_) if n=="!swift:Form") {
-        let form = tokio::time::timeout(Duration::from_secs(15), form_fields(req))
-            .await
-            .map_err(|_| StatusCode::REQUEST_TIMEOUT.into_response())??;
-        return model::decode(
-            prototype,
-            &model::fields_json(prototype, form),
-            vec!["body".into()],
-        )
-        .map_err(|e| *e);
+enum Payload {
+    Empty,
+    Json(serde_json::Value),
+    Form(HashMap<String, String>),
+    File(Arc<Value>),
+}
+async fn body(req: Request, prototype: &Value) -> Result<Payload, Response> {
+    if let Data::Record(n, f) = &prototype.data {
+        if n == "!swift:Form" {
+            return form_fields(req).await.map(Payload::Form);
+        }
+        if n == "!swift:Upload" {
+            use base64::{Engine, engine::general_purpose::STANDARD};
+            let max = model::upload_limit(&f[0].1)
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?;
+            let mime = req
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_string();
+            let (name, kind, data) = if mime.starts_with("multipart/form-data") {
+                let mut form = axum::extract::Multipart::from_request(req, &())
+                    .await
+                    .map_err(|e| e.into_response())?;
+                let mut file = form
+                    .next_field()
+                    .await
+                    .map_err(|e| e.into_response())?
+                    .ok_or_else(|| model::invalid(vec!["body".into()], "expected one file"))?;
+                if file.name() != Some("file") {
+                    return Err(model::invalid(vec!["body".into()], "expected field file"));
+                }
+                let name = file
+                    .file_name()
+                    .ok_or_else(|| model::invalid(vec!["body".into()], "missing filename"))?
+                    .to_owned();
+                let kind = file
+                    .content_type()
+                    .unwrap_or("application/octet-stream")
+                    .to_owned();
+                let mut bytes = Vec::new();
+                while let Some(chunk) = file.chunk().await.map_err(|e| e.into_response())? {
+                    if bytes.len() + chunk.len() > max {
+                        return Err(StatusCode::PAYLOAD_TOO_LARGE.into_response());
+                    }
+                    bytes.extend_from_slice(&chunk)
+                }
+                drop(file);
+                if form
+                    .next_field()
+                    .await
+                    .map_err(|e| e.into_response())?
+                    .is_some()
+                {
+                    return Err(model::invalid(
+                        vec!["body".into()],
+                        "expected only one file",
+                    ));
+                }
+                (name, kind, bytes)
+            } else if mime == "application/octet-stream" {
+                let data = axum::body::to_bytes(req.into_body(), max)
+                    .await
+                    .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE.into_response())?;
+                (String::new(), mime, data.to_vec())
+            } else {
+                return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+            };
+            return Ok(Payload::File(make(
+                Data::Record(
+                    "Upload".into(),
+                    vec![
+                        ("filename".into(), string(&name)),
+                        ("contentType".into(), string(&kind)),
+                        (
+                            "size".into(),
+                            make(
+                                Data::Number(BigRational::from_integer(data.len().into())),
+                                0,
+                            ),
+                        ),
+                        ("base64".into(), string(&STANDARD.encode(data))),
+                    ],
+                ),
+                0,
+            )));
+        }
     }
-    let parsed = tokio::time::timeout(
-        Duration::from_secs(15),
-        axum::Json::<serde_json::Value>::from_request(req, &()),
-    )
-    .await
-    .map_err(|_| StatusCode::REQUEST_TIMEOUT.into_response())?;
+    let parsed = axum::Json::<serde_json::Value>::from_request(req, &()).await;
     let axum::Json(json)=parsed.map_err(|e|(e.status(),axum::Json(serde_json::json!({"detail":[{"location":["body"],"message":"expected JSON within size limit","type":"invalid_json"}]}))).into_response())?;
-    model::decode(prototype, &json, vec!["body".into()]).map_err(|e| *e)
+    Ok(Payload::Json(json))
 }
 
 fn record(values: impl Iterator<Item = (String, String)>) -> Arc<Value> {
@@ -99,14 +171,6 @@ impl Dispatch {
             };
             args.push((k, val))
         }
-        let query = if let Some(q) = &self.contract.query {
-            match model::decode(q, &model::fields_json(q, query), vec!["query".into()]) {
-                Ok(v) => v,
-                Err(e) => return *e,
-            }
-        } else {
-            record(query.into_iter())
-        };
         let cookies = record(
             req.headers()
                 .get_all("cookie")
@@ -123,21 +187,49 @@ impl Dispatch {
                 .iter()
                 .filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.into()))),
         );
-        let payload = if let Some(prototype) = self.model {
-            match body(req, &prototype).await {
+        let payload = if let Some(prototype) = &self.model {
+            match tokio::time::timeout(Duration::from_secs(15), body(req, prototype))
+                .await
+                .unwrap_or_else(|_| Err(StatusCode::REQUEST_TIMEOUT.into_response()))
+            {
                 Ok(v) => v,
                 Err(e) => return e,
             }
         } else {
-            make(Data::Nothing, 0)
+            Payload::Empty
         };
         let permit = self
             .worker
+            .clone()
             .acquire_owned()
             .await
             .expect("worker remains open");
         tokio::task::spawn_blocking(move || {
-            let _guards = (slot, permit);
+            let _guard = permit;
+            let query = if let Some(q) = &self.contract.query {
+                match model::decode(q, &model::fields_json(q, query), vec!["query".into()]) {
+                    Ok(v) => v,
+                    Err(e) => return *e,
+                }
+            } else {
+                record(query.into_iter())
+            };
+            let payload = match payload {
+                Payload::Empty => make(Data::Nothing, 0),
+                Payload::File(v) => v,
+                other => {
+                    let prototype = self.model.as_ref().expect("body prototype");
+                    let json = match other {
+                        Payload::Json(j) => j,
+                        Payload::Form(values) => model::fields_json(prototype, values),
+                        _ => unreachable!(),
+                    };
+                    match model::decode(prototype, &json, vec!["body".into()]) {
+                        Ok(v) => v,
+                        Err(e) => return *e,
+                    }
+                }
+            };
             let request = make(
                 Data::Record(
                     "Request".into(),
@@ -158,10 +250,12 @@ impl Dispatch {
                 ),
                 0,
             );
-            self.pipeline
+            let response = self
+                .pipeline
                 .get()
                 .expect("initialized before serving")
-                .dispatch(self.handler, request, &self.contract)
+                .dispatch(self.handler, request, &self.contract);
+            stream::attach(response, self.worker, slot, self.contract.on_stream)
         })
         .await
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())

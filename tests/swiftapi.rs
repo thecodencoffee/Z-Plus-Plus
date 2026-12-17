@@ -87,3 +87,70 @@ fn invalid_contracts_have_source_diagnostics() {
         assert_eq!(result.sources[0].position(errors[0].span.start).0, 2)
     }
 }
+
+#[test]
+fn named_application_graph() {
+    let source = include_str!("../examples/swiftapi/contracts.z");
+    for (old, new, code) in [
+        ("group, blocked", "group, group, blocked", "Z2204"),
+        (
+            "group, blocked",
+            "group, (call route from web with \"POST\", \"/v1/items\", echo), blocked",
+            "Z2204",
+        ),
+        ("config, shared", "config, config, shared", "Z2208"),
+        (
+            "\"application\", empty list",
+            "\"application\", (list of \"shared\")",
+            "Z2208",
+        ),
+        (
+            "list of \"label\", \"shared\"",
+            "list of \"absent\"",
+            "Z2208",
+        ),
+        (
+            "\"shared\", \"request\"",
+            "\"shared\", \"application\"",
+            "ok",
+        ),
+    ] {
+        let result = compile(SourceFile::new(0, "graph.z", source.replace(old, new))).compilation;
+        if code == "ok" {
+            assert!(result.is_ok());
+            continue;
+        }
+        let errors = result.unwrap_err();
+        assert_eq!(errors[0].code, code, "{errors:?}");
+    }
+}
+
+#[test]
+fn named_route_parameter_mismatch() {
+    let src = include_str!("../examples/swiftapi/catalog.z")
+        .replace("field id of field params", "field userId of field params");
+    let errors = compile(SourceFile::new(0, "catalog.z", src))
+        .compilation
+        .unwrap_err();
+    assert_eq!(errors[0].code, "Z2209");
+    assert!(errors[0].message.contains("userId") && errors[0].message.contains("{id}"));
+}
+
+#[test]
+fn style_units_and_property_diagnostics() {
+    for (property, value) in [
+        ("padding", "2 apples"),
+        ("display", "diagonal"),
+        ("width", "10px; color:red"),
+        ("unsupported", "10px"),
+    ] {
+        let src = format!(
+            r#"Use "std:SwiftUI" as ui.
+Let rule be new Style from ui with "{property}", "{value}", "all"."#
+        );
+        let errors = compile(SourceFile::new(0, "style.z", src))
+            .compilation
+            .unwrap_err();
+        assert_eq!(errors[0].code, "Z2206");
+    }
+}

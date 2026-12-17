@@ -42,6 +42,24 @@ fn run() -> Result<u8, String> {
         .map_err(|e| e.to_string())?;
         return Ok(0);
     }
+    if matches!(args.len(), 3 | 4) && args[0] == "bundle" {
+        return web::bundle(
+            Path::new(&args[1]),
+            Path::new(&args[2]),
+            args.get(3).map(Path::new),
+        )
+        .map(|_| 0)
+        .map_err(|e| e.to_string());
+    }
+    if args.len() == 4 && args[0] == "export-site" {
+        return web::site(
+            Path::new(&args[1]),
+            Path::new(&args[2]),
+            Path::new(&args[3]),
+        )
+        .map(|_| 0)
+        .map_err(|e| e.to_string());
+    }
     if args.len() == 1 && args[0] == "--version" {
         println!(
             "Z++ {} (English computation core; runtime ABI 2)",
@@ -51,7 +69,7 @@ fn run() -> Result<u8, String> {
     }
     if args.is_empty() || args[0] == "--help" {
         println!(
-            "Z++\n  z++ new <directory> --template swiftapi\n  z++ dev|test|docs|export|run [file.z]\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
+            "Z++\n  z++ new <directory> --template swiftapi\n  z++ bundle <file.z> <new-directory> [assets-directory]\n  z++ export-site <file.z> <paths.json> <new-directory>\n  z++ dev|test|docs|export|run [file.z]\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
         );
         return Ok(0);
     }
@@ -87,7 +105,9 @@ fn run() -> Result<u8, String> {
     let valid = match mode {
         "run" => args.len() == 1,
         "check" => args.len() == 2 || args.len() == 3 && args[2] == "--json",
-        "build" => args.len() == 4 && args[2] == "-o",
+        "build" => {
+            (args.len() == 4 || args.len() == 5 && args[4] == "--portable") && args[2] == "-o"
+        }
         "dump" => args.len() == 3,
         _ => false,
     };
@@ -143,7 +163,12 @@ fn run() -> Result<u8, String> {
         && let Some(llc) = env::var_os("ZPP_LLC")
     {
         let output = (mode == "build").then(|| PathBuf::from(&args[3]));
-        return linux::compile(&compilation.ir, Path::new(&llc), output);
+        return linux::compile(
+            &compilation.ir,
+            Path::new(&llc),
+            output,
+            mode == "build" && args.len() == 5,
+        );
     }
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("native execution currently supports Windows x86-64 only".into());

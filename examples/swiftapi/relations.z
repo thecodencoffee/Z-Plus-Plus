@@ -1,0 +1,31 @@
+Use "std:SwiftAPI" as web.
+Structure Project with title.
+Structure Task with projectId, title, done.
+Structure Database with projects, tasks.
+
+Function addProject using request.
+    Return call insert from web with field projects of field state of request, field body of request.
+End function.
+Function addTask using request.
+    Return call insert from web with field tasks of field state of request, field body of request.
+End function.
+Function listTasks using request.
+    Return call entries from web with field tasks of field state of request.
+End function.
+Function deleteProject using request.
+    Return call remove from web with field projects of field state of request, field id of field params of request.
+End function.
+
+Let title be new Bounds from web with "", 1, 200.
+Let project be new Project with title.
+Let task be new Task with 0, title, (new Default from web with false, false).
+Let parent be new Reference from web with "projectId", "projects".
+Let projects be call openStore from web with "board.db", (new Table from web with "projects", project, empty list).
+Let tasks be call openStore from web with "board.db", (new Table from web with "tasks", task, (list of parent)).
+Let database be new Database with projects, tasks.
+Let createProject be call route from web with "POST", "/projects", addProject, project.
+Let createTask be call route from web with "POST", "/tasks", addTask, task.
+Let readTasks be call route from web with "GET", "/tasks", listTasks.
+Let removeProject be call route from web with "DELETE", "/projects/{id:int}", deleteProject.
+Let app be list of createProject, createTask, readTasks, removeProject.
+Call serve from web with app, 8000, database.

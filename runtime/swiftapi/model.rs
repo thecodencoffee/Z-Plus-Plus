@@ -42,8 +42,23 @@ fn rule_schema(kind: &str, f: &[(String, Arc<Value>)]) -> Result<Json, String> {
         }
         return Ok(json!({"type":"string","enum":choices}));
     }
+    if kind == "!swift:Upload" {
+        return Ok(json!({"type":"string","format":"binary","x-maxBytes":upload_limit(&f[0].1)?}));
+    }
     let mut s = schema(&f[0].1)?;
     match kind {
+        "!swift:Validate" => {
+            if !matches!(f[1].1.data, Data::Callback(_)) {
+                return Err("Validate requires a predicate callback".into());
+            }
+            s["description"] = json!(as_text(&f[2].1)?);
+        }
+        "!swift:Coerce" => {
+            if !matches!(s["type"].as_str(), Some("integer" | "number" | "boolean")) {
+                return Err("Coerce needs a number or boolean prototype".into());
+            }
+            s["x-accepts-text"] = json!(true);
+        }
         "!swift:Form" => {
             if s["type"] != "object" {
                 return Err("form requires a record".into());
@@ -145,6 +160,30 @@ pub(super) fn decode(v: &Value, j: &Json, path: Vec<String>) -> Result<Arc<Value
                 .ok_or_else(|| err("expected finite number"))?,
         ),
         Data::Record(kind, f) if kind.starts_with("!swift:") => match kind.as_str() {
+            "!swift:Validate" => {
+                let val = decode(&f[0].1, j, path.clone())?;
+                let Data::Callback(check) = f[1].1.data else {
+                    return Err(err("invalid predicate"));
+                };
+                match check.call(&val).data {
+                    Data::Boolean(true) => return Ok(val),
+                    Data::Boolean(false) => {
+                        return Err(err(as_text(&f[2].1).unwrap_or("validation failed")));
+                    }
+                    _ => return Err(Box::new(StatusCode::INTERNAL_SERVER_ERROR.into_response())),
+                }
+            }
+            "!swift:Coerce" => {
+                if let Some(raw) = j.as_str() {
+                    let converted = serde_json::from_str::<Json>(raw)
+                        .map_err(|_| err("expected numeric or boolean text"))?;
+                    if !converted.is_number() && !converted.is_boolean() {
+                        return Err(err("expected numeric or boolean text"));
+                    }
+                    return decode(&f[0].1, &converted, path);
+                }
+                return decode(&f[0].1, j, path);
+            }
             "!swift:Optional" if j.is_null() => Data::Nothing,
             "!swift:Choice" => {
                 if !encode(&f[0].1)
@@ -240,6 +279,12 @@ pub(super) fn encode(v: &Value) -> Option<Json> {
 }
 pub(super) fn response(v: &Value) -> Response {
     match &v.data {
+        Data::Record(name, f) if name == "!swift:Stream" => stream::response(&f[0].1, &f[1].1)
+            .unwrap_or_else(|| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+        Data::Record(name, f) if name == "!swift:Headers" => {
+            stream::headers(response(&f[0].1), &f[1].1)
+                .unwrap_or_else(|| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
         Data::Record(name, f) if name == "!swift:Html" => match &f[0].1.data {
             Data::Text(s) => axum::response::Html(s.clone()).into_response(),
             _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -260,7 +305,8 @@ pub(super) fn response(v: &Value) -> Response {
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
-        Data::Record(name, f) if name == "!swift:Download" => download(&f[0].1),
+        Data::Record(name, f) if name == "!swift:Download" => download(&f[0].1, false),
+        Data::Record(name, f) if name == "!swift:Asset" => download(&f[0].1, true),
         Data::Record(name, fields) if name == "!ui:Page" => ui::render(fields)
             .map(|html| axum::response::Html(html).into_response())
             .unwrap_or_else(|| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
@@ -293,7 +339,7 @@ pub(super) fn response(v: &Value) -> Response {
     }
 }
 
-fn download(v: &Value) -> Response {
+fn download(v: &Value, inline: bool) -> Response {
     let Data::Text(name) = &v.data else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -305,7 +351,13 @@ fn download(v: &Value) -> Response {
     {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let Some(dir) = std::env::var_os("ZPP_SWIFT_ASSETS") else {
+    let Some(dir) = std::env::var_os("ZPP_SWIFT_ASSETS")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            let exe = std::env::current_exe().ok()?;
+            Some(exe.parent()?.join("assets"))
+        })
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let path = std::path::Path::new(&dir).join(name);
@@ -316,21 +368,58 @@ fn download(v: &Value) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     };
     let stream = tokio_util::io::ReaderStream::new(tokio::fs::File::from_std(file));
-    (
-        [
-            (
-                axum::http::header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{name}\""),
-            ),
-            (
-                axum::http::header::CONTENT_TYPE,
-                "application/octet-stream".into(),
-            ),
-        ],
-        axum::body::Body::from_stream(stream),
-    )
-        .into_response()
+    use axum::http::header;
+    let mut res = axum::body::Body::from_stream(stream).into_response();
+    let headers = res.headers_mut();
+    if inline {
+        let kind = match name.rsplit_once('.').map(|(_, ext)| ext) {
+            Some("css") => "text/css; charset=utf-8",
+            Some("png") => "image/png",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("webp") => "image/webp",
+            Some("avif") => "image/avif",
+            Some("gif") => "image/gif",
+            Some("ico") => "image/x-icon",
+            Some("woff2") => "font/woff2",
+            Some("woff") => "font/woff",
+            Some("ttf") => "font/ttf",
+            _ => return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response(),
+        };
+        headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
+        headers.insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("public, max-age=3600"),
+        );
+        headers.insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            header::HeaderValue::from_static("nosniff"),
+        );
+    } else {
+        headers.insert(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{name}\"")
+                .parse()
+                .expect("ascii filename"),
+        );
+        headers.insert(
+            header::CONTENT_TYPE,
+            header::HeaderValue::from_static("application/octet-stream"),
+        );
+    }
+    res
 }
+
+pub(super) fn upload_limit(v: &Value) -> Result<usize, String> {
+    if let Data::Number(n) = &v.data
+        && n.is_integer()
+        && let Some(size) = n.to_integer().to_usize()
+        && (1..=MAX_BYTES).contains(&size)
+    {
+        return Ok(size);
+    }
+    Err("expected upload limit of 1 to 16777216 bytes".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

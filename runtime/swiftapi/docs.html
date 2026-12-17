@@ -39,9 +39,14 @@ fetch('/openapi.json').then(r=>r.json()).then(spec=>{
       const details=add(card,'details');
       add(details,'summary','Request schema');
       add(details,'pre',JSON.stringify(schema,null,2));
+      if(media==='application/octet-stream'){
+        body=add(add(card,'label',media),'input');
+        body.type='file';
+      } else {
       body=add(add(card,'label',media),'textarea');
       body.rows=6;body.cols=48;
       body.value=JSON.stringify(example(schema),null,2);
+      }
     }
     const details=add(card,'details');
     add(details,'summary','Responses');
@@ -58,7 +63,8 @@ fetch('/openapi.json').then(r=>r.json()).then(spec=>{
           if(p.in==='path') url=url.replace('{'+p.name+'}',encodeURIComponent(input.value));
           else if(input.value) query.set(p.name,input.value);
         }
-        const data=media==='application/x-www-form-urlencoded'?new URLSearchParams(JSON.parse(body.value)):body?.value;
+        if(body?.type==='file'&&!body.files.length) throw Error('Choose a file');
+        const data=body?.type==='file'?body.files[0]:media==='application/x-www-form-urlencoded'?new URLSearchParams(JSON.parse(body.value)):body?.value;
         const r=await fetch(location.origin+url+(query.size?'?'+query:''),{method:method.toUpperCase(),body:data,headers:media?{'Content-Type':media}:{}});
         out.textContent=r.status+' '+await r.text();
       }catch(e){out.textContent=e.message}finally{send.disabled=false}

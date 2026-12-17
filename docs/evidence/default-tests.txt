@@ -1,5 +1,4 @@
-   Compiling zpp-runtime v0.2.0-alpha.1 (/workspace/Z-Plus-Plus/runtime)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running unittests lib.rs (target/debug/build/zpp-runtime/72366d7846b76ee3/out/zpp_runtime-72366d7846b76ee3)
 
 running 2 tests
@@ -31,10 +30,10 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/cli.rs (target/debug/build/zpp-toolchain/d7fb0323219ea1c2/out/cli-d7fb0323219ea1c2)
 
 running 5 tests
+test missing_file ... ok
+test invalid_utf8 ... ok
 test no_partial_execution ... ok
 test json_diagnostics ... ok
-test invalid_utf8 ... ok
-test missing_file ... ok
 test version ... ok
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
@@ -65,29 +64,29 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
      Running tests/frontend.rs (target/debug/build/zpp-toolchain/b9da3dc45917c78d/out/frontend-b9da3dc45917c78d)
 
 running 21 tests
+test both_sides ... ok
 test acceptance ... ok
 test arithmetic_and_precedence ... ok
-test both_sides ... ok
 test decimal_and_string_tokens ... ok
-test exact_decimals ... ok
 test degeneracy ... ok
+test exact_decimals ... ok
 test lexical_failures ... ok
 test malformed_programs ... ok
 test missing_period_golden ... ok
 test negative_coefficient ... ok
 test excessive_nesting_is_diagnostic ... ok
-test parser_recovery ... ok
 test newline_styles ... ok
+test parser_recovery ... ok
+test rational_beyond_machine_integer ... ok
 test semantic_failures ... ok
 test titles_are_ast_nodes ... ok
 test tokens_preserve_every_byte ... ok
-test rational_beyond_machine_integer ... ok
 test unicode_offsets ... ok
 test unseen_coefficients ... ok
 test bounded_fuzz_smoke ... ok
 test algebra_oracle ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
 
      Running tests/functions.rs (target/debug/build/zpp-toolchain/b8de1a4278685644/out/functions-b8de1a4278685644)
 
@@ -111,7 +110,7 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 running 1 test
 test shared_diagnostics_lifecycle ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running tests/modules.rs (target/debug/build/zpp-toolchain/5e510146aa66df08/out/modules-5e510146aa66df08)
 
@@ -120,7 +119,7 @@ test diamond_import_initializes_once_and_names_are_local ... ignored, native ABI
 test imported_errors_preserve_source_identity ... ok
 test module_visibility_cycles_and_invalid_programs ... ok
 
-test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running tests/native.rs (target/debug/build/zpp-toolchain/8ce6da5f6c740337/out/native-8ce6da5f6c740337)
 
@@ -162,22 +161,27 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 
      Running tests/swiftapi.rs (target/debug/build/zpp-toolchain/a04a9c11b5a25617/out/swiftapi-a04a9c11b5a25617)
 
-running 4 tests
+running 7 tests
 test inline_duplicate_patterns_report_the_second_route ... ok
 test invalid_contracts_have_source_diagnostics ... ok
 test callback_is_resolved_before_execution ... ok
+test named_route_parameter_mismatch ... ok
+test style_units_and_property_diagnostics ... ok
+test named_application_graph ... ok
 test scaffold_is_valid_and_never_overwrites ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running tests/swiftapi_native.rs (target/debug/build/zpp-toolchain/1b0dd4c7f5910407/out/swiftapi_native-1b0dd4c7f5910407)
 
-running 3 tests
+running 5 tests
 test contracts_and_services ... ignored, requires SwiftAPI runtime and native linker
+test independent_listeners ... ignored, requires SwiftAPI runtime and native linker
 test native_http ... ignored, requires SwiftAPI runtime and ZPP_LLC on Linux or ZPP_CLANG on Windows
 test persistent_products ... ignored, requires SQLite runtime and LLVM
+test relational_storage ... ignored, requires SQLite runtime and native linker
 
-test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
    Doc-tests zpp_runtime
 

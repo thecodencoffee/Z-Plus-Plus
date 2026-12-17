@@ -1,0 +1,25 @@
+ + annotated-types==0.8.0
+ + anyio==4.16.0
+ + click==8.5.1
+ + fastapi==0.115.14
+ + h11==0.16.0
+ + idna==3.22
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + starlette==0.46.2
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + uvicorn==0.34.3
+rustc 1.100.1 (20ddd0171 2026-11-25)
+Python 3.12.14
+GET /items/42, fresh TCP, 100 warmup requests then 2 seconds per concurrency level
+SwiftAPI
+clients=1 n=13165 median=122.244µs p95=257.01µs p99=543.179µs
+clients=8 n=21475 median=630.579µs p95=1.091267ms p99=2.505845ms
+Axum
+clients=1 n=33892 median=49.713µs p95=95.825µs p99=185.269µs
+clients=8 n=68806 median=212.159µs p95=354.709µs p99=607.01µs
+FastAPI
+clients=1 n=3635 median=460.185µs p95=814.235µs p99=2.674307ms
+clients=8 n=4730 median=2.868324ms p95=3.966691ms p99=18.766637ms
+Chromium 156.0.8078.79 100 batches of 100 synchronous input-to-DOM updates, batch means in microseconds, excludes paint {"median":13.999999999068677,"p95":32.000000001862645,"p99":48.00000000046566}

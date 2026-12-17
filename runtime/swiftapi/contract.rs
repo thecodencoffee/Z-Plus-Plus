@@ -8,10 +8,18 @@ pub(super) struct Contract {
     pub status: Option<StatusCode>,
     pub summary: String,
     pub tag: String,
+    pub on_stream: Option<Callback>,
+    pub layers: Vec<lifecycle::Layer>,
     pub needs: Vec<String>,
 }
 impl Contract {
     pub fn respond(&self, v: &Value) -> Response {
+        if let Data::Record(name, f) = &v.data
+            && name == "!swift:Headers"
+        {
+            return stream::headers(self.respond(&f[0].1), &f[1].1)
+                .unwrap_or_else(|| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+        }
         if let Data::Record(name, _) = &v.data
             && name == "!swift:Response"
         {
@@ -84,6 +92,17 @@ pub(super) fn collect(
                     }
                     c.tag = as_text(&f[1].1)?.into();
                     collect(&f[2].1, &format!("{prefix}{p}"), c, routes)?
+                }
+                "!swift:OnStream" => {
+                    let Data::Callback(cb) = f[1].1.data else {
+                        return Err("OnStream expects a notification callback".into());
+                    };
+                    c.on_stream = Some(cb);
+                    collect(&f[0].1, prefix, c, routes)?
+                }
+                "!swift:Layer" => {
+                    c.layers.push(lifecycle::layer(&f[1].1)?);
+                    collect(&f[0].1, prefix, c, routes)?
                 }
                 "!swift:With" => {
                     c.needs.extend(lifecycle::names(&f[1].1)?);

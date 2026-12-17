@@ -1,0 +1,81 @@
+<script>
+for (const root of document.querySelectorAll('[data-graph]')) {
+  const own = selector => [...root.querySelectorAll(selector)].filter(el=>el.closest('[data-graph]')===root);
+  const {values, expressions} = JSON.parse(root.dataset.graph);
+  const edits = own('[data-edit]'), outputs = own('[data-read]');
+  const status = own('[data-feedback]')[0];
+  const requests = new Map();
+  const limit = value => {
+    if (BigInt.asIntN(64,value)!==value) throw Error('Number outside the signed 64-bit range.');
+    return String(value);
+  };
+  function update(key,value) {
+    const next = new Map([[key,limit(BigInt(value))]]);
+    for (const [name,left,op,right] of expressions) {
+      if (!next.has(left) && !next.has(right)) continue;
+      const a=BigInt(next.get(left)??values[left]), b=BigInt(next.get(right)??values[right]);
+      next.set(name,limit(op==='plus'?a+b:op==='minus'?a-b:a*b));
+    }
+    for (const [name,val] of next) {
+      for (const [target,req] of requests) {
+        if(req.source===name || target===name) { req.controller.abort(); requests.delete(target); }
+      }
+      values[name]=val;
+      for(const output of outputs) if(output.dataset.read===name && output.value!==val) output.value=val;
+      for(const input of edits) if(input.dataset.edit===name && input.value!==val) input.value=val;
+    }
+    status.textContent='';
+  }
+  for(const el of edits) el.addEventListener('input',()=>{
+    el.setCustomValidity('');
+    try {
+      if(!/^-?\d+$/.test(el.value)) throw Error('Enter a whole number.');
+      update(el.dataset.edit,el.value);
+    } catch(e) {
+      el.setCustomValidity(e.message);
+      status.textContent=e.message;
+    }
+  });
+  for(const el of own('[data-event]')) {
+    const {event,source,target,path}=el.dataset;
+    async function send() {
+      const controller=new AbortController();
+      requests.get(target)?.controller.abort();
+      requests.set(target,{source,controller});
+      const timeout=setTimeout(()=>controller.abort(),12000);
+      el.disabled=true;
+      status.textContent='Working…';
+      try {
+        const raw=BigInt(values[source]);
+        if(!Number.isSafeInteger(Number(raw))) throw Error('Value exceeds browser JSON precision.');
+        const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
+          body:JSON.stringify({event,value:Number(raw)}),redirect:'error'});
+        if(!res.ok) throw Error('Update failed ('+res.status+').');
+        const result=await res.json();
+        if(requests.get(target)?.controller!==controller) return;
+        if(!Number.isSafeInteger(result)) throw Error('Expected a safe integer response.');
+        requests.delete(target);
+        update(target,result);
+      } catch(e) {
+        if(requests.get(target)?.controller===controller) status.textContent=e.name==='AbortError'?'Update timed out.':e.message;
+        else if(!controller.signal.aborted) status.textContent=e.message;
+      } finally {
+        if(requests.get(target)?.controller===controller) requests.delete(target);
+        clearTimeout(timeout);
+        el.disabled=false;
+      }
+    }
+    if(event==='click') el.onclick=send;
+    else if(event==='load') send();
+    else for(const input of edits.filter(i=>i.dataset.edit===source)) {
+      let timer;
+      input.addEventListener(event==='enter'?'keydown':event,e=>{
+        clearTimeout(timer);
+        if(!input.validity.valid || (event==='enter' && e.key!=='Enter')) return;
+        if(event==='input') timer=setTimeout(send,200);
+        else send();
+      });
+    }
+  }
+}
+</script>

@@ -1,22 +1,21 @@
-   Compiling zpp-toolchain v0.2.0-alpha.1 (/workspace/Z-Plus-Plus)
-   Compiling zpp-runtime v0.2.0-alpha.1 (/workspace/Z-Plus-Plus/runtime)
-    Finished `release` profile [optimized] target(s) in 18.88s
-   Compiling zpp-toolchain v0.2.0-alpha.1 (/workspace/Z-Plus-Plus)
-    Finished `release` profile [optimized] target(s) in 18.41s
+    Finished `release` profile [optimized] target(s) in 0.14s
+    Finished `release` profile [optimized] target(s) in 0.04s
      Running tests/swiftapi_native.rs (target/release/build/zpp-toolchain/ef93fd0a64a9942d/out/swiftapi_native-ef93fd0a64a9942d)
 
-running 3 tests
+running 5 tests
 test contracts_and_services ... ok
-test native_http ... catalog compile=61.285314ms executable=20672 bytes startup=2.535696ms
-GET /items/profile fresh TCP clients=1 n=1000 median=130.669µs p95=315.11µs p99=477.097µs
-GET /items/42 fresh TCP clients=1 n=1000 median=115.032µs p95=301.138µs p99=485.197µs
-GET /openapi.json fresh TCP clients=1 n=1000 median=80.023µs p95=201.659µs p99=407.244µs
-GET / fresh TCP clients=1 n=1000 median=139.172µs p95=344.641µs p99=634.95µs
-POST /items fresh TCP clients=1 n=1000 median=162.276µs p95=1.204525ms p99=2.771797ms
-GET /items/42 fresh TCP clients=8 n=1000 median=836.182µs p95=2.888016ms p99=4.278921ms
-catalog VmHWM:	    3712 kB
+test independent_listeners ... ok
+test native_http ... catalog compile=80.435674ms executable=20672 bytes startup=2.494322ms
+GET /items/profile fresh TCP clients=1 n=1000 median=125.833µs p95=190.135µs p99=269.582µs
+GET /items/42 fresh TCP clients=1 n=1000 median=126.182µs p95=217.763µs p99=329.892µs
+GET /openapi.json fresh TCP clients=1 n=1000 median=101.141µs p95=152.616µs p99=249.139µs
+GET / fresh TCP clients=1 n=1000 median=146.912µs p95=246.69µs p99=404.621µs
+POST /items fresh TCP clients=1 n=1000 median=133.838µs p95=237.592µs p99=1.897306ms
+GET /items/42 fresh TCP clients=8 n=1000 median=649.314µs p95=1.094796ms p99=4.202934ms
+catalog VmHWM:	    4120 kB
 ok
-test persistent_products ... GET /products/1 fresh TCP clients=1 n=1000 median=199.059µs p95=1.178362ms p99=3.090356ms
+test persistent_products ... GET /products/1 fresh TCP clients=1 n=1000 median=139.688µs p95=247.071µs p99=401.067µs
 ok
+test relational_storage ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.98s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.59s

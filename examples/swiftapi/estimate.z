@@ -1,0 +1,36 @@
+Use "std:SwiftAPI" as web.
+Use "std:SwiftUI" as ui.
+Structure Interaction with event, value.
+
+Function calculator using title.
+    Let units be new Signal from ui with "units", 2.
+    Let rate be new Signal from ui with "rate", 15.
+    Let fee be new Signal from ui with "fee", 0.
+    Let amount be new Derived from ui with "amount", "units", "times", "rate".
+    Let total be new Derived from ui with "total", "amount", "plus", "fee".
+    Let definitions be list of units, rate, fee, amount, total.
+    Let heading be new Heading from ui with title.
+    Let quantity be new Edit from ui with "units", "Quantity".
+    Let price be new Edit from ui with "rate", "Unit price".
+    Let subtotal be new Read from ui with "amount", "Subtotal".
+    Let result be new Read from ui with "total", "Total with delivery".
+    Let shipping be new Event from ui with "units", "Calculate delivery", "click", "/delivery", "fee".
+    Let keyboard be new Event from ui with "units", "", "enter", "/delivery", "fee".
+    Let panel be new Reactive from ui with definitions, (list of heading, quantity, price, subtotal, shipping, keyboard, result).
+    Return new Card from ui with (list of panel).
+End function.
+
+Function page using request.
+    Let compare be new Grid from ui with (list of (call calculator with "First quote"), (call calculator with "Second quote")).
+    Return new Page from ui with "Delivery estimates", (list of compare).
+End function.
+Function calculate using request.
+    Return (field value of field body of request) * 3.
+End function.
+
+Let model be new Interaction with (new Choice from web with (list of "click", "enter")), (new Bounds from web with 0, 1, 100).
+Let delivery be call route from web with "POST", "/delivery", calculate, model.
+Let endpoint be new Endpoint from web with delivery, nothing, 0, 200, "Calculate delivery".
+Let home be call route from web with "GET", "/", page.
+Let app be list of home, endpoint.
+Call serve from web with app, 8000.

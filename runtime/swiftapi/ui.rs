@@ -11,13 +11,17 @@ pub(super) fn escaped(v: &Value) -> Option<String> {
             .replace('\'', "&#39;"),
     )
 }
-fn int(v: &Value) -> Option<i64> {
+pub(super) fn int(v: &Value) -> Option<i64> {
     let Data::Number(n) = &v.data else {
         return None;
     };
     n.to_integer().to_i64().filter(|_| n.is_integer())
 }
 struct Page {
+    styles: layout::Styles,
+    forms: bool,
+    reactive: bool,
+    graph: Option<reactive::Graph>,
     state: Option<i64>,
     bindings: bool,
     sessions: HashSet<String>,
@@ -37,6 +41,48 @@ impl Page {
             };
             let out = &mut self.html;
             match name.as_str() {
+                "!ui:Reactive" => {
+                    self.reactive = true;
+                    let parent = self.graph.replace(reactive::Graph::open(out, &f[0].1)?);
+                    self.children(&f[1].1)?;
+                    self.graph = parent;
+                    self.html
+                        .push_str("<span data-feedback role=status></span></section>");
+                }
+                "!ui:Read" | "!ui:Edit" | "!ui:Event" => {
+                    self.graph.as_ref()?.component(out, name, f)?
+                }
+                "!ui:Box" => {
+                    let class = self.styles.class(&f[0].1)?;
+                    write!(out, "<div class='z{class}'>").ok()?;
+                    self.children(&f[1].1)?;
+                    self.html.push_str("</div>");
+                }
+                "!ui:Image" | "!ui:Stylesheet" => {
+                    let path = as_text(&f[0].1).ok()?;
+                    if !path.starts_with('/')
+                        || path.contains("//")
+                        || !path
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"/-._".contains(&b))
+                    {
+                        return None;
+                    }
+                    if name == "!ui:Image" {
+                        write!(
+                            out,
+                            "<img loading=lazy src='{path}' alt='{}'>",
+                            escaped(&f[1].1)?
+                        )
+                        .ok()?;
+                    } else {
+                        write!(out, "<link rel=stylesheet href='{path}'>").ok()?;
+                    }
+                }
+                "!ui:SubmitForm" => {
+                    self.forms = true;
+                    super::forms::render(out, f)?;
+                }
                 "!ui:Columns" => {
                     let count = |i: usize| int(&f[i].1).filter(|n| (1..=12).contains(n));
                     let gap = int(&f[3].1).filter(|n| (0..=128).contains(n))?;
@@ -237,6 +283,10 @@ pub(super) fn render(fields: &[(String, Arc<Value>)]) -> Option<String> {
         html: format!(
             "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>{title}</title><style>{css}</style><main><h1>{title}</h1>"
         ),
+        styles: layout::Styles::default(),
+        forms: false,
+        reactive: false,
+        graph: None,
         interactive: false,
         state: None,
         bindings: false,
@@ -245,7 +295,17 @@ pub(super) fn render(fields: &[(String, Arc<Value>)]) -> Option<String> {
         widgets: false,
     };
     page.children(&fields[1].1)?;
+    if !page.styles.css.is_empty() {
+        page.html
+            .insert_str(page.html.find("</style>")?, &page.styles.css);
+    }
     page.html.push_str("</main>");
+    if page.reactive {
+        page.html.push_str(include_str!("reactive.html"));
+    }
+    if page.forms {
+        page.html.push_str(include_str!("forms.html"));
+    }
     if page.interactive {
         page.html.push_str("<script>for(const button of document.querySelectorAll('.counter button')){const output=button.previousElementSibling;button.onclick=()=>{output.value=String(BigInt(output.value)+1n)}}</script>")
     }

@@ -33,8 +33,7 @@ serialized off the network executor. Arc counts are atomic, iterators use
 mutexes and depth is thread-local, but I/O, fatal process exits and live
 handle accounting are process-wide. Future await requires resumable IR with
 owned live slots, cancellation cleanup and explicit error transitions.
-Next address model schemas, scopes, middleware and storage before browser
-components, state, tooling, packaging and benchmarks.
+
 
 ## Implemented boundaries
 
@@ -49,7 +48,7 @@ Each returns one owned opaque value or null.
 | --- | --- |
 | z_swift_callback_v1 | unary C function pointer only |
 | z_swift_route_v1 | method, path, C callback address, optional prototype |
-| z_swift_serve_v1 | route list or Application, port, optional shared state |
+| z_swift_serve_v1 | route list, Application or Cluster, port, optional shared state |
 | z_swift_lookup_v1 | record, field name, fallback |
 | z_swift_store_v1 | StoreOp u32 followed by three handles with unused slots null |
 
@@ -60,15 +59,15 @@ Arc. Dispatch owns its slot and worker permits through callback completion.
 No native suspend points exist. Errors in schema extraction return HTTP
 responses before invoking user code. The server remains local-only.
 
-runtime/swiftapi/mod.rs owns route registration and listener lifetime.
+runtime/swiftapi/mod.rs owns route registration. server.rs owns listener lifetime.
 request.rs performs admission, instrumentation, extraction and dispatch.
 model.rs handles JSON schema and value conversion. docs.rs installs the
 embedded explorer and reference. ui.rs traverses nominal component records
 with HTML escaping, local link checks and optional browser assets.
-store.rs holds one mutex-protected connection per openStore call. The
+store.rs selects a backend. Each SQLite store has one mutex-protected connection. The
 bundled rusqlite feature (MIT, SQLite public domain) adds a C compiler
 requirement to database-enabled runtime builds and avoids a separate
-SQLite installation. It is an optional document store. The versioned
+SQLite installation. Both document and typed table storage are available. The versioned
 schema table guards incompatible reopens. Explicit upgrade callbacks rewrite rows inside the same transaction as the schema history update.
 
 ## Service and browser execution
@@ -89,3 +88,32 @@ current collection via HTTP. Browser state is scoped by DOM containment
 and optionally session storage. The dev supervisor uses ctrlc and ureq
 without TLS for loopback-only checks. These two dependencies belong to
 the driver. No driver is required to run a built application.
+
+## Expanded runtime boundaries
+
+The compiler walks resolved virtual names in the validated AST before IR
+generation. The pass in compiler/swift/graph.rs follows straight-line bindings
+and clears them on mutation or branching. Registration remains authoritative
+for computed graphs. Each Cluster listener has a distinct registry, pipeline,
+watch channel and admission limit. All listeners bind before any startup hook
+runs. They share one worker semaphore, including validator and Stream calls.
+Network futures can be cancelled independently. Shutdown joins blocking work
+before releasing application dependencies in reverse listener order.
+
+stream.rs uses futures-util (MIT or Apache-2.0) to request the next chunk
+when polled. File uploads use base64 0.22 (MIT or Apache-2.0) to keep bytes
+representable in the existing text ABI. The transfer adds a copy and
+approximately one third to the raw byte count. No Rust layout crosses the ABI.
+store/table.rs generates parameterized SQL and binds data separately from
+validated identifiers. store/pg.rs uses the optional synchronous postgres
+crate (MIT or Apache-2.0) on a dedicated worker with a bounded channel.
+Only validated JSON and operation arguments cross the channel. A driver
+thread owns its connection and joins on drop. No PostgreSQL client DLL or
+server is embedded in the distribution.
+
+layout.rs deduplicates responsive style rules. style.rs validates declarations
+in the compiler and runtime. forms.rs and reactive.rs produce escaped markup
+and attach their respective browser scripts only when used. Graph operands
+refer to earlier definitions so evaluation order is explicit and acyclic.
+The browser updates only affected bindings. Server events use ordinary HTTP
+routes with separate Z++ body and response validation.

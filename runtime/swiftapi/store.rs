@@ -1,11 +1,20 @@
-//! Single-model SQLite document collection. All queries run on the callback worker.
+//! SQLite document collections and relational tables. All queries run on the callback worker.
+#[cfg(feature = "postgres")]
+mod pg;
+mod table;
 use super::*;
 use abi::StoreOp;
 use rusqlite::{Connection, OptionalExtension, params};
 
 #[derive(Debug)]
+enum Backend {
+    Sqlite(Box<(Mutex<Connection>, table::Statements)>),
+    #[cfg(feature = "postgres")]
+    Postgres(pg::Database),
+}
+#[derive(Debug)]
 pub(crate) struct Store {
-    db: Mutex<Connection>,
+    backend: Backend,
     prototype: Arc<Value>,
 }
 impl PartialEq for Store {
@@ -16,6 +25,17 @@ impl PartialEq for Store {
 
 impl Store {
     fn open(path: &str, prototype: Arc<Value>) -> Result<Self, String> {
+        if let Some(_name) = path.strip_prefix("postgres:") {
+            #[cfg(feature = "postgres")]
+            return pg::Database::open(_name, prototype);
+            #[cfg(not(feature = "postgres"))]
+            return Err("build the runtime with the postgres feature".into());
+        }
+        if let Data::Record(kind, f) = &prototype.data
+            && kind == "!swift:Table"
+        {
+            return table::open(path, f);
+        }
         let (prototype, migration) = match &prototype.data {
             Data::Record(kind, f) if kind == "!swift:Migration" => {
                 let (Data::Number(n), Data::Callback(upgrade)) = (&f[0].1.data, &f[3].1.data)
@@ -106,13 +126,21 @@ impl Store {
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(Self {
-            db: Mutex::new(db),
+            backend: Backend::Sqlite(Box::new((Mutex::new(db), table::Statements::default()))),
             prototype,
         })
     }
     fn entry(&self, id: i64, raw: &str) -> Result<Arc<Value>, u16> {
         let json = serde_json::from_str(raw).map_err(|_| 500u16)?;
-        let data = model::decode(&self.prototype, &json, vec![]).map_err(|_| 500u16)?;
+        self.entry_json(id, &json)
+    }
+    fn validated(&self, v: &Value) -> Result<serde_json::Value, u16> {
+        let json = model::encode(v).ok_or(422u16)?;
+        let validated = model::decode(&self.prototype, &json, vec![]).map_err(|_| 422u16)?;
+        model::encode(&validated).ok_or(422)
+    }
+    fn entry_json(&self, id: i64, json: &serde_json::Value) -> Result<Arc<Value>, u16> {
+        let data = model::decode(&self.prototype, json, vec![]).map_err(|_| 500u16)?;
         Ok(make(
             Data::Record(
                 "Entry".into(),
@@ -128,17 +156,24 @@ impl Store {
         ))
     }
     fn execute(&self, op: StoreOp, a: &Value, b: &Value) -> Result<(u16, Arc<Value>), u16> {
-        let mut conn = self.db.lock().map_err(|_| 500u16)?;
-        let db_error = |_: rusqlite::Error| 500u16;
+        let (db, sql) = match &self.backend {
+            Backend::Sqlite(pair) => pair.as_ref(),
+            #[cfg(feature = "postgres")]
+            Backend::Postgres(pg) => return pg.execute(self, op, a, b),
+        };
+        let mut conn = db.lock().map_err(|_| 500u16)?;
+        let db_error = |e: rusqlite::Error| {
+            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
+                409u16
+            } else {
+                500u16
+            }
+        };
         let id = || match &a.data {
             Data::Number(n) if n.is_integer() => n.to_integer().to_i64().ok_or(422u16),
             _ => Err(422u16),
         };
-        let payload = |v: &Value| {
-            let json = model::encode(v).ok_or(422u16)?;
-            model::decode(&self.prototype, &json, vec![]).map_err(|_| 422u16)?;
-            Ok::<_, u16>(json.to_string())
-        };
+        let payload = |v: &Value| self.validated(v).map(|j| j.to_string());
         match op {
             StoreOp::Batch => {
                 let Data::List(items) = &a.data else {
@@ -151,8 +186,7 @@ impl Store {
                 let mut inserted = vec![];
                 for item in items {
                     let raw = payload(item)?;
-                    tx.execute("INSERT INTO swift_records(payload) VALUES(?1)", [&raw])
-                        .map_err(db_error)?;
+                    tx.execute(&sql.insert, [&raw]).map_err(db_error)?;
                     inserted.push(self.entry(tx.last_insert_rowid(), &raw)?);
                 }
                 tx.commit().map_err(db_error)?;
@@ -160,16 +194,13 @@ impl Store {
             }
             StoreOp::Insert => {
                 let raw = payload(a)?;
-                conn.execute("INSERT INTO swift_records(payload) VALUES(?1)", [&raw])
-                    .map_err(db_error)?;
+                conn.execute(&sql.insert, [&raw]).map_err(db_error)?;
                 Ok((201, self.entry(conn.last_insert_rowid(), &raw)?))
             }
             StoreOp::Get => {
                 let id = id()?;
                 let raw: String = conn
-                    .query_row("SELECT payload FROM swift_records WHERE id=?1", [id], |r| {
-                        r.get(0)
-                    })
+                    .query_row(&sql.fetch, [id], |r| r.get(0))
                     .optional()
                     .map_err(db_error)?
                     .ok_or(404u16)?;
@@ -179,10 +210,7 @@ impl Store {
                 let id = id()?;
                 let raw = payload(b)?;
                 if conn
-                    .execute(
-                        "UPDATE swift_records SET payload=?1 WHERE id=?2",
-                        params![raw, id],
-                    )
+                    .execute(&sql.replace, params![raw, id])
                     .map_err(db_error)?
                     == 0
                 {
@@ -191,11 +219,7 @@ impl Store {
                 Ok((200, self.entry(id, &raw)?))
             }
             StoreOp::Delete => {
-                if conn
-                    .execute("DELETE FROM swift_records WHERE id=?1", [id()?])
-                    .map_err(db_error)?
-                    == 0
-                {
+                if conn.execute(&sql.delete, [id()?]).map_err(db_error)? == 0 {
                     return Err(404);
                 }
                 Ok((204, make(Data::Nothing, 0)))
@@ -215,11 +239,7 @@ impl Store {
                 } else {
                     (0, 100)
                 };
-                let mut stmt = conn
-                    .prepare(
-                        "SELECT id,payload FROM swift_records WHERE id>?1 ORDER BY id LIMIT ?2",
-                    )
-                    .map_err(db_error)?;
+                let mut stmt = conn.prepare(&sql.page).map_err(db_error)?;
                 let mut rows = stmt.query([cursor, limit]).map_err(db_error)?;
                 let mut list = vec![];
                 while let Some(row) = rows.next().map_err(db_error)? {
@@ -253,13 +273,14 @@ unsafe extern "C" fn z_swift_store_v1(
         );
     }
     let Data::Store(s) = &value(store).data else {
-        fail(line, "expected an open SQLite store")
+        fail(line, "expected an open store")
     };
     let (status, body) = s.execute(op, value(a), value(b)).unwrap_or_else(|code| {
         (
             code,
             string(match code {
                 404 => "Not found",
+                409 => "Record conflicts with a database constraint",
                 422 => "Invalid record",
                 _ => "Storage error",
             }),

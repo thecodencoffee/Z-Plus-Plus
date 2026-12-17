@@ -20,7 +20,7 @@ rustup component add llvm-tools-preview
 export ZPP_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
 ```
 
-Run one application at a time from a writable directory.
+Run from a writable directory. The listener example uses two ports.
 
 ```sh
 target/debug/zpp-driver new demo --template swiftapi
@@ -47,8 +47,13 @@ Replace demo/main.z with any of these files. The examples use port 8000.
 | dashboard.z | Open / and use the two independent counters. Reload to clear them |
 | contracts.z | Query /v1/search?page=2 or POST /v1/items with {"title":"Desk","quantity":2} |
 | tasks.z | Open / to add tasks, change completion and delete tasks. Open a second tab to watch saved rows update |
+| contact.z | Customize a form. Enter "test" as the message to trigger server validation. The example does not deliver mail |
+| estimate.z | Change quantities and use Enter or Calculate delivery. Each quote has separate signals |
+| relations.z | Create a project, then a task referencing its id. Deleting the project with a task attached returns 409 |
+| listeners.z | Compare the response and documentation at ports 8000 and 8001 |
+| site.z | Export two linked pages with a stylesheet using the command below |
 
-The last two database examples use products.db and tasks.db relative to
+The database examples use products.db, tasks.db and board.db relative to
 the process working directory. Use a new, dedicated directory for each.
 Each database is shared by all visitors. There is no authentication.
 Only use trusted programs and local test data.
@@ -67,8 +72,10 @@ a function that constructs a route to one of its local handlers.
   methods are GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. Axum gives
   static paths priority. Use /items/{name} for text and /items/{id:int}
   for signed 64-bit integers. Paths allow ASCII alphanumerics, hyphen,
-  underscore, period and tilde in static segments. The documentation paths and /_swift/live are reserved. Direct list literals check duplicate method patterns
-  during compilation. Composed lists are checked before binding.
+  underscore, period and tilde in static segments. The documentation paths and /_swift/live are reserved. Static checks follow named routes, groups and service references in straight-line declarations.
+  The compiler diagnoses duplicate patterns, missing services, dependency cycles
+  and certain unconditional reads of absent path fields. Computed routes and
+  declarations after mutation rely on startup validation.
 - Read fields method, path, url (request target), params, headers, query,
   cookies, body and state with ordinary field expressions. Header keys are lowercase.
   Query values are text unless Endpoint declares a query model. Use `call lookup from web with field query of request, "page", "1"`
@@ -85,14 +92,14 @@ a function that constructs a route to one of its local handlers.
   and Boolean data for JSON. A Response from web accepts a numeric status
   and body. Unsupported output yields 500. Dynamic response shapes and
   custom statuses are not inferred in OpenAPI. The explorer supports path and query
-  parameters, JSON and URL-encoded form bodies. Use body models with POST, PUT or PATCH.
+  parameters, JSON, binary uploads and URL-encoded form bodies. Use body models with POST, PUT or PATCH.
 - openStore takes a filename and prototype. Pass the resulting handle as
   application state. insert takes store and value, fetch and remove take
   store and id, replace takes store, id and value. entries takes the store
   and lists the first 100 rows in id order. These calls return Response
   records with status and body. Stored entries contain id and value.
   SQLite uses parameter binding and a transactional schema check.
-  A changed schema requires an explicit Migration.
+  Use Migration to change a SQLite document schema. Other stores reject schema changes.
 - SwiftUI uses ordinary records from "std:SwiftUI". Page takes title and
   children. Card and Grid take children. Heading and Text take text. Link
   takes label and a local path. Counter takes label and integer. Collection
@@ -124,7 +131,7 @@ projects and disposable databases when testing. Only check is compile-only.
 | `z++ dev` | Watch .z file timestamps under the entry directory. Rebuild before replacing the current server |
 | `z++ test` | Start on an ephemeral loopback port and check GET paths, status and optional text in tests.json next to the source |
 | `z++ docs` | Print the server's OpenAPI document as JSON |
-| `z++ export` | Print HTML from GET /. Live collections are excluded. Linked pages and backend routes are separate |
+| `z++ export` | Print HTML from GET /. Live collections, forms and event endpoints are excluded. Linked pages and backend routes are separate |
 
 Dev skips hidden directories, target, node_modules and symlinks. A build
 error leaves the old process running. A failed launch after a successful build
@@ -139,6 +146,9 @@ the fields in the listed order.
 
 | Record | Fields and behavior |
 | --- | --- |
+| Cluster | Primary application or route list and a list of Listener records. Use as the first argument to serve |
+| Listener | Secondary application or route list, port and independent state. All listeners bind before startup and share one serialized callback worker |
+| Layer | Route, group or route list and a Middleware record. Application layers wrap route layers. Only entered layers unwind in reverse order |
 | Group | Prefix, documentation tag and routes. Prefixes start with / and omit the final slash |
 | Endpoint | Route, query prototype or nothing, JSON response prototype or nothing, 2xx status and summary |
 | With | Route or group and list of service names |
@@ -147,13 +157,20 @@ the fields in the listed order.
 | Bounds | Text, number or list prototype plus inclusive integer bounds. For text these count Unicode scalar values |
 | Choice | Nonempty list of allowed text values |
 | Dictionary | Value prototype for arbitrary JSON keys. Read with lookup |
+| Validate | Inner prototype, unary predicate callback and error message. A false result gives 422 for request data. Any other non-Boolean result is a server error |
+| Coerce | Integer, decimal or Boolean prototype. Also accepts text containing a JSON number or Boolean. For example "7" becomes 7. Wrap it inside Bounds or Validate |
+| Upload | Maximum bytes. Top-level request prototype for application/octet-stream or a single multipart file named file. Returns filename, contentType, size and base64. Raw bodies have an empty filename |
 | Form | Flat record prototype for URL-encoded or multipart bodies. Multipart reads UTF-8 fields and text uploads within the body limit |
 | Html | Trusted HTML markup. Use SwiftUI components to escape user data |
 | Redirect | Local absolute path. Returns 303 |
+| Headers | Body and list of Header records, each with name and value. Set-Cookie appends. Other names replace. Invalid values and framing headers produce 500 |
+| Stream | Content type and producer callback. A zero-based index requests each nonempty UTF-8 chunk up to 16 MiB. Return nothing for EOF |
+| OnStream | Route or group and callback receiving complete, cancelled or error. Tracks the producer lifecycle, without confirming remote receipt |
+| Asset | Filename under ZPP_SWIFT_ASSETS. Inline CSS, PNG, JPEG, WebP, AVIF, GIF, ICO or WOFF, WOFF2 and TTF. Shared cache lifetime is one hour |
 | Download | Single filename under ZPP_SWIFT_ASSETS. Streams a regular file as an attachment |
 
 Query and form fields convert according to the declared scalar type. JSON
-values use strict types. Unknown fields fail validation. Optional query fields
+values use strict types unless a field opts into Coerce. Unknown fields fail validation. Optional query fields
 can distinguish absent from empty text. A bad request model yields 422 with
 a location. A mismatched successful response yields a generic 500. Explicit
 error responses bypass the success model. Avoid putting body models on GET or
@@ -193,7 +210,14 @@ Fatal ABI errors can terminate the process without cleanup.
 | ZPP_SWIFT_ORIGIN | Allow a single HTTP or HTTPS browser origin |
 | ZPP_SWIFT_GZIP | Presence enables negotiated gzip compression |
 | ZPP_SWIFT_LOG | Presence enables JSON method, status, timing and request ID logs |
-| ZPP_SWIFT_ASSETS | Trusted directory for Download responses |
+| ZPP_SWIFT_ASSETS | Trusted directory of regular files for Asset and Download responses |
+
+The server buffers binary data up to the smaller of the route and application
+limits. Base64 expands its size. Treat upload metadata as untrusted. The
+stream producer receives only its index. It cannot retain released request
+dependencies. A dropped stream stops future polls. Cancellation notification
+is best effort during process shutdown. Keep predicates deterministic and
+side-effect free because they can also run on defaults and stored values.
 
 ## SQLite changes
 
@@ -231,3 +255,103 @@ records. Each accepts its children as a list where applicable.
 
 The editor uses the standard module registry for completion, hover and basic
 signatures. Definition lookup navigates to a local function or structure.
+
+## Named tables and PostgreSQL
+
+[relations.z](../examples/swiftapi/relations.z) passes a Table to openStore.
+Table takes a name, record prototype and list of Reference records. Each
+Reference takes an integer field name and a target table name. Open the
+target first in the same SQLite file. IDs are generated. Each table supports
+1–50 scalar fields, including optional values. Names begin with an ASCII
+letter and contain up to 63 letters, digits and underscores. SQLite table
+names are prefixed with zpp_. Column names must be distinct ignoring case.
+The id column is reserved. A constraint conflict returns 409. The ordinary
+CRUD and batch operations work with these stores. Nested records belong in
+document stores. Named tables currently require a matching schema on reopen.
+
+For local PostgreSQL build with the optional feature.
+
+```sh
+cargo build --workspace --locked --features zpp-runtime/postgres
+export ZPP_SWIFT_POSTGRES="host=/var/run/postgresql dbname=swiftapp"
+```
+
+Use a database you control. In products.z replace "products.db" with
+"postgres:products". Only a Unix socket or numeric loopback address is
+supported. This driver uses no TLS. It creates swift_models, swift_documents
+and a lookup index. Each named JSONB collection stores one schema and uses
+the same operations as SQLite document stores. IDs share one sequence.
+Use the PostgreSQL feature for these collections. The SQLite feature alone
+does not link the PostgreSQL driver. Table and Migration are SQLite-specific.
+
+## Responsive styles and static sites
+
+Box takes lists of styles and children. Each Style takes a CSS property,
+a single value and a screen name. Use all for the base rule, tablet at
+60 rem and below, and mobile at 40 rem and below. Rules cascade in that
+order. Identical declaration lists share one class. Use widths, heights,
+padding, margins, gaps, grid tracks, flex alignment, positioning, colors,
+gradients, shadows, transitions and transforms. The
+[shared validator](../runtime/swiftapi/style.rs) lists accepted properties
+and length units. The browser interprets complex values. Use a Stylesheet
+with a local path for trusted custom CSS, including font declarations.
+Image takes a local path and alternative text. Serve these files from
+explicit routes using Asset. Assets are never directory listings.
+
+```sh
+export ZPP_SWIFT_ASSETS="$PWD/examples/swiftapi/assets"
+target/debug/zpp-driver export-site examples/swiftapi/site.z examples/swiftapi/paths.json public
+```
+
+The output directory must be new. The JSON manifest lists every local GET
+path to export, including /. Pages become index.html in their corresponding
+directories unless the path ends in .html. Images, fonts and styles retain
+their paths. Serve the directory at the root of a static host. The exporter
+starts the native program and checks content types. It rejects dynamic forms,
+collections and Event bindings. It does not crawl links or package API routes.
+
+## Forms, expressions and event handlers
+
+[contact.z](../examples/swiftapi/contact.z) uses SubmitForm with a local
+POST endpoint, flat record prototype, ordered Field list, button text and
+success message. Field takes the model key, label, placeholder, hint and
+control. Use auto, email, tel, date, textarea or radio for a choice.
+Unspecified fields follow the configured controls. The server must validate
+the same prototype independently. A 422 field error preserves the inputs
+and focuses the affected field. A successful submission resets the form.
+
+[estimate.z](../examples/swiftapi/estimate.z) shows a reusable Reactive
+component. Give it an ordered definition list and a child list. Signal takes
+a name and integer initial value. Derived takes name, left name, operation
+(plus, minus or times) and right name. Dependencies must precede their
+consumers. Each instance owns its graph. Names use ASCII letters, digits
+and underscores. Edit binds a label and numeric input to a writable signal.
+Read renders a labeled output. Both take signal name followed by label.
+The server renders initial values. Browser changes recompute dependent
+expressions using signed 64-bit range checks.
+
+Event takes source signal, button label, event, local POST path and target
+signal. Click creates a button. Use lowercase click, enter, load, input,
+change, focus or blur. Input waits 200 ms after editing. The browser sends
+a JSON record with event and value and expects a JSON safe integer. Bind
+the server endpoint to an Interaction record and integer output, as in
+the example. A superseded request cannot overwrite newer input. Browser
+requests time out after 12 seconds. A cancelled request may already have
+executed on the server. Use idempotent handlers for frequent updates.
+
+## Relocatable application bundles
+
+```sh
+target/debug/zpp-driver bundle examples/swiftapi/site.z site-bundle examples/swiftapi/assets
+```
+
+Choose a new directory. The bundle contains app on Linux or app.exe on
+Windows and the matching runtime library. The optional third path supplies
+a flat directory of regular, non-hidden assets. All files in that directory
+are copied. Include only public files and distribute the complete folder.
+Linux bundles use the executable directory as their runtime library path.
+Ordinary Linux build outputs retain their development runtime path. Asset
+and Download read from the assets folder beside the executable when
+ZPP_SWIFT_ASSETS is unset. The environment setting takes precedence.
+Databases and other state are not copied. The target machine still needs
+a compatible operating system, architecture and system libraries.

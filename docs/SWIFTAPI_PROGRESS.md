@@ -1,4 +1,4 @@
-# SwiftAPI progress · 2026-12-16
+# SwiftAPI progress · 2026-12-17
 
 Experimental implementation for local development. The main target remains
 Windows x86-64. This verification used the opt-in Linux x86-64 linker.
@@ -6,14 +6,23 @@ See the [guide](SWIFTAPI.md) and [architecture](SWIFTAPI_ARCHITECTURE.md).
 
 ## Evidence
 
-- [Default tests](evidence/default-tests.txt) passed 41 with 18 ignored.
+- [Default tests](evidence/default-tests.txt) passed 44 with 20 ignored.
 - [Linux all-feature and integration log](evidence/linux-verification.txt)
-  shows 46 passed with 18 ignored, followed by 3 of those 18 executed and
-  passed separately. The two suites overlap. Fifteen Windows gates remain
-  unrun. Formatting and both default and all-feature Clippy checks passed.
+  shows 49 passed with 20 ignored, followed by all 20 executed and passed
+  separately on Linux. These include 5 SwiftAPI tests and 15 existing
+  compiler and runtime tests. The default suite overlaps. The same log
+  verifies a relocated bundle with its own shared library and stylesheet.
+  Windows execution remains unverified. Formatting and both default and
+  all-feature Clippy checks passed.
 - [Release benchmark and native tests](evidence/release-benchmark.txt)
-  passed the same 3 native tests. The native tests compile real applications
+  passed the 5 SwiftAPI native tests. The native tests compile real applications
   and verify HTTP, storage, validation and service lifetime behavior.
+- [PostgreSQL 16.2](evidence/postgres.txt) passed product CRUD across a
+  process restart on a temporary local server. This reruns the product test
+  against the optional driver. The normal native tests exercise SQLite.
+- [Custom form](evidence/contact.png) and [reactive quotes](evidence/estimate.png)
+  passed Chromium checks for failed submission and retry, responsive styles,
+  independent state, calculations and native event callbacks.
 - [Generated OpenAPI 3.1 document](evidence/openapi.json) passed
   openapi-spec-validator 0.7.2. This validates the contracts example only.
 - [Desktop](evidence/dashboard-1280.png) and [mobile](evidence/dashboard-375.png)
@@ -35,6 +44,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 export ZPP_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
 CHROMIUM=/usr/bin/chromium bash scripts/swiftapi-verify.sh
+# Optional, with initdb, pg_ctl and psql on PATH as an unprivileged user
+bash scripts/swiftapi-postgres.sh
 cargo build --workspace --features zpp-runtime/sqlite --release --locked
 ZPP_SWIFT_BENCH=1 cargo test --locked --release --test swiftapi_native -- --ignored --nocapture --test-threads=1
 ```
@@ -56,9 +67,13 @@ $env:ZPP_CLANG = (Get-Command clang.exe).Source
 
 ## Feature coverage estimate
 
-**77 of 104 checkpoints, about 74%.** This is an engineering estimate of
-breadth, not an automated test percentage, a percentage of engineering time
-or a production readiness rating. There was no agreed weighting. I grouped
+**85 of 104 checkpoints (81.7%)** on the same feature breadth checklist.
+The previous review counted 77. Eight additional checkpoints have working
+implementations. They cover multiple listeners, custom model rules,
+stream notifications, PostgreSQL, local stylesheets, multi-page export, portable bundles and performance comparisons.
+The other 19 remain open, including several with substantial partial work.
+This measures feature breadth only. It does not measure production readiness,
+test coverage, effort or the percentage of individual requirements met. There was no agreed weighting. I grouped
 each implementation section 4–29 into four equally weighted outcomes.
 Each item separated by a middle dot in the two right columns is one outcome.
 A working initial capability earns one point. Gaps remain uncredited.
@@ -70,28 +85,28 @@ estimate used no rubric and is not directly comparable.
 | --- | ---: | --- | --- |
 | 4 Architecture | 3 | Rust HTTP stack · separate components · optional runtime features | Windows dependency and distribution qualification |
 | 5 Compiler | 3 | virtual imports · native callback lowering · owned ABI handles | deep static route and type analysis |
-| 6 Lifecycle | 3 | application metadata and state · ordered hooks · network drain deadline | independently hosting multiple listeners in one program |
-| 7 Routing | 3 | method dispatch · typed paths and conflict checks · grouped prefixes and tags | group-specific middleware and full compile-time conflict checks |
-| 8 Requests | 3 | path and typed query · headers and cookies · JSON and text forms | general binary uploads and streaming input |
-| 9 Models | 3 | nested records, lists and dictionaries · defaults and optional values · bounds and choices | custom validator callbacks and selectable coercion policies |
-| 10 Responses | 3 | automatic text and JSON · explicit status, HTML, redirect and download · declared response checks | arbitrary response streams and custom headers |
+| 6 Lifecycle | 4 | application metadata and state · ordered hooks · network drain deadline · multiple independent listeners | |
+| 7 Routing | 3 | method dispatch · typed paths and conflict checks · grouped prefixes, tags and middleware | full static conflict checks across more control-flow patterns |
+| 8 Requests | 3 | path and typed query · headers and cookies · JSON, text forms and bounded binary uploads | application-visible streaming input and mixed file forms |
+| 9 Models | 4 | nested records, lists and dictionaries · defaults and optional values · bounds and choices · custom validators and opt-in scalar coercion | |
+| 10 Responses | 3 | automatic text and JSON · explicit status, HTML, redirect and download · response checks, custom headers and lazy text streams | arbitrary binary stream producers |
 | 11 Concurrency | 3 | async networking · serialized blocking callbacks · bounded admission | native suspension, cancellation and await |
-| 12 Dependencies | 3 | application, request and transient scopes · graph checks and cleanup · factory replacement | full compile-time dependency graph |
-| 13 Middleware | 3 | logging, IDs, timing and limits · gzip and CORS · ordered callback layers | streaming completion and disconnect hooks |
+| 12 Dependencies | 3 | application, request and transient scopes · runtime and straight-line graph checks with cleanup · factory replacement | static analysis across control flow and helper calls |
+| 13 Middleware | 4 | logging, IDs, timing and limits · gzip and CORS · ordered callback layers · producer completion and disconnect hooks | |
 | 14 Documentation | 4 | OpenAPI generation · interactive explorer · alternate reference · external schema validation | |
-| 15 Database | 2 | parameterized SQLite CRUD and paging · transactions and explicit migrations | relational ORM · PostgreSQL |
+| 15 Database | 3 | parameterized SQLite CRUD and paging · transactions and document migrations · PostgreSQL JSONB collections | broader ORM queries and migrations for named relational tables |
 | 16 Frontend | 3 | Z++ page definitions · automatic browser assets · interactive pages | complete application widget catalog |
 | 17 Components | 3 | structured records · nesting · reusable Z++ component functions | general lifecycle and property validation |
 | 18 Design | 3 | theme controls · shared styles and button variants · keyboard and reduced-motion support | comprehensive design customization and accessibility audit |
-| 19 Layout | 2 | nested rows and columns · responsive column counts and gaps | full sizing and positioning units · controlled custom stylesheet interface |
-| 20 State | 3 | scoped updates · tab session persistence · shared database refresh | general reactive expression graph |
-| 21 Events | 3 | clicks, submits and selections · debounced search · pending feedback and reconnect | arbitrary Z++ event and focus hooks |
-| 22 Rendering | 3 | server HTML · selective hydration · embedded assets and home-page export | asset pipeline with caching, fonts and multi-page export |
-| 23 Forms | 2 | schema-derived fields · server validation and field feedback | customizable form layouts · generated typed API client |
+| 19 Layout | 3 | nested rows and columns · responsive column counts and gaps · local custom stylesheets | complete sizing and positioning grammar |
+| 20 State | 3 | scoped integer expression graphs · tab session persistence · shared database refresh | non-integer derived data and richer expressions |
+| 21 Events | 3 | clicks, keyboard, focus, load and form events · debounced inputs · pending feedback and reconnect | general event payloads and component lifecycle hooks |
+| 22 Rendering | 4 | server HTML · selective hydration · embedded assets and home-page export · cached local assets, fonts and multi-page export | |
+| 23 Forms | 2 | customizable fields and field order · server validation and field feedback | fully customizable nested form layouts · general typed API client generation |
 | 24 CLI | 4 | scaffold with page and tests · dev rebuild · run and build · test and docs commands | |
 | 25 Editor | 3 | source diagnostics · completion, signatures and hover · local definitions | full project navigation and contextual route editing |
-| 26 Distribution | 2 | native code with matching runtime · feature selection and embedded assets | portable external asset bundles · verified Windows web distribution |
-| 27 Performance | 3 | startup, size and memory · endpoint latency distributions · concurrent load measurements | comparable framework baselines and browser performance analysis |
+| 26 Distribution | 3 | native code with matching runtime · feature selection and embedded assets · portable external asset bundles | verified Windows web distribution |
+| 27 Performance | 4 | startup, size and memory · endpoint latency distributions · concurrent load measurements · one comparable JSON endpoint and browser update timings | |
 | 28 QA | 3 | compiler and runtime tests · real native HTTP and storage · browser tests | Windows gates and extended reliability testing |
 | 29 Examples | 4 | greeting · product CRUD · interactive dashboard · persistent task board | |
 
@@ -100,8 +115,12 @@ estimate used no rubric and is not directly comparable.
 The server binds to loopback. It has no application authentication or TLS
 termination. ABI 2 errors such as missing fields can exit the whole program.
 Callbacks cannot be forcibly interrupted safely. The network deadline does
-not bound a nonterminating native handler. The store holds one record type
-per database. Migrations operate one version at a time. Browser refreshes
+not bound a nonterminating native handler. Document migrations operate one version at a time. SQLite named tables
+share a file and enforce foreign keys. Their schema must match on reopen.
+PostgreSQL uses a local connection per collection without TLS or pooling.
+The upload record buffers a single file and exposes base64. Only text streams
+support arbitrary producer callbacks. Producer cancellation hooks are best
+effort at runtime shutdown. Browser refreshes
 refetch the collection and reconcile changed rows. There is no conflict
 resolution for simultaneous edits. The reference view is an original
 JSON-based reader. The explorer does not infer dynamic return types.
@@ -111,4 +130,36 @@ The release run used one shared Linux machine, fresh TCP connections and
 The eight-client case distributes 1,000 requests across eight workers.
 The executable size excludes the shared runtime. Startup measures time
 through the listener announcement. Peak resident memory is Linux VmHWM.
-These are single-run observations. No comparison with FastAPI is claimed.
+These are single-run observations.
+
+## Controlled comparison
+
+[Separate run and dependency versions](evidence/comparison.txt). Reproduce with
+`bash scripts/swiftapi-compare.sh` from the repository root. This optional
+test needs uv, Python and the same build prerequisites as the Linux gate.
+Only the baseline needs FastAPI. The Rust load generator checks every response
+for status 200 and byte-identical JSON. Each server uses one event loop.
+Each case lasts two seconds after 100 warmup requests per server. The
+quantity of completed requests varies. Latencies include connection setup.
+
+| GET /items/42 | Clients | Median | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| SwiftAPI | 1 | 122 µs | 257 µs | 543 µs |
+| Axum 0.8.9 | 1 | 50 µs | 96 µs | 185 µs |
+| FastAPI 0.115.14 on Uvicorn h11 | 1 | 460 µs | 814 µs | 2,674 µs |
+| SwiftAPI | 8 | 631 µs | 1,091 µs | 2,506 µs |
+| Axum 0.8.9 | 8 | 212 µs | 355 µs | 607 µs |
+| FastAPI 0.115.14 on Uvicorn h11 | 8 | 2,868 µs | 3,967 µs | 18,767 µs |
+
+The bare Axum handler skips SwiftAPI's additional middleware and worker bridge.
+FastAPI used asyncio and h11. This short run covers one route on a shared host.
+It cannot establish general framework rankings or production capacity.
+
+The Chromium measurement times input dispatch through verified updates of the
+derived DOM output. It excludes paint and network time. Median batch mean was
+14 µs per update across 100 batches of 100 changes, after ten warmup batches.
+
+```sh
+target/release/zpp-driver build examples/swiftapi/estimate.z -o /tmp/estimate
+CHROMIUM=/usr/bin/chromium ZPP_SWIFT_BENCH=1 node scripts/swiftui-browser.cjs /tmp/estimate estimate
+```

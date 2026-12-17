@@ -1,0 +1,13 @@
+Use "std:SwiftAPI" as web.
+
+Function identify using request.
+    Return field state of request.
+End function.
+
+Let indexRoute be call route from web with "GET", "/", identify.
+Let routes be list of indexRoute.
+Let primary be new Application from web with "Public", "1", "Main listener", routes.
+Let secondary be new Application from web with "Private", "1", "Second listener", routes.
+Let extra be new Listener from web with secondary, 8001, "second".
+Let cluster be new Cluster from web with primary, (list of extra).
+Call serve from web with cluster, 8000, "first".

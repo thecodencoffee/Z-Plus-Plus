@@ -16,6 +16,7 @@ pub(super) fn compile(
     ir: &zpp::ir::Module,
     llc: &Path,
     output: Option<PathBuf>,
+    portable: bool,
 ) -> Result<u8, String> {
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
     let ll = tmp.path().join("module.ll");
@@ -40,7 +41,11 @@ pub(super) fn compile(
             .arg(&dir)
             .arg("-lzpp_runtime")
             .args(["-Xlinker", "-rpath", "-Xlinker"])
-            .arg(dir)
+            .arg(if portable {
+                Path::new("$ORIGIN")
+            } else {
+                dir.as_path()
+            })
             .arg("-o")
             .arg(&exe),
     )?;

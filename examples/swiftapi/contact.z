@@ -1,0 +1,37 @@
+Use "std:SwiftAPI" as web.
+Use "std:SwiftUI" as ui.
+Structure Contact with email, topic, message.
+
+Function useful using message.
+    If message is equal to "test".
+        Return false.
+    End if.
+    Return true.
+End function.
+
+Function contactModel.
+    Let address be new Bounds from web with "", 3, 200.
+    Let topics be new Choice from web with (list of "Support", "Feedback").
+    Let lengthRule be new Bounds from web with "", 4, 512.
+    Let valid be new Validate from web with lengthRule, (call callback from web with useful), "Please include more detail.".
+    Return new Contact with address, topics, valid.
+End function.
+
+Function home using request.
+    Let address be new Field from ui with "email", "Email", "you@example.com", "Use your work or personal address.", "email".
+    Let topic be new Field from ui with "topic", "Topic", "", "", "radio".
+    Let message be new Field from ui with "message", "Message", "How can we help?", "Up to 512 characters.", "textarea".
+    Let form be new SubmitForm from ui with "/contact", (call contactModel), (list of address, topic, message), "Validate message", "Message validated.".
+    Let width be new Style from ui with "max-width", "36rem", "all".
+    Let space be new Style from ui with "padding", "1rem", "mobile".
+    Let panel be new Box from ui with (list of width, space), (list of form).
+    Return new Page from ui with "Contact preview", (list of panel).
+End function.
+
+Function receive using request.
+    Return field body of request.
+End function.
+Let page be call route from web with "GET", "/", home.
+Let post be call route from web with "POST", "/contact", receive, (call contactModel).
+Let app be list of page, post.
+Call serve from web with app, 8000.

@@ -1,0 +1,44 @@
+<script>
+for (const form of document.querySelectorAll('form[data-submit]')) {
+  const groups = [...form.querySelectorAll('[data-key]')];
+  const button = form.querySelector('button');
+  const status = form.querySelector('[role=status]');
+  const path = form.getAttribute('data-submit');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const values = Object.create(null);
+    for (const group of groups) {
+      const {key, kind, nullable} = group.dataset;
+      const input = group.querySelector('input:checked,select,textarea,input:not([type=radio])');
+      const raw = input?.value ?? '';
+      values[key] = kind === 'boolean' ? input.checked : nullable === 'true' && raw === '' ? null :
+        ['number','integer'].includes(kind) ? Number(raw) : raw;
+      group.querySelector('[role=alert]').textContent = '';
+      group.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+    }
+    button.disabled = true;
+    form.setAttribute('aria-busy','true');
+    status.textContent = 'Sending…';
+    try {
+      const response = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(values),signal:AbortSignal.timeout(12000),redirect:'error'});
+      if (response.status === 422) {
+        const issues = (await response.json()).detail;
+        for (const issue of issues) {
+          const group = groups.find(g => g.dataset.key === issue.location[1]);
+          if (!group) continue;
+          group.querySelector('[role=alert]').textContent = issue.message;
+          group.querySelector('input,select,textarea').setAttribute('aria-invalid','true');
+        }
+        form.querySelector('[aria-invalid]')?.focus();
+        status.textContent = issues[0]?.message || 'Check the fields.';
+      } else if (response.ok) {
+        status.textContent = form.getAttribute('data-success');
+        HTMLFormElement.prototype.reset.call(form);
+      } else status.textContent = 'Could not submit (' + response.status + '). Try again.';
+    } catch { status.textContent = 'Could not confirm delivery. Check your connection.'; }
+    finally { button.disabled = false; form.removeAttribute('aria-busy'); }
+  });
+}
+</script>

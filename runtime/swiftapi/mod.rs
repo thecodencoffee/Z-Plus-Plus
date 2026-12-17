@@ -1,6 +1,7 @@
 //! Opaque route values and the synchronous ABI 2 callback boundary.
 mod contract;
 mod docs;
+mod forms;
 mod lifecycle;
 mod live;
 use contract::Contract;
@@ -11,10 +12,15 @@ fn as_text(v: &Value) -> Result<&str, String> {
         _ => Err("expected text".into()),
     }
 }
+mod layout;
 mod model;
+mod reactive;
 mod request;
+mod server;
 #[cfg(feature = "sqlite")]
 pub(super) mod store;
+mod stream;
+mod style;
 mod ui;
 mod widgets;
 use super::*;
@@ -83,126 +89,7 @@ unsafe extern "C" fn z_swift_serve_v1(
     state: *const Value,
     line: u32,
 ) -> *const Value {
-    let (items, info) = match &value(app).data {
-        Data::Record(name, fields) if name == "!swift:Application" => (
-            &fields[3].1.data,
-            serde_json::json!({"title":text(&fields[0].1,line),"version":text(&fields[1].1,line),"description":text(&fields[2].1,line)}),
-        ),
-        data => (
-            data,
-            serde_json::json!({"title":"SwiftAPI","version":"1.0.0"}),
-        ),
-    };
-    let Data::List(items) = items else {
-        fail(line, "serve expects a list of routes")
-    };
-    let port = number(value(port), line);
-    let port = port
-        .is_integer()
-        .then(|| port.to_integer().to_u16())
-        .flatten()
-        .unwrap_or_else(|| fail(line, "expected port 0 to 65535"));
-    let port = std::env::var("ZPP_SWIFT_PORT").map_or(port, |v| {
-        v.parse::<u16>()
-            .unwrap_or_else(|_| fail(line, "invalid ZPP_SWIFT_PORT"))
-    });
-    let control = std::env::var_os("ZPP_SWIFT_CONTROL").map(std::path::PathBuf::from);
-    let mut pipeline = lifecycle::Pipeline::default();
-    let mut routes = vec![];
-    for item in items {
-        if !pipeline.register(item).unwrap_or_else(|e| fail(line, e)) {
-            contract::collect(item, "", Contract::default(), &mut routes)
-                .unwrap_or_else(|e| fail(line, e));
-        }
-    }
-    pipeline.validate(&routes).unwrap_or_else(|e| fail(line, e));
-    let state = owned(state);
-    let active = Arc::new(std::sync::OnceLock::new());
-    let worker = Arc::new(Semaphore::new(1));
-    let router = router(routes, state.clone(), info, active.clone(), worker.clone())
-        .unwrap_or_else(|e| fail(line, e));
-    let events = live::Live::new();
-    let router = events.clone().attach(router);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap_or_else(|e| fail(line, e));
-    let drain = std::env::var("ZPP_SWIFT_DRAIN_SECONDS").map_or(30, |s| {
-        s.parse::<u64>()
-            .ok()
-            .filter(|n| (1..=3600).contains(n))
-            .unwrap_or_else(|| fail(line, "ZPP_SWIFT_DRAIN_SECONDS must be 1..3600"))
-    });
-    let (active, context) = rt.block_on(async move {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
-            .await
-            .unwrap_or_else(|e| fail(line, e));
-        let context = pipeline.start(state);
-        if active.set(pipeline).is_err() {
-            unreachable!()
-        }
-        eprintln!(
-            "SwiftAPI listening on http://{}",
-            listener.local_addr().unwrap_or_else(|e| fail(line, e))
-        );
-        if let Some(dir) = &control {
-            let mut ready =
-                std::fs::File::create_new(dir.join("ready")).unwrap_or_else(|e| fail(line, e));
-            write!(
-                ready,
-                "{}",
-                listener
-                    .local_addr()
-                    .unwrap_or_else(|e| fail(line, e))
-                    .port()
-            )
-            .unwrap_or_else(|e| fail(line, e));
-        }
-        let (closing, closed) = tokio::sync::oneshot::channel();
-        let server = axum::serve(listener, router)
-            .with_graceful_shutdown(async move {
-                let signal = tokio::signal::ctrl_c();
-                tokio::pin!(signal);
-                if let Some(dir) = control {
-                    loop {
-                        if dir.join("stop").exists()
-                            || !dir.exists()
-                            || tokio::time::timeout(
-                                std::time::Duration::from_millis(50),
-                                &mut signal,
-                            )
-                            .await
-                            .is_ok()
-                        {
-                            break;
-                        }
-                    }
-                } else {
-                    let _ = signal.await;
-                }
-                events.stop();
-                let _ = closing.send(());
-            })
-            .into_future();
-        tokio::pin!(server);
-        tokio::select! {
-            result=&mut server=>result.unwrap_or_else(|e|fail(line,e)),
-            _=closed=>{
-                match tokio::time::timeout(std::time::Duration::from_secs(drain),server).await{
-                    Ok(result)=>result.unwrap_or_else(|e|fail(line,e)),
-                    Err(_)=>eprintln!("SwiftAPI network drain deadline reached")
-                }
-            }
-        }
-        (active, context)
-    });
-    // Cancel unfinished network futures and join blocking callbacks before releasing services.
-    drop(rt);
-    let mut pipeline = Arc::into_inner(active)
-        .expect("router dropped")
-        .into_inner()
-        .expect("started");
-    pipeline.stop(context);
+    server::run(value(app), value(port), owned(state), line);
     std::ptr::null()
 }
 
