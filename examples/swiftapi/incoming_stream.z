@@ -1,0 +1,31 @@
+Use "std:SwiftAPI" as web.
+
+Function summarize using request.
+    Let stream be field body of request.
+    Let total be 0.
+    Let checksum be 0.
+    While true.
+        Let next be call readChunk from web with stream.
+        If not (call succeeded with next).
+            Print "stream error".
+            Return new Response from web with 400, (call errorMessage with (call unwrap with next)).
+        End if.
+        Let bytes be call unwrap with next.
+        If bytes is equal to nothing.
+            Break.
+        End if.
+        Print "received chunk".
+        Let count be call unwrap with (call byteLength from web with bytes).
+        Let index be 0.
+        While index is less than count.
+            Let value be call byteAt from web with bytes, index.
+            Set checksum to checksum + (call unwrap with value).
+            Set index to index + 1.
+        End while.
+        Set total to total + count.
+    End while.
+    Return list of total, checksum.
+End function.
+
+Let route be call route from web with "POST", "/sum", summarize, (new IncomingStream from web with 4, 1048576).
+Call serve from web with (list of route), 8000.

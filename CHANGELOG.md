@@ -2,6 +2,8 @@
 
 ## 0.2.0-alpha.1 — 2026-12-17 (unreleased update)
 
+- Added opt-in incremental incoming request streams and opaque byte chunks,
+  with a compiled Z++ reference application and paused-client network test.
 - Added explicit service and startup failure results with reverse-order
   resource cleanup, plus native Z++ tests for single and multi-listener
   startup rollback and HTTP 503.

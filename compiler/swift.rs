@@ -38,6 +38,7 @@ pub const RECORDS: &[(&str, &[&str])] = &[
     ("!swift:Coerce", &["model"]),
     ("!swift:Layer", &["routes", "middleware"]),
     ("!swift:Upload", &["maximum"]),
+    ("!swift:IncomingStream", &["chunkBytes", "totalBytes"]),
     ("!swift:Headers", &["body", "headers"]),
     ("!swift:Header", &["name", "value"]),
     ("!swift:OnStream", &["routes", "notify"]),
@@ -93,6 +94,10 @@ pub const FUNCTIONS: &[(&str, &str)] = &[
     ("route", "method, path, handler [, body]"),
     ("serve", "application, port [, state]"),
     ("lookup", "record, key, fallback"),
+    ("readChunk", "stream"),
+    ("byteLength", "bytes"),
+    ("byteAt", "bytes, index"),
+    ("cancelStream", "stream"),
     ("callback", "functionName"),
     ("pageAfter", "store, cursor, limit"),
     ("insertBatch", "store, values"),
@@ -119,6 +124,23 @@ pub(crate) fn check_record(
     };
     let error = |i: usize, msg: &str| Diagnostic::new("Z2206", msg, args[i].span);
     match name {
+        "!swift:IncomingStream" => {
+            if let Some(chunk) = literal(0)
+                && !(1..=16_384).contains(&chunk)
+            {
+                return Err(error(0, "choose a stream chunk size from 1 to 16384 bytes"));
+            }
+            if let Some(total) = literal(1)
+                && !(1..=1_073_741_824).contains(&total)
+            {
+                return Err(error(1, "choose a stream total limit from 1 byte to 1 GiB"));
+            }
+            if let (Some(chunk), Some(total)) = (literal(0), literal(1))
+                && chunk > total
+            {
+                return Err(error(0, "stream chunks cannot exceed the total size limit"));
+            }
+        }
         "!swift:Upload" if literal(0).is_some_and(|n| !(1..=16777216).contains(&n)) => {
             return Err(error(0, "choose a file limit between 1 and 16777216 bytes"));
         }

@@ -44,12 +44,22 @@ pub(super) async fn observe(req: Request, next: Next) -> Response {
 
 enum Payload {
     Empty,
+    Stream(Arc<Value>),
     Json(serde_json::Value),
     Form(HashMap<String, String>),
     File(Arc<Value>),
 }
 async fn body(req: Request, prototype: &Value) -> Result<Payload, Response> {
     if let Data::Record(n, f) = &prototype.data {
+        if n == "!swift:IncomingStream" {
+            let (chunk, total) = input::limits(prototype)
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?;
+            return Ok(Payload::Stream(input::create(
+                req.into_body(),
+                chunk,
+                total,
+            )));
+        }
         if n == "!swift:Form" {
             return form_fields(req, prototype).await;
         }
@@ -188,10 +198,15 @@ impl Dispatch {
                 .filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.into()))),
         );
         let payload = if let Some(prototype) = &self.model {
-            match tokio::time::timeout(Duration::from_secs(15), body(req, prototype))
-                .await
-                .unwrap_or_else(|_| Err(StatusCode::REQUEST_TIMEOUT.into_response()))
+            let result = if matches!(&prototype.data, Data::Record(n, _) if n == "!swift:IncomingStream")
             {
+                body(req, prototype).await
+            } else {
+                tokio::time::timeout(Duration::from_secs(15), body(req, prototype))
+                    .await
+                    .unwrap_or_else(|_| Err(StatusCode::REQUEST_TIMEOUT.into_response()))
+            };
+            match result {
                 Ok(v) => v,
                 Err(e) => return e,
             }
@@ -216,6 +231,7 @@ impl Dispatch {
             };
             let payload = match payload {
                 Payload::Empty => make(Data::Nothing, 0),
+                Payload::Stream(v) => v,
                 Payload::File(v) => v,
                 other => {
                     let prototype = self.model.as_ref().expect("body prototype");

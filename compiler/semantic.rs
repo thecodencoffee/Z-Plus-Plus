@@ -44,6 +44,7 @@ pub enum Callee {
     Serve,
     Lookup,
     Store(crate::abi::StoreOp),
+    InputStream(u32),
     Builtin(Builtin),
 }
 #[derive(Debug)]
@@ -419,6 +420,14 @@ impl<'a> Resolver<'a> {
                     .and_then(crate::abi::StoreOp::resolve)
                 {
                     (Callee::Store(op), arity)
+                } else if let Some((op, count)) = match name.as_str() {
+                    "!swift:readChunk" => Some((0, 1)),
+                    "!swift:byteLength" => Some((1, 1)),
+                    "!swift:byteAt" => Some((2, 2)),
+                    "!swift:cancelStream" => Some((3, 1)),
+                    _ => None,
+                } {
+                    (Callee::InputStream(op), count)
                 } else if name == "!swift:serve" {
                     (Callee::Serve, if args.len() == 3 { 3 } else { 2 })
                 } else if name == "!swift:lookup" {

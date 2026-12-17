@@ -32,6 +32,12 @@ pub(super) fn fields_json(v: &Value, values: HashMap<String, String>) -> Json {
     object
 }
 fn rule_schema(kind: &str, f: &[(String, Arc<Value>)]) -> Result<Json, String> {
+    if kind == "!swift:IncomingStream" {
+        let (chunk, total) = input::limits(&make(Data::Record(kind.into(), f.to_vec()), 0))?;
+        return Ok(
+            json!({"type":"string","format":"binary","x-chunkBytes":chunk,"x-maxBytes":total}),
+        );
+    }
     if kind == "!swift:Choice" {
         let choices = encode(&f[0].1).ok_or("expected choices")?;
         let list = choices

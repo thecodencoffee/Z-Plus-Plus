@@ -25,6 +25,8 @@ thread_local! {static DEPTH:Cell<u32>=const{Cell::new(0)};}
 enum Data {
     Number(BigRational),
     Text(String),
+    #[cfg(feature = "swiftapi")]
+    Bytes(Vec<u8>),
     Boolean(bool),
     List(Vec<Arc<Value>>),
     Record(String, Vec<(String, Arc<Value>)>),
@@ -35,6 +37,8 @@ enum Data {
     Route(Box<swiftapi::Route>),
     #[cfg(feature = "swiftapi")]
     Callback(swiftapi::Callback),
+    #[cfg(feature = "swiftapi")]
+    Incoming(swiftapi::input::Incoming),
     #[cfg(feature = "sqlite")]
     Store(Box<swiftapi::store::Store>),
     Iterator(Cursor),
@@ -256,6 +260,10 @@ fn render(v: &Value, nested: bool) -> String {
                     append(out, s)
                 }
             }
+            #[cfg(feature = "swiftapi")]
+            Data::Bytes(bytes) => append(out, &format!("bytes({} bytes)", bytes.len())),
+            #[cfg(feature = "swiftapi")]
+            Data::Incoming(_) => append(out, "incoming stream"),
             Data::Number(n) => append(out, &n.to_string()),
             Data::Boolean(b) => append(out, if *b { "true" } else { "false" }),
             Data::Nothing => append(out, "nothing"),

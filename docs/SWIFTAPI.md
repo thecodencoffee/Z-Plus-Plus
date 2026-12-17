@@ -160,6 +160,7 @@ the fields in the listed order.
 | Validate | Inner prototype, unary predicate callback and error message. A false result gives 422 for request data. Any other non-Boolean result is a server error |
 | Coerce | Integer, decimal or Boolean prototype. Also accepts text containing a JSON number or Boolean. For example "7" becomes 7. Wrap it inside Bounds or Validate |
 | Upload | Maximum bytes. Top-level request prototype for application/octet-stream or a single multipart file named file. Returns filename, contentType, size and base64. Raw bodies have an empty filename |
+| IncomingStream | Chunk byte limit and total byte limit. Use as a route body prototype to pass an opaque, single-use incoming body to the handler without buffering the whole request |
 | Form | Flat record prototype for URL-encoded or multipart bodies. Multipart accepts UTF-8 fields and Upload fields with their own byte limits |
 | Html | Trusted HTML markup. Use SwiftUI components to escape user data |
 | Redirect | Local absolute path. Returns 303 |
@@ -176,6 +177,41 @@ can distinguish absent from empty text. A bad request model yields 422 with
 a location. A mismatched successful response yields a generic 500. Explicit
 error responses bypass the success model. Avoid putting body models on GET or
 HEAD because the browser fetch API cannot send those bodies.
+
+## Incoming request streams
+
+[incoming_stream.z](../examples/swiftapi/incoming_stream.z) is a compiled Z++
+byte-count and checksum application. Declare `new IncomingStream from web with
+chunkBytes, totalBytes` as the fourth argument to `call route from web`. The
+handler receives the stream at `field body of request`. This is exclusive of
+JSON, form and upload extraction for that route. Existing buffered routes keep
+their previous extraction behavior and `ZPP_SWIFT_BODY_BYTES` limit.
+
+`call readChunk from web with stream` returns a Z++ result. A successful
+result contains opaque bytes or `nothing` at normal end of body. A failed
+result contains an error whose message identifies interruption, timeout or
+size failure. `call byteLength from web with bytes` and `call byteAt from web
+with bytes, index` also return results. Byte indexes start at zero and return
+integers from 0 to 255. `call cancelStream from web with stream` aborts the
+producer and returns success. Check results with `succeeded` before `unwrap`.
+No implicit UTF-8 conversion occurs. Bytes have value equality and are
+released through ordinary Z++ value ownership, but slicing and explicit
+binary-to-text conversion are not yet available.
+
+The additive `z_swift_input_v1` native symbol borrows its arguments and returns
+one owned runtime value. The stream handle retains a one-slot channel and its
+body producer. The producer splits received data into chunks no larger than
+`chunkBytes`, up to 16 KiB. A blocked Z++ read runs on the existing blocking
+callback worker; the Tokio network thread stays available. The producer waits
+when the channel is full. The declared total limit may be up to 1 GiB. A 15
+second interval without body data fails the stream. Dropping or cancelling the
+handle aborts the producer. HTTP framing and transport may temporarily hold
+an additional frame; no process-wide constant-memory claim is made.
+
+Synchronous callbacks still share one serialized worker. A handler waiting
+for a slow body can delay other compiled handlers. This stream API is not
+native Z++ async/await. It does not support streaming multipart extraction,
+application-managed deadlines or concurrent native callback execution yet.
 
 ## Lifecycle, services and middleware
 

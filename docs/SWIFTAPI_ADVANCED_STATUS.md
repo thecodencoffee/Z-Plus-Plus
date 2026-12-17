@@ -9,7 +9,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Subsystem | Current implementation and source | Missing acceptance conditions | State |
 | --- | --- | --- | --- |
 | Compiler and routes | `compiler/swift/graph.rs` follows straight-line registrations with bounded visits. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Call graph, fixed-point summaries, branch-sensitive route effects and module-spanning proof. Runtime validation remains required for dynamic paths. | Partial |
-| Requests | `runtime/swiftapi/request.rs` extracts bounded JSON, forms, headers and binary uploads. `stream.rs` supports streamed responses. | Application-visible incremental request reads, backpressure through a native request stream ABI, cancellation and multipart streaming. | Partial |
+| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Streaming multipart extraction, independent callback scheduling for slow consumers, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Interprocedural static analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and serialized synchronous Z++ callbacks. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration history and drift detection, bounded pooling and complete transaction lifetimes. | Partial |
@@ -42,8 +42,26 @@ tests, including single-listener and multi-listener startup rollback and
 request dependency failure. Windows execution has not occurred in this
 session.
 
-Next engineering operation: design a bounded, application-visible request
-stream ABI against `runtime/abi.rs` ownership rules, then implement one
-incremental Z++ request consumer and verify fragmented network input and
-disconnect cleanup. This remains unfinished. Native async syntax must first
-go through the accepted-language approval process in `AGENTS.md`.
+The previously recorded request-stream operation was implemented in `runtime/swiftapi/input.rs`,
+`runtime/swiftapi/request.rs`, `compiler/semantic.rs`, and `compiler/codegen.rs`,
+with `examples/swiftapi/incoming_stream.z` and a native HTTP test. The test
+uses a paused client and observes compiled Z++ process a chunk before the
+client sends the rest. It also covers binary data, chunked transfer encoding,
+empty input, size rejection, and premature disconnect. The stream has a
+one-slot queue and 16 KiB maximum application chunk. Transport framing can
+retain additional memory. This is synchronous Z++ code and slow readers still
+occupy the single callback worker, so request streaming remains **partial**.
+
+For this change, `cargo fmt --check`,
+`cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`,
+and `cargo test --locked --workspace --all-features` passed. After building
+the SQLite-enabled runtime, all nine native SwiftAPI tests passed with
+`ZPP_LLC` set to the installed LLVM tool and
+`cargo test --locked --workspace --features zpp-runtime/sqlite --test
+swiftapi_native -- --ignored --test-threads=1`. These are Linux results.
+Windows acceptance and allocation-pressure measurement were not performed.
+
+Next engineering operation: provide isolated, bounded execution slots for
+streaming callbacks after verifying runtime concurrency invariants, then add
+resource-pressure and shutdown tests. Native async syntax must first go
+through the accepted-language approval process in `AGENTS.md`.

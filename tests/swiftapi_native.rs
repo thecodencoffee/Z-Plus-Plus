@@ -709,6 +709,103 @@ Call serve from web with cluster, 0, nothing.
 }
 
 #[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn incoming_stream_processes_before_body_completes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("stream.z");
+    fs::write(
+        &src,
+        include_str!("../examples/swiftapi/incoming_stream.z").replace("8000.", "0."),
+    )
+    .unwrap();
+    let exe = tmp.path().join("stream.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .arg("build")
+            .arg(&src)
+            .arg("-o")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        Command::new(exe)
+            .stderr(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut ready = String::new();
+    BufReader::new(server.0.stderr.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    let addr = ready
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&ready);
+    let output = server.0.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut lines = BufReader::new(output).lines();
+        while let Some(Ok(line)) = lines.next() {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut connection = TcpStream::connect(addr).unwrap();
+    connection
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    connection.write_all(b"POST /sum HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: 9\r\n\r\n\x00\xff\x01").unwrap();
+    assert_eq!(
+        receive.recv_timeout(Duration::from_secs(3)).unwrap(),
+        "received chunk"
+    );
+    connection.write_all(b"\x02\x03\x04\x05\x06\x07").unwrap();
+    let mut response = String::new();
+    connection.read_to_string(&mut response).unwrap();
+    assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
+    assert!(response.ends_with("[9,283]"), "{response}");
+    assert_eq!(request(addr, "POST", "/sum", "", 200), "[0,0]");
+    let mut chunked = TcpStream::connect(addr).unwrap();
+    chunked
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    chunked.write_all(b"POST /sum HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\n\r\n3\r\n\x00\xff\x01\r\n2\r\n\x02\x03\r\n0\r\n\r\n").unwrap();
+    let mut chunked_response = String::new();
+    chunked.read_to_string(&mut chunked_response).unwrap();
+    assert!(
+        chunked_response.starts_with("HTTP/1.1 200 "),
+        "{chunked_response}"
+    );
+    assert!(chunked_response.ends_with("[5,261]"), "{chunked_response}");
+    let mut large = TcpStream::connect(addr).unwrap();
+    large
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    large.write_all(b"POST /sum HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 1048577\r\n\r\n").unwrap();
+    let mut rejected = String::new();
+    large.read_to_string(&mut rejected).unwrap();
+    assert!(rejected.starts_with("HTTP/1.1 413 "), "{rejected}");
+    let longer = "a".repeat(257);
+    assert_eq!(request(addr, "POST", "/sum", &longer, 200), "[257,24929]");
+    let mut broken = TcpStream::connect(addr).unwrap();
+    broken
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    broken.write_all(b"POST /sum HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: 100\r\n\r\nabc").unwrap();
+    broken.shutdown(std::net::Shutdown::Write).unwrap();
+    loop {
+        if receive.recv_timeout(Duration::from_secs(3)).unwrap() == "stream error" {
+            break;
+        }
+    }
+    assert_eq!(request(addr, "POST", "/sum", "abc", 200), "[3,294]");
+}
+
+#[test]
 #[ignore = "requires SQLite runtime and native linker"]
 fn relational_storage() {
     let tmp = tempfile::tempdir().unwrap();

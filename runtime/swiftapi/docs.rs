@@ -53,7 +53,9 @@ pub(super) fn document(routes: &[Route], info: Json) -> Result<Json, String> {
         }
         if let Some(body) = &r.model {
             let item = json!({"schema":model::schema(body)?});
-            let content = if matches!(&body.data,Data::Record(n,_) if n=="!swift:Upload") {
+            let content = if matches!(&body.data,Data::Record(n,_) if n=="!swift:IncomingStream") {
+                json!({"application/octet-stream":item})
+            } else if matches!(&body.data,Data::Record(n,_) if n=="!swift:Upload") {
                 json!({"application/octet-stream":item,"multipart/form-data":{"schema":{"type":"object","required":["file"],"properties":{"file":item["schema"]},"additionalProperties":false}}})
             } else if matches!(&body.data,Data::Record(n,_) if n=="!swift:Form") {
                 json!({"application/x-www-form-urlencoded":item,"multipart/form-data":item})

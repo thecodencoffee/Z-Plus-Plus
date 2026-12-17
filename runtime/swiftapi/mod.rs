@@ -2,6 +2,7 @@
 mod contract;
 mod docs;
 mod forms;
+pub(super) mod input;
 mod lifecycle;
 mod live;
 use contract::Contract;
@@ -126,6 +127,15 @@ fn router(
             ));
         }
         let filter = MethodFilter::try_from(route.method).map_err(|_| "unsupported method")?;
+        let body_limit = if let Some(prototype) = &route.model {
+            if matches!(&prototype.data, Data::Record(n, _) if n == "!swift:IncomingStream") {
+                input::limits(prototype)?.1
+            } else {
+                configured_body_limit()?
+            }
+        } else {
+            configured_body_limit()?
+        };
         let dispatch = request::Dispatch {
             contract: route.contract,
             pipeline: pipeline.clone(),
@@ -140,20 +150,12 @@ fn router(
             &route.path,
             on(filter, move |Path(params), Query(query), req| {
                 dispatch.clone().handle(params, query, req)
-            }),
+            })
+            .layer(tower_http::limit::RequestBodyLimitLayer::new(body_limit)),
         );
     }
-    let limit = match std::env::var("ZPP_SWIFT_BODY_BYTES") {
-        Ok(v) => v
-            .parse::<usize>()
-            .ok()
-            .filter(|n| (1..=MAX_BYTES).contains(n))
-            .ok_or("ZPP_SWIFT_BODY_BYTES must be 1..16777216")?,
-        Err(_) => 2 * 1024 * 1024,
-    };
-    router = router
-        .layer(axum::extract::DefaultBodyLimit::max(limit))
-        .layer(tower_http::limit::RequestBodyLimitLayer::new(limit));
+    let limit = configured_body_limit()?;
+    router = router.layer(axum::extract::DefaultBodyLimit::max(limit));
     if std::env::var_os("ZPP_SWIFT_GZIP").is_some() {
         router = router.layer(tower_http::compression::CompressionLayer::new())
     }
@@ -187,6 +189,16 @@ fn router(
         );
     }
     Ok(router.layer(axum::middleware::from_fn(request::observe)))
+}
+fn configured_body_limit() -> Result<usize, String> {
+    match std::env::var("ZPP_SWIFT_BODY_BYTES") {
+        Ok(v) => v
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=MAX_BYTES).contains(n))
+            .ok_or_else(|| "ZPP_SWIFT_BODY_BYTES must be 1..16777216".into()),
+        Err(_) => Ok(2 * 1024 * 1024),
+    }
 }
 fn string(s: &str) -> Arc<Value> {
     make(Data::Text(s.into()), 0)
