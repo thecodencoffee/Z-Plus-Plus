@@ -27,6 +27,7 @@ pub const RECORDS: &[(&str, &[&str])] = &[
     ),
     ("!swift:Override", &["name", "factory", "release"]),
     ("!swift:Lifecycle", &["startup", "shutdown"]),
+    ("!swift:Failure", &["message"]),
     ("!swift:Middleware", &["before", "after"]),
     ("!swift:Default", &["model", "value"]),
     ("!swift:Optional", &["model"]),

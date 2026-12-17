@@ -2,6 +2,11 @@
 
 ## 0.2.0-alpha.1 — 2026-12-17 (unreleased update)
 
+- Added explicit service and startup failure results with reverse-order
+  resource cleanup, plus native Z++ tests for single and multi-listener
+  startup rollback and HTTP 503.
+- Added an [advanced implementation audit](docs/SWIFTAPI_ADVANCED_STATUS.md)
+  that separates verified behavior from remaining production requirements.
 - Added binary stream chunks and multipart bodies containing validated text and file fields.
 - Added independent listeners, named route and dependency diagnostics, group middleware, predicate validators and opt-in scalar conversion.
 - Added bounded binary uploads, custom headers, lazy text streams and cancellation callbacks.

@@ -192,6 +192,9 @@ function. Add the following records to the top-level application list.
   replacement release callback. It retains the original scope and dependencies.
 - Lifecycle takes startup and shutdown callbacks or nothing. Hooks receive
   application state and application services. Shutdown runs in reverse order.
+  A startup callback may return `new Failure from web with "reason"` to abort
+  startup. Completed startup hooks run their shutdown callbacks in reverse
+  order and acquired application services are released.
 - Middleware takes before and after callbacks or nothing. After extraction
   and dependency resolution, before receives the request in registration
   order. Return nothing to proceed or a response to stop. Entered layers
@@ -202,6 +205,12 @@ The runtime checks the dependency graph before binding. Request resources
 release in reverse creation order after response construction. Disconnects
 cannot cancel running native code. Application release follows shutdown hooks.
 Fatal ABI errors can terminate the process without cleanup.
+Service factories may return `new Failure from web with "reason"`. A failed
+factory is not cached. Application startup aborts and releases previously
+acquired services. A request-scoped failure returns HTTP 503 without running
+the route handler and releases previously acquired request services. This
+explicit result is for service factories and startup callbacks; it is not a
+general exception mechanism.
 
 | Variable | Effect |
 | --- | --- |

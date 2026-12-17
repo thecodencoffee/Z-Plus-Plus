@@ -567,6 +567,148 @@ fn independent_listeners() {
 }
 
 #[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn startup_failure_rolls_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("failure.z");
+    fs::write(
+        &source,
+        r#"Use "std:SwiftAPI" as web.
+Function acquire using context.
+    Print "acquired".
+    Return "resource".
+End function.
+Function release using resource.
+    Print "released".
+End function.
+Function failStart using context.
+    Return new Failure from web with "startup denied".
+End function.
+Function home using request.
+    Return "should never serve".
+End function.
+Let dependency be new Service from web with "resource", "application", empty list, (call callback from web with acquire), (call callback from web with release).
+Let hooks be new Lifecycle from web with (call callback from web with failStart), nothing.
+Let route be call route from web with "GET", "/", home.
+Call serve from web with (list of dependency, hooks, route), 0.
+"#,
+    )
+    .unwrap();
+    let exe = tmp.path().join("failure.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build"])
+            .arg(&source)
+            .arg("-o")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let outcome = Command::new(exe).output().unwrap();
+    assert!(!outcome.status.success());
+    assert_eq!(outcome.stdout, b"acquired\nreleased\n");
+    let diagnostic = String::from_utf8_lossy(&outcome.stderr);
+    assert!(diagnostic.contains("startup denied"), "{diagnostic}");
+    assert!(!diagnostic.contains("SwiftAPI listening"), "{diagnostic}");
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn request_dependency_failure_returns_503() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("request_failure.z");
+    fs::write(
+        &source,
+        r#"Use "std:SwiftAPI" as web.
+Function reject using context.
+    Return new Failure from web with "database unavailable".
+End function.
+Function home using request.
+    Return "should never run".
+End function.
+Let dependency be new Service from web with "database", "request", empty list, (call callback from web with reject), nothing.
+Let route be call route from web with "GET", "/", home.
+Let guarded be new With from web with route, (list of "database").
+Call serve from web with (list of dependency, guarded), 0.
+"#,
+    )
+    .unwrap();
+    let exe = tmp.path().join("request_failure.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build"])
+            .arg(&source)
+            .arg("-o")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut child = Server(Command::new(exe).stderr(Stdio::piped()).spawn().unwrap());
+    let mut reader = BufReader::new(child.0.stderr.take().unwrap());
+    let mut startup = String::new();
+    reader.read_line(&mut startup).unwrap();
+    let addr = startup
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&startup);
+    assert_eq!(request(addr, "GET", "/", "", 503), "");
+    assert_eq!(request(addr, "GET", "/", "", 503), "");
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn secondary_startup_failure_stops_primary() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("cluster_failure.z");
+    fs::write(
+        &source,
+        r#"Use "std:SwiftAPI" as web.
+Function acquire using context.
+    Print "primary acquired".
+    Return "resource".
+End function.
+Function release using resource.
+    Print "primary released".
+End function.
+Function reject using context.
+    Return new Failure from web with "secondary denied".
+End function.
+Function home using request.
+    Return "home".
+End function.
+Let dependency be new Service from web with "resource", "application", empty list, (call callback from web with acquire), (call callback from web with release).
+Let firstRoute be call route from web with "GET", "/", home.
+Let primary be new Application from web with "Primary", "1", "Primary", (list of dependency, firstRoute).
+Let hook be new Lifecycle from web with (call callback from web with reject), nothing.
+Let secondary be new Application from web with "Secondary", "1", "Secondary", (list of hook).
+Let listener be new Listener from web with secondary, 0, nothing.
+Let cluster be new Cluster from web with primary, (list of listener).
+Call serve from web with cluster, 0, nothing.
+"#,
+    )
+    .unwrap();
+    let exe = tmp.path().join("cluster_failure.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .arg("build")
+            .arg(&source)
+            .arg("-o")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let outcome = Command::new(exe).output().unwrap();
+    assert!(!outcome.status.success());
+    assert_eq!(outcome.stdout, b"primary acquired\nprimary released\n");
+    let diagnostic = String::from_utf8_lossy(&outcome.stderr);
+    assert!(diagnostic.contains("secondary denied"), "{diagnostic}");
+    assert!(!diagnostic.contains("SwiftAPI listening"), "{diagnostic}");
+}
+
+#[test]
 #[ignore = "requires SQLite runtime and native linker"]
 fn relational_storage() {
     let tmp = tempfile::tempdir().unwrap();

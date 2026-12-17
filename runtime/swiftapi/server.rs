@@ -119,11 +119,24 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
             bound.push((site, listener));
         }
         let (stop, _) = tokio::sync::watch::channel(false);
-        let mut active = vec![];
+        let mut active: Vec<(Active, Arc<Value>, live::Live)> = vec![];
         let mut servers = vec![];
         let mut addresses = vec![];
         for (mut site, listener) in bound {
-            let context = site.pipeline.start(site.state);
+            let context = match site.pipeline.start(site.state) {
+                Ok(context) => context,
+                Err(reason) => {
+                    drop(servers);
+                    for (previous, context, _) in active.into_iter().rev() {
+                        let mut pipeline = Arc::into_inner(previous)
+                            .expect("router dropped")
+                            .into_inner()
+                            .expect("started");
+                        pipeline.stop(context);
+                    }
+                    fail(line, reason)
+                }
+            };
             assert!(site.active.set(site.pipeline).is_ok());
             addresses.push(listener.local_addr().unwrap_or_else(|e| fail(line, e)));
             active.push((site.active, context, site.events));

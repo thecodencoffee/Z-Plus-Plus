@@ -80,6 +80,19 @@ pub(super) struct Pipeline {
     layers: Vec<Layer>,
 }
 impl Pipeline {
+    fn failure(value: &Value) -> Option<String> {
+        let Data::Record(kind, fields) = &value.data else {
+            return None;
+        };
+        if kind == "!swift:Failure" {
+            return Some(
+                as_text(&fields[0].1)
+                    .unwrap_or("failure message must be text")
+                    .to_owned(),
+            );
+        }
+        None
+    }
     pub fn register(&mut self, item: &Value) -> Result<bool, String> {
         let Data::Record(kind, f) = &item.data else {
             return Ok(false);
@@ -152,34 +165,42 @@ impl Pipeline {
         stack.pop();
         Ok(())
     }
-    fn resolve(&self, key: &str, context: &Arc<Value>, cache: &mut Cache) -> Arc<Value> {
+    fn resolve(
+        &self,
+        key: &str,
+        context: &Arc<Value>,
+        cache: &mut Cache,
+    ) -> Result<Arc<Value>, String> {
         if let Some(v) = self
             .application
             .values
             .get(key)
             .or_else(|| cache.values.get(key))
         {
-            return v.clone();
+            return Ok(v.clone());
         }
         let service = &self.services[key];
-        let input = self.with_services(&service.needs, context, cache);
+        let input = self.with_services(&service.needs, context, cache)?;
         let result = service.factory.call(&input);
+        if let Some(reason) = Self::failure(&result) {
+            return Err(format!("service '{key}' failed to initialize: {reason}"));
+        }
         if service.scope != "transient" {
             cache.values.insert(key.to_owned(), result.clone());
         }
         cache.cleanup.push((service.release, result.clone()));
-        result
+        Ok(result)
     }
     fn with_services(
         &self,
         names: &[String],
         context: &Arc<Value>,
         cache: &mut Cache,
-    ) -> Arc<Value> {
+    ) -> Result<Arc<Value>, String> {
         let deps = names
             .iter()
-            .map(|k| (k.clone(), self.resolve(k, context, cache)))
-            .collect();
+            .map(|k| self.resolve(k, context, cache).map(|v| (k.clone(), v)))
+            .collect::<Result<Vec<_>, _>>()?;
         let Data::Record(name, fields) = &context.data else {
             unreachable!()
         };
@@ -188,7 +209,7 @@ impl Pipeline {
             "services".into(),
             make(Data::Record("Services".into(), deps), 0),
         ));
-        make(Data::Record(name.clone(), fields), 0)
+        Ok(make(Data::Record(name.clone(), fields), 0))
     }
     pub fn validate(&self, routes: &[Route]) -> Result<(), String> {
         let mut done = HashSet::new();
@@ -201,7 +222,7 @@ impl Pipeline {
         }
         Ok(())
     }
-    pub fn start(&mut self, state: Arc<Value>) -> Arc<Value> {
+    pub fn start(&mut self, state: Arc<Value>) -> Result<Arc<Value>, String> {
         let mut cache = Cache::default();
         let context = make(
             Data::Record("Application".into(), vec![("state".into(), state)]),
@@ -213,14 +234,29 @@ impl Pipeline {
             .filter(|(_, s)| s.scope == "application")
             .map(|(k, _)| k.clone())
             .collect::<Vec<_>>();
-        let input = self.with_services(&names, &context, &mut cache);
+        let input = match self.with_services(&names, &context, &mut cache) {
+            Ok(input) => input,
+            Err(reason) => {
+                cache.clear();
+                return Err(reason);
+            }
+        };
         self.application = cache;
-        for (start, _) in &self.hooks {
+        for (index, (start, _)) in self.hooks.iter().enumerate() {
             if let Some(f) = start {
-                f.call(&input);
+                let result = f.call(&input);
+                if let Some(reason) = Self::failure(&result) {
+                    for (_, stop) in self.hooks[..index].iter().rev() {
+                        if let Some(stop) = stop {
+                            stop.call(&input);
+                        }
+                    }
+                    self.application.clear();
+                    return Err(format!("startup handler failed: {reason}"));
+                }
             }
         }
-        input
+        Ok(input)
     }
     pub fn stop(&mut self, context: Arc<Value>) {
         for (_, stop) in self.hooks.iter().rev() {
@@ -233,7 +269,14 @@ impl Pipeline {
     }
     pub fn dispatch(&self, handler: Handler, request: Arc<Value>, contract: &Contract) -> Response {
         let mut cache = Cache::default();
-        let input = self.with_services(&contract.needs, &request, &mut cache);
+        let input = match self.with_services(&contract.needs, &request, &mut cache) {
+            Ok(input) => input,
+            Err(reason) => {
+                eprintln!("SwiftAPI request dependency failed: {reason}");
+                cache.clear();
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
+        };
         let mut entered = 0;
         let mut result = None;
         for (before, _) in self.layers.iter().chain(&contract.layers) {
@@ -276,12 +319,56 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
     static CREATED: AtomicUsize = AtomicUsize::new(0);
+    static RELEASED: AtomicUsize = AtomicUsize::new(0);
     unsafe extern "C" fn unused(_: *const Value) -> *const Value {
         std::ptr::null()
     }
     unsafe extern "C" fn factory(_: *const Value) -> *const Value {
         CREATED.fetch_add(1, Ordering::Relaxed);
         put(Data::Boolean(true), 0)
+    }
+    unsafe extern "C" fn reject(_: *const Value) -> *const Value {
+        put(
+            Data::Record(
+                "!swift:Failure".into(),
+                vec![("message".into(), string("unavailable"))],
+            ),
+            0,
+        )
+    }
+    unsafe extern "C" fn release(_: *const Value) -> *const Value {
+        RELEASED.fetch_add(1, Ordering::Relaxed);
+        std::ptr::null()
+    }
+    unsafe extern "C" fn rollback_factory(_: *const Value) -> *const Value {
+        put(Data::Boolean(true), 0)
+    }
+    #[test]
+    fn failed_start_releases_initialized_dependencies() {
+        RELEASED.store(0, Ordering::Relaxed);
+        let mut pipeline = Pipeline::default();
+        pipeline.services.insert(
+            "first".into(),
+            Service {
+                scope: "application".into(),
+                needs: vec![],
+                factory: Callback(rollback_factory),
+                release: Some(Callback(release)),
+            },
+        );
+        pipeline.services.insert(
+            "second".into(),
+            Service {
+                scope: "application".into(),
+                needs: vec!["first".into()],
+                factory: Callback(reject),
+                release: None,
+            },
+        );
+        let error = pipeline.start(string("state")).unwrap_err();
+        assert!(error.contains("second") && error.contains("unavailable"));
+        assert_eq!(RELEASED.load(Ordering::Relaxed), 1);
+        assert!(pipeline.application.values.is_empty());
     }
     #[test]
     fn replacing_factory_preserves_transient_scope() {
@@ -311,7 +398,7 @@ mod tests {
         let request = make(Data::Record("Request".into(), vec![]), 0);
         for _ in 0..2 {
             assert!(matches!(
-                pipeline.resolve("test", &request, &mut cache).data,
+                pipeline.resolve("test", &request, &mut cache).unwrap().data,
                 Data::Boolean(true)
             ))
         }
