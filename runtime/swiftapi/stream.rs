@@ -2,6 +2,7 @@
 //! request handlers. The network executor never calls native code directly.
 use super::*;
 use axum::http::{HeaderName, HeaderValue, header};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use std::io;
 
 #[derive(Clone)]
@@ -112,8 +113,26 @@ pub(super) fn attach(
                         }
                         Ok(None)
                     }
-                    Data::Text(s) if !s.is_empty() && s.len() <= MAX_BYTES => {
-                        Ok(Some((s.clone(), (i + 1, guard))))
+                    Data::Text(s) if !s.is_empty() && s.len() <= MAX_BYTES => Ok(Some((
+                        axum::body::Bytes::copy_from_slice(s.as_bytes()),
+                        (i + 1, guard),
+                    ))),
+                    Data::Record(kind, fields) if kind == "!swift:BinaryChunk" => {
+                        let Data::Text(encoded) = &fields[0].1.data else {
+                            return Err(io::Error::other("expected base64 text"));
+                        };
+                        if encoded.len() > (MAX_BYTES / 3 + 1) * 4 {
+                            return Err(io::Error::other("binary chunk exceeds limit"));
+                        }
+                        let bytes = STANDARD
+                            .decode(encoded)
+                            .map_err(|_| io::Error::other("invalid base64 chunk"))?;
+                        if bytes.is_empty() || bytes.len() > MAX_BYTES {
+                            return Err(io::Error::other(
+                                "expected nonempty binary chunk within limit",
+                            ));
+                        }
+                        Ok(Some((axum::body::Bytes::from(bytes), (i + 1, guard))))
                     }
                     _ => {
                         if let Some(cb) = guard.notify.take() {

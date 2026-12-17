@@ -160,6 +160,53 @@ pub(super) fn decode(v: &Value, j: &Json, path: Vec<String>) -> Result<Arc<Value
                 .ok_or_else(|| err("expected finite number"))?,
         ),
         Data::Record(kind, f) if kind.starts_with("!swift:") => match kind.as_str() {
+            "!swift:Upload" => {
+                use base64::{Engine, engine::general_purpose::STANDARD};
+                let obj = j.as_object().ok_or_else(|| err("expected uploaded file"))?;
+                let encoded = obj
+                    .get("base64")
+                    .and_then(Json::as_str)
+                    .ok_or_else(|| err("missing file bytes"))?;
+                let limit = upload_limit(&f[0].1).map_err(|_| err("invalid file limit"))?;
+                if encoded.len() > (limit / 3 + 1) * 4 + 4 {
+                    return Err(err("file exceeds limit"));
+                }
+                let bytes = STANDARD
+                    .decode(encoded)
+                    .map_err(|_| err("invalid file bytes"))?;
+                if bytes.len() > limit {
+                    return Err(err("file exceeds limit"));
+                }
+                let name = obj
+                    .get("filename")
+                    .and_then(Json::as_str)
+                    .ok_or_else(|| err("missing filename"))?;
+                let kind = obj
+                    .get("contentType")
+                    .and_then(Json::as_str)
+                    .ok_or_else(|| err("missing content type"))?;
+                if obj.len() != 3 {
+                    return Err(err("unexpected file property"));
+                }
+                return Ok(make(
+                    Data::Record(
+                        "Upload".into(),
+                        vec![
+                            ("filename".into(), string(name)),
+                            ("contentType".into(), string(kind)),
+                            (
+                                "size".into(),
+                                make(
+                                    Data::Number(BigRational::from_integer(bytes.len().into())),
+                                    0,
+                                ),
+                            ),
+                            ("base64".into(), string(encoded)),
+                        ],
+                    ),
+                    0,
+                ));
+            }
             "!swift:Validate" => {
                 let val = decode(&f[0].1, j, path.clone())?;
                 let Data::Callback(check) = f[1].1.data else {

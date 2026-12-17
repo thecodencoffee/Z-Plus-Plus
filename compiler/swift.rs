@@ -41,6 +41,7 @@ pub const RECORDS: &[(&str, &[&str])] = &[
     ("!swift:Header", &["name", "value"]),
     ("!swift:OnStream", &["routes", "notify"]),
     ("!swift:Stream", &["contentType", "next"]),
+    ("!swift:BinaryChunk", &["base64"]),
     ("!swift:Form", &["model"]),
     ("!swift:Redirect", &["path"]),
     ("!swift:Html", &["markup"]),

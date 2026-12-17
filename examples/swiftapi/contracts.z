@@ -1,6 +1,7 @@
 Use "std:SwiftAPI" as web.
 Structure Search with page, phrase.
 Structure Item with title, quantity, category.
+Structure Mixed with title, attachment.
 Structure Result with page, label, phrase.
 
 Function settings using context.
@@ -63,6 +64,15 @@ End function.
 Function feed using request.
     Return new Stream from web with "text/plain", (call callback from web with chunk).
 End function.
+Function binaryChunk using index.
+    If index is equal to 0.
+        Return new BinaryChunk from web with "YQBi".
+    End if.
+    Return nothing.
+End function.
+Function binaryFeed using request.
+    Return new Stream from web with "application/octet-stream", (call callback from web with binaryChunk).
+End function.
 Function ended using outcome.
     Print "stream " + outcome.
 End function.
@@ -90,7 +100,9 @@ Let itemModel be new Item with title, count, (new Default from web with kind, "h
 Let post be call route from web with "POST", "/items", echo, itemModel.
 Let create be new Endpoint from web with post, nothing, itemModel, 201, "Validate an item".
 Let form be call route from web with "POST", "/form", echo, (new Form from web with itemModel).
-Let group be new Group from web with "/v1", "Catalog", (list of secured, create, form).
+Let mixedModel be new Mixed with "", (new Upload from web with 32).
+Let mixed be call route from web with "POST", "/mixed", echo, (new Form from web with mixedModel).
+Let group be new Group from web with "/v1", "Catalog", (list of secured, create, form, mixed).
 Let blocked be call route from web with "GET", "/blocked", cookie.
 Let theme be call route from web with "GET", "/theme", cookie.
 Let guide be call route from web with "GET", "/guide", download.
@@ -98,7 +110,8 @@ Let positive be new Validate from web with (new Coerce from web with 0), (call c
 Let check be call route from web with "POST", "/check", echo, positive.
 Let upload be call route from web with "POST", "/upload", echo, (new Upload from web with 32).
 Let chunks be call route from web with "GET", "/chunks", feed.
+Let binary be call route from web with "GET", "/binary", binaryFeed.
 Let tracked be new OnStream from web with chunks, (call callback from web with ended).
 Let stamped be new Layer from web with tracked, (new Middleware from web with nothing, (call callback from web with stamp)).
-Let app be list of check, upload, stamped, config, shared, transient, hooks, layer, group, blocked, theme, guide.
+Let app be list of check, upload, stamped, binary, config, shared, transient, hooks, layer, group, blocked, theme, guide.
 Call serve from web with app, 8000.

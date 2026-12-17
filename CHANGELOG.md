@@ -2,6 +2,7 @@
 
 ## 0.2.0-alpha.1 — 2026-12-17 (unreleased update)
 
+- Added binary stream chunks and multipart bodies containing validated text and file fields.
 - Added independent listeners, named route and dependency diagnostics, group middleware, predicate validators and opt-in scalar conversion.
 - Added bounded binary uploads, custom headers, lazy text streams and cancellation callbacks.
 - Added SQLite tables with foreign keys and an optional local PostgreSQL JSONB backend.

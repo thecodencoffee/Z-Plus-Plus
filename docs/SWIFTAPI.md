@@ -160,11 +160,12 @@ the fields in the listed order.
 | Validate | Inner prototype, unary predicate callback and error message. A false result gives 422 for request data. Any other non-Boolean result is a server error |
 | Coerce | Integer, decimal or Boolean prototype. Also accepts text containing a JSON number or Boolean. For example "7" becomes 7. Wrap it inside Bounds or Validate |
 | Upload | Maximum bytes. Top-level request prototype for application/octet-stream or a single multipart file named file. Returns filename, contentType, size and base64. Raw bodies have an empty filename |
-| Form | Flat record prototype for URL-encoded or multipart bodies. Multipart reads UTF-8 fields and text uploads within the body limit |
+| Form | Flat record prototype for URL-encoded or multipart bodies. Multipart accepts UTF-8 fields and Upload fields with their own byte limits |
 | Html | Trusted HTML markup. Use SwiftUI components to escape user data |
 | Redirect | Local absolute path. Returns 303 |
 | Headers | Body and list of Header records, each with name and value. Set-Cookie appends. Other names replace. Invalid values and framing headers produce 500 |
-| Stream | Content type and producer callback. A zero-based index requests each nonempty UTF-8 chunk up to 16 MiB. Return nothing for EOF |
+| Stream | Content type and producer callback. A zero-based index requests each nonempty text or BinaryChunk value up to 16 MiB. Return nothing for EOF |
+| BinaryChunk | Base64 text for one binary stream chunk. The runtime decodes it before sending bytes |
 | OnStream | Route or group and callback receiving complete, cancelled or error. Tracks the producer lifecycle, without confirming remote receipt |
 | Asset | Filename under ZPP_SWIFT_ASSETS. Inline CSS, PNG, JPEG, WebP, AVIF, GIF, ICO or WOFF, WOFF2 and TTF. Shared cache lifetime is one hour |
 | Download | Single filename under ZPP_SWIFT_ASSETS. Streams a regular file as an attachment |

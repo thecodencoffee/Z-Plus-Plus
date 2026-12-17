@@ -5,6 +5,28 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/binary": {
+      "get": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Handler response"
+          },
+          "204": {
+            "description": "Empty response"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "503": {
+            "description": "Busy"
+          },
+          "default": {
+            "description": "Application-defined status"
+          }
+        }
+      }
+    },
     "/blocked": {
       "get": {
         "parameters": [],
@@ -357,6 +379,76 @@
           }
         },
         "summary": "Validate an item",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/mixed": {
+      "post": {
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "attachment": {
+                    "format": "binary",
+                    "type": "string",
+                    "x-maxBytes": 32
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "attachment"
+                ],
+                "type": "object"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "attachment": {
+                    "format": "binary",
+                    "type": "string",
+                    "x-maxBytes": 32
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "attachment"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Handler response"
+          },
+          "204": {
+            "description": "Empty response"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "503": {
+            "description": "Busy"
+          },
+          "default": {
+            "description": "Application-defined status"
+          }
+        },
         "tags": [
           "Catalog"
         ]

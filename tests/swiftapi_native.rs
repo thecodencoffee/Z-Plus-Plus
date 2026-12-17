@@ -335,6 +335,38 @@ Let app be list of watched, check,"#,
         "Content-Type: multipart/form-data; boundary=abc",
     );
     assert!(multipart.contains("book.bin") && multipart.contains("YQBi"));
+    let mixed = exchange(
+        addr,
+        "POST",
+        "/v1/mixed",
+        "--abc\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nNote\r\n--abc\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"note.bin\"\r\nContent-Type: application/octet-stream\r\n\r\na\0b\r\n--abc--\r\n",
+        200,
+        "Content-Type: multipart/form-data; boundary=abc",
+    );
+    assert!(
+        mixed.contains("\"title\":\"Note\"") && mixed.contains("\"base64\":\"YQBi\""),
+        "{mixed}"
+    );
+    exchange(
+        addr,
+        "POST",
+        "/v1/mixed",
+        "--abc\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nNote\r\n--abc--\r\n",
+        422,
+        "Content-Type: multipart/form-data; boundary=abc",
+    );
+    let oversized = format!(
+        "--abc\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nNote\r\n--abc\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"large.bin\"\r\n\r\n{}\r\n--abc--\r\n",
+        "x".repeat(33)
+    );
+    exchange(
+        addr,
+        "POST",
+        "/v1/mixed",
+        &oversized,
+        413,
+        "Content-Type: multipart/form-data; boundary=abc",
+    );
     let mut stream = TcpStream::connect(addr).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(3)))
@@ -349,6 +381,20 @@ Let app be list of watched, check,"#,
     assert!(
         raw.contains("x-catalog: active") && raw.contains("5\r\nfirst\r\n6\r\nsecond\r\n0\r\n"),
         "{raw}"
+    );
+    let mut binary = TcpStream::connect(addr).unwrap();
+    binary
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    binary
+        .write_all(b"GET /binary HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut response = Vec::new();
+    binary.read_to_end(&mut response).unwrap();
+    assert!(
+        response
+            .windows(b"3\r\na\0b\r\n0\r\n".len())
+            .any(|bytes| bytes == b"3\r\na\0b\r\n0\r\n")
     );
     let mut client = TcpStream::connect(addr).unwrap();
     client

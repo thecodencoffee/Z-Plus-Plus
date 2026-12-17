@@ -67,11 +67,11 @@ $env:ZPP_CLANG = (Get-Command clang.exe).Source
 
 ## Feature coverage estimate
 
-**85 of 104 checkpoints (81.7%)** on the same feature breadth checklist.
-The previous review counted 77. Eight additional checkpoints have working
-implementations. They cover multiple listeners, custom model rules,
-stream notifications, PostgreSQL, local stylesheets, multi-page export, portable bundles and performance comparisons.
-The other 19 remain open, including several with substantial partial work.
+**86 of 104 checkpoints (82.7%)** on the same feature breadth checklist.
+The previous review counted 85. One additional checkpoint has a working
+implementation. It covers binary response chunks. Mixed multipart forms
+with text and validated file fields also work.
+The other 18 remain open, including several with substantial partial work.
 This measures feature breadth only. It does not measure production readiness,
 test coverage, effort or the percentage of individual requirements met. There was no agreed weighting. I grouped
 each implementation section 4–29 into four equally weighted outcomes.
@@ -87,9 +87,9 @@ estimate used no rubric and is not directly comparable.
 | 5 Compiler | 3 | virtual imports · native callback lowering · owned ABI handles | deep static route and type analysis |
 | 6 Lifecycle | 4 | application metadata and state · ordered hooks · network drain deadline · multiple independent listeners | |
 | 7 Routing | 3 | method dispatch · typed paths and conflict checks · grouped prefixes, tags and middleware | full static conflict checks across more control-flow patterns |
-| 8 Requests | 3 | path and typed query · headers and cookies · JSON, text forms and bounded binary uploads | application-visible streaming input and mixed file forms |
+| 8 Requests | 3 | path and typed query · headers and cookies · JSON, mixed file forms and bounded binary uploads | application-visible streaming input |
 | 9 Models | 4 | nested records, lists and dictionaries · defaults and optional values · bounds and choices · custom validators and opt-in scalar coercion | |
-| 10 Responses | 3 | automatic text and JSON · explicit status, HTML, redirect and download · response checks, custom headers and lazy text streams | arbitrary binary stream producers |
+| 10 Responses | 4 | automatic text and JSON · explicit status, HTML, redirect and download · response checks and custom headers · lazy text and binary stream chunks | |
 | 11 Concurrency | 3 | async networking · serialized blocking callbacks · bounded admission | native suspension, cancellation and await |
 | 12 Dependencies | 3 | application, request and transient scopes · runtime and straight-line graph checks with cleanup · factory replacement | static analysis across control flow and helper calls |
 | 13 Middleware | 4 | logging, IDs, timing and limits · gzip and CORS · ordered callback layers · producer completion and disconnect hooks | |

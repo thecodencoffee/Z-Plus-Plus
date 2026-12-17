@@ -1,14 +1,14 @@
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
      Running unittests lib.rs (target/debug/build/zpp-runtime/ea7dbd510303b351/out/zpp_runtime-ea7dbd510303b351)
 
 running 7 tests
-test swiftapi::model::tests::nested_records_share_schema_and_validation ... ok
-test swiftapi::store::tests::atomic_batches_and_cursor ... ok
-test swiftapi::contract::tests::invalid_response_and_empty_status ... ok
 test swiftapi::lifecycle::tests::replacing_factory_preserves_transient_scope ... ok
+test swiftapi::contract::tests::invalid_response_and_empty_status ... ok
+test swiftapi::model::tests::nested_records_share_schema_and_validation ... ok
 test tests::exact_runtime_values ... ok
 test tests::primitive_ownership_and_lists ... ok
+test swiftapi::store::tests::atomic_batches_and_cursor ... ok
 test swiftapi::store::tests::migration_rolls_back_and_reopens ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
@@ -36,9 +36,9 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
      Running tests/cli.rs (target/debug/build/zpp-toolchain/1a274c87846e6c74/out/cli-1a274c87846e6c74)
 
 running 5 tests
-test invalid_utf8 ... ok
 test missing_file ... ok
 test no_partial_execution ... ok
+test invalid_utf8 ... ok
 test json_diagnostics ... ok
 test version ... ok
 
@@ -70,11 +70,11 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
      Running tests/frontend.rs (target/debug/build/zpp-toolchain/d0ba3ecaba0e9d2d/out/frontend-d0ba3ecaba0e9d2d)
 
 running 21 tests
-test both_sides ... ok
 test acceptance ... ok
-test arithmetic_and_precedence ... ok
+test both_sides ... ok
 test decimal_and_string_tokens ... ok
 test degeneracy ... ok
+test arithmetic_and_precedence ... ok
 test exact_decimals ... ok
 test lexical_failures ... ok
 test malformed_programs ... ok
@@ -86,13 +86,13 @@ test parser_recovery ... ok
 test semantic_failures ... ok
 test titles_are_ast_nodes ... ok
 test tokens_preserve_every_byte ... ok
-test rational_beyond_machine_integer ... ok
 test unicode_offsets ... ok
+test rational_beyond_machine_integer ... ok
 test unseen_coefficients ... ok
 test bounded_fuzz_smoke ... ok
 test algebra_oracle ... ok
 
-test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
 
      Running tests/functions.rs (target/debug/build/zpp-toolchain/677c550821031343/out/functions-677c550821031343)
 
@@ -116,7 +116,7 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 running 1 test
 test shared_diagnostics_lifecycle ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/modules.rs (target/debug/build/zpp-toolchain/72930d022cba3ef0/out/modules-72930d022cba3ef0)
 
@@ -141,7 +141,7 @@ running 2 tests
 test runtime_values_bindings_and_lexical_scope ... ignored, native ABI 2 gate
 test invalid_names_are_compile_errors ... ok
 
-test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/records.rs (target/debug/build/zpp-toolchain/5713c165f66c5ab2/out/records-5713c165f66c5ab2)
 
@@ -170,8 +170,8 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 running 7 tests
 test inline_duplicate_patterns_report_the_second_route ... ok
 test invalid_contracts_have_source_diagnostics ... ok
-test callback_is_resolved_before_execution ... ok
 test named_route_parameter_mismatch ... ok
+test callback_is_resolved_before_execution ... ok
 test style_units_and_property_diagnostics ... ok
 test named_application_graph ... ok
 test scaffold_is_valid_and_never_overwrites ... ok
@@ -201,8 +201,10 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+   Compiling zpp-toolchain v0.2.0-alpha.1 (/workspace/Z-Plus-Plus)
+   Compiling zpp-runtime v0.2.0-alpha.1 (/workspace/Z-Plus-Plus/runtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.89s
      Running unittests lib.rs (target/debug/build/zpp-runtime/03e74e2a74dbcb9b/out/zpp_runtime-03e74e2a74dbcb9b)
 
 running 0 tests
@@ -238,15 +240,15 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; fini
 running 1 test
 test user_written_sort_and_list_value_semantics ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 
      Running tests/control_flow.rs (target/debug/build/zpp-toolchain/72bcdc7774a59bf5/out/control_flow-72bcdc7774a59bf5)
 
 running 2 tests
-test while_nested_break_continue ... ok
 test conditions_scopes_and_short_circuit ... ok
+test while_nested_break_continue ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.05s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.06s
 
      Running tests/errors.rs (target/debug/build/zpp-toolchain/871805c29730eb3f/out/errors-871805c29730eb3f)
 
@@ -264,8 +266,8 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; fin
      Running tests/functions.rs (target/debug/build/zpp-toolchain/00b972f5b8324e61/out/functions-00b972f5b8324e61)
 
 running 3 tests
-test generated_program_has_no_predefined_identifiers ... ok
 test mutual_recursion_and_returns_inside_loops ... ok
+test generated_program_has_no_predefined_identifiers ... ok
 test recursion_arguments_returns_and_runtime_input ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.09s
@@ -275,7 +277,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; fini
 running 1 test
 test shared_iteration_over_distinct_value_types ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
      Running tests/lsp.rs (target/debug/build/zpp-toolchain/fb1118685757efcb/out/lsp-fb1118685757efcb)
 
@@ -303,28 +305,28 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 1 test
 test runtime_values_bindings_and_lexical_scope ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.04s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.14s
 
      Running tests/records.rs (target/debug/build/zpp-toolchain/e35ff050a9e1606c/out/records-e35ff050a9e1606c)
 
 running 1 test
 test programmer_defined_records_modules_and_value_semantics ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.09s
 
      Running tests/review.rs (target/debug/build/zpp-toolchain/59c55907bb2ae5be/out/review-59c55907bb2ae5be)
 
 running 1 test
 test compiled_review_program_uses_live_input_without_source ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 
      Running tests/runtime_failures.rs (target/debug/build/zpp-toolchain/9ce52658308fe875/out/runtime_failures-9ce52658308fe875)
 
 running 1 test
 test native_runtime_rejects_invalid_operations_and_resource_exhaustion ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.22s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.40s
 
      Running tests/swiftapi.rs (target/debug/build/zpp-toolchain/499d84f9c97d7145/out/swiftapi-499d84f9c97d7145)
 
@@ -336,12 +338,12 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; fini
 
 running 5 tests
 test persistent_products ... ok
-test independent_listeners ... ok
 test native_http ... ok
+test independent_listeners ... ok
 test relational_storage ... ok
 test contracts_and_services ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
 
    Doc-tests zpp_runtime
 
@@ -355,34 +357,34 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-Compiled in 48.29ms
-SwiftAPI listening on http://127.0.0.1:44837
-Docs at http://127.0.0.1:44837/docs
+Compiled in 51.21ms
+SwiftAPI listening on http://127.0.0.1:36431
+Docs at http://127.0.0.1:36431/docs
 PASS GET / (200)
 PASS GET /items/42 (200)
 PASS GET /items/profile (200)
 PASS GET /items/invalid (422)
 PASS GET /openapi.json (200)
-Compiled in 49.75ms
-SwiftAPI listening on http://127.0.0.1:38033
-Docs at http://127.0.0.1:38033/docs
-Compiled in 95.14ms
-SwiftAPI listening on http://127.0.0.1:41455
-Docs at http://127.0.0.1:41455/docs
+Compiled in 53.56ms
+SwiftAPI listening on http://127.0.0.1:37097
+Docs at http://127.0.0.1:37097/docs
+Compiled in 51.94ms
+SwiftAPI listening on http://127.0.0.1:43565
+Docs at http://127.0.0.1:43565/docs
 PASS dev rebuild, failed-edit recovery, shutdown and port release
-Compiled in 86.55ms
-SwiftAPI listening on http://127.0.0.1:42605
-Docs at http://127.0.0.1:42605/docs
-/tmp/tmp.XRCqmntMMo/openapi.json: OK
+Compiled in 95.12ms
+SwiftAPI listening on http://127.0.0.1:37395
+Docs at http://127.0.0.1:37395/docs
+/tmp/tmp.zSKIp6dIr0/openapi.json: OK
 PASS dashboard desktop and mobile interactions
 PASS two-browser task synchronization and persistence
 PASS responsive contact form, server rejection and successful retry
-Compiled in 47.78ms
-SwiftAPI listening on http://127.0.0.1:45983
-Docs at http://127.0.0.1:45983/docs
+Compiled in 54.89ms
+SwiftAPI listening on http://127.0.0.1:37665
+Docs at http://127.0.0.1:37665/docs
 error[Z3001]: choose a new output directory and include / in the manifest
 PASS multi-page export, stylesheet copy and overwrite protection
 PASS derived state, scope isolation, keyboard and click events, validation recovery
-	libzpp_runtime.so => /tmp/tmp.XRCqmntMMo/relocated/libzpp_runtime.so (0x00007f692f4ce000)
-SwiftAPI listening on http://127.0.0.1:44317
+	libzpp_runtime.so => /tmp/tmp.zSKIp6dIr0/relocated/libzpp_runtime.so (0x00007f0ca608e000)
+SwiftAPI listening on http://127.0.0.1:41785
 PASS relocated application uses bundled runtime and external assets

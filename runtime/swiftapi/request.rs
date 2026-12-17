@@ -51,7 +51,7 @@ enum Payload {
 async fn body(req: Request, prototype: &Value) -> Result<Payload, Response> {
     if let Data::Record(n, f) = &prototype.data {
         if n == "!swift:Form" {
-            return form_fields(req).await.map(Payload::Form);
+            return form_fields(req, prototype).await;
         }
         if n == "!swift:Upload" {
             use base64::{Engine, engine::general_purpose::STANDARD};
@@ -262,7 +262,7 @@ impl Dispatch {
     }
 }
 
-async fn form_fields(req: Request) -> Result<HashMap<String, String>, Response> {
+async fn form_fields(req: Request, prototype: &Value) -> Result<Payload, Response> {
     use axum::extract::Multipart;
     if req
         .headers()
@@ -273,28 +273,65 @@ async fn form_fields(req: Request) -> Result<HashMap<String, String>, Response> 
         let mut form = Multipart::from_request(req, &())
             .await
             .map_err(|e| e.into_response())?;
-        let mut values = HashMap::new();
-        while let Some(field) = form.next_field().await.map_err(|e| e.into_response())? {
+        let schema = model::schema(prototype)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?;
+        let mut values = serde_json::Map::new();
+        while let Some(mut field) = form.next_field().await.map_err(|e| e.into_response())? {
             let key = field
                 .name()
                 .ok_or_else(|| StatusCode::BAD_REQUEST.into_response())?
                 .to_string();
-            let bytes = field.bytes().await.map_err(|e| e.into_response())?;
-            let data = String::from_utf8(bytes.to_vec()).map_err(|_| {
-                model::invalid(vec!["body".into(), key.clone()], "expected UTF-8 data")
-            })?;
-            if values.insert(key.clone(), data).is_some() {
+            let rule = &schema["properties"][&key];
+            let maximum = rule["x-maxBytes"].as_u64();
+            let filename = field.file_name().map(str::to_owned);
+            let content_type = field
+                .content_type()
+                .unwrap_or("application/octet-stream")
+                .to_owned();
+            let mut bytes = Vec::new();
+            while let Some(chunk) = field.chunk().await.map_err(|e| e.into_response())? {
+                if bytes
+                    .len()
+                    .checked_add(chunk.len())
+                    .is_none_or(|len| len > maximum.unwrap_or(MAX_BYTES as u64) as usize)
+                {
+                    return Err(StatusCode::PAYLOAD_TOO_LARGE.into_response());
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            let item = if let Some(maximum) = maximum {
+                use base64::{Engine, engine::general_purpose::STANDARD};
+                if filename.is_none() || bytes.len() as u64 > maximum {
+                    return Err(model::invalid(
+                        vec!["body".into(), key],
+                        "expected a file within its size limit",
+                    ));
+                }
+                serde_json::json!({"filename":filename.unwrap(),"contentType":content_type,"base64":STANDARD.encode(bytes)})
+            } else {
+                if filename.is_some() {
+                    return Err(model::invalid(
+                        vec!["body".into(), key],
+                        "unexpected file field",
+                    ));
+                }
+                let data = String::from_utf8(bytes).map_err(|_| {
+                    model::invalid(vec!["body".into(), key.clone()], "expected UTF-8 data")
+                })?;
+                model::fields_json(prototype, HashMap::from([(key.clone(), data)]))[&key].clone()
+            };
+            if values.insert(key.clone(), item).is_some() {
                 return Err(model::invalid(
                     vec!["body".into(), key],
                     "duplicate form key",
                 ));
             }
         }
-        Ok(values)
+        Ok(Payload::Json(serde_json::Value::Object(values)))
     } else {
         axum::Form::<HashMap<String, String>>::from_request(req, &())
             .await
-            .map(|v| v.0)
+            .map(|v| Payload::Form(v.0))
             .map_err(|e| e.into_response())
     }
 }
