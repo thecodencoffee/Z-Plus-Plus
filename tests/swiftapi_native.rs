@@ -1004,7 +1004,15 @@ fn concurrent_streams_are_bounded_and_shutdown_releases_readers() {
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn multipart_network_fragmentation_and_binary_uploads() {
     let tmp = tempfile::tempdir().unwrap();
-    let exe = tmp.path().join("multipart.exe");
+    // Keep compiler outputs (including the Windows runtime DLL) separate from
+    // the request working directory. The nested directory keeps the traversal
+    // filename in this test inside the temporary sandbox if mishandled.
+    let build_dir = tmp.path().join("build");
+    let work_parent = tmp.path().join("work");
+    let work_dir = work_parent.join("requests");
+    fs::create_dir(&build_dir).unwrap();
+    fs::create_dir_all(&work_dir).unwrap();
+    let exe = build_dir.join("multipart.exe");
     assert!(
         Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
             .args(["build", "examples/swiftapi/multipart.z", "-o"])
@@ -1015,7 +1023,7 @@ fn multipart_network_fragmentation_and_binary_uploads() {
     );
     let mut server = Server(
         Command::new(exe)
-            .current_dir(tmp.path())
+            .current_dir(&work_dir)
             .stderr(Stdio::piped())
             .spawn()
             .unwrap(),
@@ -1080,5 +1088,7 @@ fn multipart_network_fragmentation_and_binary_uploads() {
     write!(interrupted, "POST /submit HTTP/1.1\r\nHost: localhost\r\n{headers}\r\nContent-Length: 30000\r\n\r\n{prefix}").unwrap();
     drop(interrupted);
     assert_eq!(send(b"abc", 1), "YWJj");
-    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(&work_dir).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(&work_parent).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 2);
 }
