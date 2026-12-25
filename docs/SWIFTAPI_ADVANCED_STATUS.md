@@ -8,9 +8,9 @@ No advanced subsystem below is marked complete. The existing checklist's
 
 | Subsystem | Current implementation and source | Missing acceptance conditions | State |
 | --- | --- | --- | --- |
-| Compiler and routes | `compiler/swift/graph.rs` follows straight-line registrations with bounded visits. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Call graph, fixed-point summaries, branch-sensitive route effects and module-spanning proof. Runtime validation remains required for dynamic paths. | Partial |
+| Compiler and routes | `compiler/swift/graph.rs` and `compiler/swift/graph/effects.rs` evaluate resolved calls and registration summaries. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Broader conditional proofs, data-dependent loops and dynamic route effects. Runtime validation remains required for dynamic paths. | Partial |
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Streaming multipart extraction, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
-| Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Interprocedural static analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
+| Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration history and drift detection, bounded pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | Complete operational widget catalog, keyed reconciliation, lifecycle cleanup and audited accessibility. | Partial |
@@ -81,3 +81,22 @@ per-request memory or a throughput guarantee. Additional pressure, timeout,
 database contention and cancellation coverage remains open. Running native
 code cannot be forcibly interrupted. Windows MSVC and PowerShell acceptance
 remain unverified on this Linux system.
+
+## Resolved registration analysis
+
+The compiler worklist follows HIR user calls by function ID and argument
+facts. Callee summaries reschedule callers when results change. Literal
+Booleans select a branch. Unknown branches merge only matching facts.
+Routes, groups, listeners, services and dependency lists pass through helper
+returns and local slots. Registration checks retain source spans and separate
+listener registries. Unknown results, unresolved recursion and the bounded
+analysis budget leave dynamic validation to startup. The pass does not prove
+arbitrary loop effects, user-defined predicates or service resource types.
+
+`cargo test --locked --test swiftapi` passed ten tests on Linux. New cases
+exercise imported nested helpers, distinct branches, a missing service,
+mutual recursion and a cycle alongside an independent duplicate route.
+The VS Code Linux extension host also ran `editor/vscode/test` with the
+debug LSP and driver. The missing-period diagnostic cleared after correction
+and the native run task exited zero. This exercises the existing extension
+workflow. Workspace references, rename and contextual completion remain open.

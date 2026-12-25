@@ -90,10 +90,12 @@ the driver. No driver is required to run a built application.
 
 ## Expanded runtime boundaries
 
-The compiler walks resolved virtual names in the validated AST before IR
-generation. The pass in compiler/swift/graph.rs follows straight-line bindings
-and clears them on mutation or branching. Registration remains authoritative
-for computed graphs. Each Cluster listener has a distinct registry, pipeline,
+The compiler follows resolved HIR calls before IR generation.
+compiler/swift/graph/effects.rs summarizes registration values per function
+and argument context. The bounded worklist revisits callers when a result
+changes. graph.rs checks the resulting registrations and uses AST source
+spans for unconditional handler field reads. Unknown branches retain only
+shared facts. Runtime registration remains authoritative for computed graphs. Each Cluster listener has a distinct registry, pipeline,
 watch channel. All listeners bind before any startup hook runs. The shared
 scheduler in scheduler.rs limits admission to 32, native execution to four
 and incoming stream handlers to three. This reserves a slot for other

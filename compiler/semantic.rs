@@ -151,7 +151,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
         }
     }
     if errors.is_empty()
-        && let Err(e) = crate::swift::graph::check(program)
+        && let Err(e) = crate::swift::graph::check(program, &functions)
     {
         errors.push(e);
     }

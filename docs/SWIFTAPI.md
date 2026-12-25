@@ -73,10 +73,10 @@ a function that constructs a route to one of its local handlers.
   methods are GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS. Axum gives
   static paths priority. Use /items/{name} for text and /items/{id:int}
   for signed 64-bit integers. Paths allow ASCII alphanumerics, hyphen,
-  underscore, period and tilde in static segments. The documentation paths and /_swift/live are reserved. Static checks follow named routes, groups and service references in straight-line declarations.
+  underscore, period and tilde in static segments. The documentation paths and /_swift/live are reserved. Static checks follow named routes, groups and service references through resolved helpers and imported modules.
   The compiler diagnoses duplicate patterns, missing services, dependency cycles
   and certain unconditional reads of absent path fields. Computed routes and
-  declarations after mutation rely on startup validation.
+  unresolved registrations rely on startup validation.
 - Read fields method, path, url (request target), params, headers, query,
   cookies, body and state with ordinary field expressions. Header keys are lowercase.
   Query values are text unless Endpoint declares a query model. Use `call lookup from web with field query of request, "page", "1"`

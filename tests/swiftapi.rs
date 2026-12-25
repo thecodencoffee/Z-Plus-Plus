@@ -154,3 +154,88 @@ Let rule be new Style from ui with "{property}", "{value}", "all"."#
         assert_eq!(errors[0].code, "Z2206");
     }
 }
+
+#[test]
+fn registration_helpers_and_branches_use_resolved_symbols() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("api.z"),
+        r#"Use "std:SwiftAPI" as web.
+Function handler using request.
+    Return "ok".
+End function.
+Function routeFor using flag.
+    If flag.
+        Return call route from web with "GET", "/a", handler.
+    Else.
+        Return call route from web with "GET", "/b", handler.
+    End if.
+End function.
+Function wrap using itemRoute.
+    Return new Group from web with "/v1", "test", (list of itemRoute).
+End function.
+Function install using flag.
+    Return call wrap with (call routeFor with flag).
+End function.
+Function requireService using name.
+    Return new With from web with (call routeFor with true), (list of name).
+End function.
+Export requireService.
+Export install.
+"#,
+    )
+    .unwrap();
+    let check = |routes: &str| {
+        let source = format!(
+            "Use \"std:SwiftAPI\" as web.\nUse \"api.z\" as api.\nCall serve from web with (list of {routes}), 0."
+        );
+        compile(SourceFile::new(0, dir.path().join("root.z"), source)).compilation
+    };
+    let first = "(call install from api with true)";
+    let second = "(call install from api with false)";
+    assert!(check(&format!("{first}, {second}")).is_ok());
+    let error = check(&format!("{first}, {first}")).unwrap_err().remove(0);
+    assert_eq!(error.code, "Z2204");
+    assert!(error.message.contains("/v1/a"));
+    assert_eq!(
+        check("(call requireService from api with \"missing\")").unwrap_err()[0].code,
+        "Z2208"
+    );
+    assert!(check("(call install from api with (call input))").is_ok());
+}
+
+#[test]
+fn recursive_registration_helpers_converge() {
+    let source = r#"Use "std:SwiftAPI" as web.
+Function handler using request.
+    Return "ok".
+End function.
+Function first using flag.
+    If flag.
+        Return call route from web with "GET", "/ok", handler.
+    End if.
+    Return call second with true.
+End function.
+Function second using flag.
+    Return call first with flag.
+End function.
+Call serve from web with (list of (call first with false), (call first with true)), 0."#;
+    let project = compile(SourceFile::new(0, "recursive.z", source.into()));
+    assert_eq!(project.compilation.unwrap_err()[0].code, "Z2204");
+}
+
+#[test]
+fn unresolved_recursion_keeps_independent_diagnostics() {
+    let source = r#"Use "std:SwiftAPI" as web.
+Function repeat.
+    Return call repeat.
+End function.
+Function home using request.
+    Return "ok".
+End function.
+Let unused be call repeat.
+Let route be call route from web with "GET", "/", home.
+Call serve from web with (list of route, route), 0."#;
+    let project = compile(SourceFile::new(0, "cycle.z", source.into()));
+    assert_eq!(project.compilation.unwrap_err()[0].code, "Z2204");
+}

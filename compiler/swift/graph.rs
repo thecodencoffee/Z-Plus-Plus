@@ -1,25 +1,17 @@
-//! Statically follow straight-line definitions at each serve site. Fall back to
-//! runtime validation for computed registrations or unknown control flow.
+//! Validate registration effects at each resolved serve site. Unknown effects
+//! retain runtime validation.
 use crate::{
-    ast::{Expr, ExprKind as E, Program, Statement, StatementKind as S},
+    ast::{Expr, ExprKind as E, Program, StatementKind as S},
     diagnostic::Diagnostic,
     source::Span,
 };
 use std::collections::{HashMap, HashSet};
 
-type Bindings<'a> = HashMap<&'a str, &'a Expr>;
-fn resolve<'a>(mut e: &'a Expr, env: &Bindings<'a>) -> &'a Expr {
-    for _ in 0..64 {
-        let E::Name(name) = &e.kind else { break };
-        let Some(next) = env.get(name.as_str()) else {
-            break;
-        };
-        e = next;
-    }
-    e
-}
-fn text<'a>(e: &'a Expr, env: &Bindings<'a>) -> Option<&'a str> {
-    if let E::Text(s) = &resolve(e, env).kind {
+mod effects;
+use effects::{Fact, Value};
+
+fn text<'a>(e: &Fact<'a>) -> Option<&'a str> {
+    if let Value::Text(s) = e.value {
         Some(s)
     } else {
         None
@@ -33,74 +25,66 @@ struct Service<'a> {
 struct Graph<'a> {
     services: HashMap<&'a str, Service<'a>>,
     needs: Vec<(&'a str, Span)>,
-    paths: HashMap<String, (String, HashSet<&'a str>)>,
-    handlers: Vec<(&'a str, String)>,
+    paths: HashMap<String, (String, HashSet<&'a str>, Span)>,
+    handlers: Vec<(usize, String)>,
     dynamic: bool,
     visits: usize,
 }
-fn names<'a>(e: &'a Expr, env: &Bindings<'a>) -> Vec<(&'a str, Span)> {
-    let E::List(items) = &resolve(e, env).kind else {
+fn names<'a>(e: &Fact<'a>) -> Vec<(&'a str, Span)> {
+    let Value::List(items) = &e.value else {
         return vec![];
     };
     items
         .iter()
-        .filter_map(|v| Some((text(v, env)?, v.span)))
+        .filter_map(|v| Some((text(v)?, v.span)))
         .collect()
 }
 impl<'a> Graph<'a> {
-    fn collect(
-        &mut self,
-        e: &'a Expr,
-        env: &Bindings<'a>,
-        prefix: &str,
-        depth: usize,
-    ) -> Result<(), Diagnostic> {
+    fn collect(&mut self, e: &Fact<'a>, prefix: &str, depth: usize) -> Result<(), Diagnostic> {
         self.visits += 1;
         if depth > 64 || self.visits > 8192 {
             self.dynamic = true;
             return Ok(());
         }
-        let val = resolve(e, env);
-        match &val.kind {
-            E::List(items) => {
-                for item in items {
-                    self.collect(item, env, prefix, depth + 1)?
+        match &e.value {
+            Value::List(items) => {
+                for item in items.iter() {
+                    self.collect(item, prefix, depth + 1)?
                 }
             }
-            E::Call(n, a) if n == "!swift:route" => {
-                let (Some(method), Some(path)) = (text(&a[0], env), text(&a[1], env)) else {
+            Value::Route(handler, a) => {
+                let (Some(method), Some(path)) = (text(&a[0]), text(&a[1])) else {
                     return Ok(());
                 };
                 let path = format!("{prefix}{path}").replace(":int}", "}");
-                if let E::Name(handler) = &a[2].kind {
-                    self.handlers.push((handler, path.clone()))
-                }
+                self.handlers.push((*handler, path.clone()));
                 let shape = path
                     .split('/')
                     .map(|s| if s.starts_with('{') { "{}" } else { s })
                     .collect::<Vec<_>>()
                     .join("/");
-                let (first, methods) = self
+                let (first, methods, origin) = self
                     .paths
                     .entry(shape)
-                    .or_insert_with(|| (path.clone(), HashSet::new()));
+                    .or_insert_with(|| (path.clone(), HashSet::new(), e.span));
                 if first != &path || !methods.insert(method) {
                     return Err(Diagnostic::new(
                         "Z2204",
                         format!(
-                            "conflicting route {method} {path}. Use matching parameter names and one registration per method for {first}"
+                            "conflicting route {method} {path}. Use matching parameter names and one registration per method for {first}. First registration in source {} at byte {}",
+                            origin.source, origin.start
                         ),
                         e.span,
                     ));
                 }
             }
-            E::New(n, a) => match n.as_str() {
-                "!swift:Application" => self.collect(&a[3], env, prefix, depth + 1)?,
+            Value::Record(n, a) => match *n {
+                "!swift:Application" => self.collect(&a[3], prefix, depth + 1)?,
                 "!swift:Service" => {
-                    if let Some(key) = text(&a[0], env) {
+                    if let Some(key) = text(&a[0]) {
                         let service = Service {
-                            scope: text(&a[1], env),
-                            needs: names(&a[2], env),
+                            scope: text(&a[1]),
+                            needs: names(&a[2]),
                         };
                         if self.services.insert(key, service).is_some() {
                             return Err(Diagnostic::new(
@@ -117,15 +101,15 @@ impl<'a> Graph<'a> {
                     }
                 }
                 "!swift:Group" => {
-                    if let Some(p) = text(&a[0], env) {
-                        self.collect(&a[2], env, &format!("{prefix}{p}"), depth + 1)?
+                    if let Some(p) = text(&a[0]) {
+                        self.collect(&a[2], &format!("{prefix}{p}"), depth + 1)?
                     }
                 }
                 "!swift:With" | "!swift:Endpoint" | "!swift:Layer" | "!swift:OnStream" => {
-                    if n == "!swift:With" {
-                        self.needs.extend(names(&a[1], env))
+                    if *n == "!swift:With" {
+                        self.needs.extend(names(&a[1]))
                     }
-                    self.collect(&a[0], env, prefix, depth + 1)?
+                    self.collect(&a[0], prefix, depth + 1)?
                 }
                 _ => {}
             },
@@ -222,15 +206,15 @@ fn parameter(e: &Expr, request: &str, path: &str) -> Result<(), Diagnostic> {
     Ok(())
 }
 
-fn application(e: &Expr, env: &Bindings<'_>, p: &Program) -> Result<(), Diagnostic> {
+fn application(e: &Fact<'_>, p: &Program) -> Result<(), Diagnostic> {
     let mut g = Graph::default();
-    g.collect(e, env, "", 0)?;
+    g.collect(e, "", 0)?;
     let mut done = HashSet::new();
     for &root in &g.needs {
         g.visit(root, &mut vec![], &mut done)?
     }
-    for (name, path) in g.handlers {
-        if let Some(handler) = p.functions.iter().find(|f| f.name == name) {
+    for (id, path) in g.handlers {
+        if let Some(handler) = p.functions.get(id - 1) {
             for stmt in &handler.body {
                 match &stmt.kind {
                     S::Let(_, v) | S::Print(v) | S::Evaluate(v) => {
@@ -247,53 +231,25 @@ fn application(e: &Expr, env: &Bindings<'_>, p: &Program) -> Result<(), Diagnost
     }
     Ok(())
 }
-fn block(stmts: &[Statement], p: &Program) -> Result<(), Diagnostic> {
-    let mut env = Bindings::new();
-    for s in stmts {
-        match &s.kind {
-            S::Let(name, v) => {
-                env.insert(name, v);
-            }
-            S::If(_, a, b) => {
-                block(a, p)?;
-                block(b, p)?;
-                env.clear()
-            }
-            S::While(_, body) | S::For(_, _, body) => {
-                block(body, p)?;
-                env.clear()
-            }
-            S::Set(..) | S::SetField(..) | S::SetItem(..) => env.clear(),
-            _ => {}
-        }
-        if let S::Evaluate(e) | S::Let(_, e) | S::Return(Some(e)) = &s.kind
-            && let E::Call(n, a) = &e.kind
-            && n == "!swift:serve"
-        {
-            if let E::New(kind, fields) = &resolve(&a[0], &env).kind
-                && kind == "!swift:Cluster"
-            {
-                application(&fields[0], &env, p)?;
-                if let E::List(list) = &resolve(&fields[1], &env).kind {
-                    for entry in list {
-                        if let E::New(name, values) = &resolve(entry, &env).kind
-                            && name == "!swift:Listener"
-                        {
-                            application(&values[0], &env, p)?
-                        }
-                    }
+fn serve(e: &Fact<'_>, p: &Program) -> Result<(), Diagnostic> {
+    if let Value::Record("!swift:Cluster", fields) = &e.value {
+        application(&fields[0], p)?;
+        if let Value::List(list) = &fields[1].value {
+            for entry in list.iter() {
+                if let Value::Record("!swift:Listener", values) = &entry.value {
+                    application(&values[0], p)?;
                 }
-            } else {
-                application(&a[0], &env, p)?
             }
         }
+        Ok(())
+    } else {
+        application(e, p)
     }
-    Ok(())
 }
-pub(crate) fn check(p: &Program) -> Result<(), Diagnostic> {
-    block(&p.statements, p)?;
-    for f in &p.functions {
-        block(&f.body, p)?
-    }
-    Ok(())
+
+pub(crate) fn check(
+    p: &Program,
+    functions: &[crate::semantic::Function],
+) -> Result<(), Diagnostic> {
+    effects::check(p, functions)
 }
