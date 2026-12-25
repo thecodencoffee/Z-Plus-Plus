@@ -81,7 +81,7 @@ pub(super) fn limits(v: &Value) -> Result<(usize, usize), String> {
     Ok((chunk, total))
 }
 
-fn classify(error: &axum::Error) -> &'static str {
+pub(super) fn classify(error: &axum::Error) -> &'static str {
     let mut cause: &(dyn Error + 'static) = error;
     loop {
         if cause.is::<http_body_util::LengthLimitError>() {

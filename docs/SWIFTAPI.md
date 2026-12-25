@@ -37,10 +37,11 @@ Pages, styles and browser scripts are embedded in the runtime.
 
 ## Examples
 
-Replace demo/main.z with any of these files. The examples use port 8000 except concurrent_streams.z, which requests an ephemeral port.
+Replace demo/main.z with any of these files. The examples use port 8000 except concurrent_streams.z and multipart.z, which request ephemeral ports.
 
 | Source under examples/swiftapi | What to try |
 | --- | --- |
+| multipart.z | POST multipart fields title, note and attachment to /submit |
 | concurrent_streams.z | POST /upload with two bytes and GET /ready while the body is paused |
 | hello.z | GET / returns a text greeting |
 | catalog.z | GET /items/42, GET /items/profile and POST /items with {"name":"Desk","quantity":2} |
@@ -221,8 +222,23 @@ error message distinguishes recognized disconnects, malformed framing, size
 violations, transport failures, inactivity, deadline and shutdown. If the
 transport does not supply a specific cause, the runtime reports a generic
 transport failure. Shutdown closes admission and wakes blocked readers.
-This remains a synchronous API. Streaming multipart extraction and native
-async/await are pending.
+This remains a synchronous API. Native async/await is pending.
+
+## Multipart extraction
+
+Form and Upload parse multipart bodies incrementally before dispatch.
+The parser distinguishes a complete boundary from a similar byte sequence
+in a file. The configured total body limit still applies. Boundaries are
+1–70 ASCII bytes. Each part has at most 8 KiB of headers and 32 header
+entries. A request can have up to 64 text fields and 16 files. Text fields
+share a 1 MiB limit. Upload fields enforce their own declared limits.
+Invalid framing returns 400 and oversized input returns 413. File names
+and media types are untrusted metadata. No temporary files are created.
+
+The current records materialize completed fields and base64 file values
+before calling the handler. This can retain the full validated form, with
+additional allocations for encoding, validation and the response. Native
+part-by-part delivery requires approval of an application-visible interface.
 
 ## Lifecycle, services and middleware
 

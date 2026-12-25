@@ -78,39 +78,20 @@ async fn body(
                 .unwrap_or("")
                 .to_string();
             let (name, kind, data) = if mime.starts_with("multipart/form-data") {
-                let mut form = axum::extract::Multipart::from_request(req, &())
-                    .await
-                    .map_err(|e| e.into_response())?;
-                let mut file = form
-                    .next_field()
-                    .await
-                    .map_err(|e| e.into_response())?
+                let mut form = multipart::Reader::new(req)?;
+                let file = form
+                    .next()
+                    .await?
                     .ok_or_else(|| model::invalid(vec!["body".into()], "expected one file"))?;
-                if file.name() != Some("file") {
+                if file.name != "file" {
                     return Err(model::invalid(vec!["body".into()], "expected field file"));
                 }
                 let name = file
-                    .file_name()
-                    .ok_or_else(|| model::invalid(vec!["body".into()], "missing filename"))?
-                    .to_owned();
-                let kind = file
-                    .content_type()
-                    .unwrap_or("application/octet-stream")
-                    .to_owned();
-                let mut bytes = Vec::new();
-                while let Some(chunk) = file.chunk().await.map_err(|e| e.into_response())? {
-                    if bytes.len() + chunk.len() > max {
-                        return Err(StatusCode::PAYLOAD_TOO_LARGE.into_response());
-                    }
-                    bytes.extend_from_slice(&chunk)
-                }
-                drop(file);
-                if form
-                    .next_field()
-                    .await
-                    .map_err(|e| e.into_response())?
-                    .is_some()
-                {
+                    .filename
+                    .ok_or_else(|| model::invalid(vec!["body".into()], "missing filename"))?;
+                let kind = file.content_type;
+                let bytes = form.read_part(max).await?;
+                if form.next().await?.is_some() {
                     return Err(model::invalid(
                         vec!["body".into()],
                         "expected only one file",
@@ -121,7 +102,7 @@ async fn body(
                 let data = axum::body::to_bytes(req.into_body(), max)
                     .await
                     .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE.into_response())?;
-                (String::new(), mime, data.to_vec())
+                (String::new(), mime, data)
             } else {
                 return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
             };
@@ -306,42 +287,25 @@ impl Dispatch {
 }
 
 async fn form_fields(req: Request, prototype: &Value) -> Result<Payload, Response> {
-    use axum::extract::Multipart;
     if req
         .headers()
         .get("content-type")
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("multipart/form-data"))
     {
-        let mut form = Multipart::from_request(req, &())
-            .await
-            .map_err(|e| e.into_response())?;
+        let mut form = multipart::Reader::new(req)?;
         let schema = model::schema(prototype)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?;
         let mut values = serde_json::Map::new();
-        while let Some(mut field) = form.next_field().await.map_err(|e| e.into_response())? {
-            let key = field
-                .name()
-                .ok_or_else(|| StatusCode::BAD_REQUEST.into_response())?
-                .to_string();
+        while let Some(field) = form.next().await? {
+            let key = field.name;
             let rule = &schema["properties"][&key];
             let maximum = rule["x-maxBytes"].as_u64();
-            let filename = field.file_name().map(str::to_owned);
-            let content_type = field
-                .content_type()
-                .unwrap_or("application/octet-stream")
-                .to_owned();
-            let mut bytes = Vec::new();
-            while let Some(chunk) = field.chunk().await.map_err(|e| e.into_response())? {
-                if bytes
-                    .len()
-                    .checked_add(chunk.len())
-                    .is_none_or(|len| len > maximum.unwrap_or(MAX_BYTES as u64) as usize)
-                {
-                    return Err(StatusCode::PAYLOAD_TOO_LARGE.into_response());
-                }
-                bytes.extend_from_slice(&chunk);
-            }
+            let filename = field.filename;
+            let content_type = field.content_type;
+            let bytes = form
+                .read_part(maximum.unwrap_or(MAX_BYTES as u64) as usize)
+                .await?;
             let item = if let Some(maximum) = maximum {
                 use base64::{Engine, engine::general_purpose::STANDARD};
                 if filename.is_none() || bytes.len() as u64 > maximum {
@@ -358,7 +322,7 @@ async fn form_fields(req: Request, prototype: &Value) -> Result<Payload, Respons
                         "unexpected file field",
                     ));
                 }
-                let data = String::from_utf8(bytes).map_err(|_| {
+                let data = String::from_utf8(bytes.to_vec()).map_err(|_| {
                     model::invalid(vec!["body".into(), key.clone()], "expected UTF-8 data")
                 })?;
                 model::fields_json(prototype, HashMap::from([(key.clone(), data)]))[&key].clone()

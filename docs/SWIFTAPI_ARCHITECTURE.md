@@ -110,6 +110,8 @@ Network futures can be cancelled independently. Shutdown joins blocking work
 before releasing application dependencies in reverse listener order.
 
 input.rs uses the additive z_swift_input_v1 ABI and a one-slot channel.
+multipart.rs uses bounded header parsing and verifies delimiter suffixes
+before extracting each field. It creates no temporary files.
 stream.rs uses futures-util (MIT or Apache-2.0) to request the next chunk
 when polled. File uploads use base64 0.22 (MIT or Apache-2.0) to keep bytes
 representable in the existing text ABI. The transfer adds a copy and

@@ -335,6 +335,18 @@ Let app be list of watched, check,"#,
         "Content-Type: multipart/form-data; boundary=abc",
     );
     assert!(multipart.contains("book.bin") && multipart.contains("YQBi"));
+    let boundary_like = exchange(
+        addr,
+        "POST",
+        "/upload",
+        "--abc\r\nContent-Disposition: form-data; name=\"file\"; filename=\"part.bin\"\r\n\r\na\r\n--abcXb\r\n--abc--\r\n",
+        200,
+        "Content-Type: multipart/form-data; boundary=abc",
+    );
+    assert!(
+        boundary_like.contains("YQ0KLS1hYmNYYg=="),
+        "{boundary_like}"
+    );
     let mixed = exchange(
         addr,
         "POST",
@@ -975,4 +987,87 @@ fn concurrent_streams_are_bounded_and_shutdown_releases_readers() {
     }
     assert_eq!(event(), "released");
     assert!(server.0.wait().unwrap().success());
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn multipart_network_fragmentation_and_binary_uploads() {
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("multipart.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build", "examples/swiftapi/multipart.z", "-o"])
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        Command::new(exe)
+            .current_dir(tmp.path())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut banner = String::new();
+    BufReader::new(server.0.stderr.take().unwrap())
+        .read_line(&mut banner)
+        .unwrap();
+    let addr = banner
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&banner);
+    let headers = "Content-Type: multipart/form-data; boundary=abc";
+    let prefix = "--abc\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nTest\r\n--abc\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\n\r\n--abc\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"../../ignored.bin\"\r\n\r\n";
+    let end = "\r\n--abc--\r\n";
+    let send = |bytes: &[u8], fragment: usize| {
+        let mut conn = TcpStream::connect(addr).unwrap();
+        conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        write!(conn, "POST /submit HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n{headers}\r\nContent-Length: {}\r\n\r\n", prefix.len()+bytes.len()+end.len()).unwrap();
+        for part in [prefix.as_bytes(), bytes, end.as_bytes()] {
+            for piece in part.chunks(fragment) {
+                conn.write_all(piece).unwrap();
+            }
+        }
+        let mut result = String::new();
+        conn.read_to_string(&mut result).unwrap();
+        assert!(result.starts_with("HTTP/1.1 200 "), "{result}");
+        let value: serde_json::Value =
+            serde_json::from_str(result.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(value[0], "Test");
+        assert_eq!(value[1], "");
+        assert_eq!(value[2], bytes.len());
+        value[3].as_str().unwrap().to_owned()
+    };
+    assert_eq!(send(b"\0\xff\x01", 1), "AP8B");
+    assert_eq!(send(b"", 1), "");
+    let data = b"\0\xff\x01".repeat(65536);
+    std::thread::scope(|scope| {
+        for size in [1024, 8192, 16384] {
+            let data = &data;
+            scope.spawn(move || assert_eq!(send(data, size), "AP8B".repeat(65536)));
+        }
+    });
+    exchange(
+        addr,
+        "POST",
+        "/submit",
+        &format!("{prefix}{}{end}", "a".repeat(262145)),
+        413,
+        headers,
+    );
+    exchange(addr, "POST", "/submit", prefix, 400, headers);
+    exchange(
+        addr,
+        "POST",
+        "/submit",
+        "--abc\r\ninvalid header\r\n\r\n",
+        400,
+        headers,
+    );
+    let mut interrupted = TcpStream::connect(addr).unwrap();
+    write!(interrupted, "POST /submit HTTP/1.1\r\nHost: localhost\r\n{headers}\r\nContent-Length: 30000\r\n\r\n{prefix}").unwrap();
+    drop(interrupted);
+    assert_eq!(send(b"abc", 1), "YWJj");
+    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
 }

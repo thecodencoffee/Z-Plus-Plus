@@ -9,7 +9,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Subsystem | Current implementation and source | Missing acceptance conditions | State |
 | --- | --- | --- | --- |
 | Compiler and routes | `compiler/swift/graph.rs` and `compiler/swift/graph/effects.rs` evaluate resolved calls and registration summaries. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Broader conditional proofs, data-dependent loops and dynamic route effects. Runtime validation remains required for dynamic paths. | Partial |
-| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Streaming multipart extraction, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
+| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Application-visible streaming multipart parts, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
@@ -118,3 +118,17 @@ tests passed, including concurrent initialization and rollback. The native
 relations.z test checked eight concurrent inserts, distinct IDs and foreign
 key enforcement after reopening. The Chromium browser script passed for
 dashboard.z, tasks.z, contact.z and estimate.z with compiled Linux servers.
+
+## Multipart framing
+
+The previous extractor returned 400 for a file containing a delimiter
+prefix followed by an ordinary byte. multipart.rs checks the suffix before
+consuming a delimiter and keeps incomplete prefixes across frames. The
+existing Form and Upload contracts now use this parser. The Linux native
+multipart.z test sent one-byte fragments, empty parts, three simultaneous
+196,608-byte binary uploads, oversized content, malformed headers and an
+interrupted body. It compared the complete base64 payloads, checked size
+and verified that no upload files appeared in the working directory.
+Runtime tests split a binary message at every byte offset and check limits.
+The handler still receives materialized fields. A streaming part API and
+explicit text conversion need owner approval.

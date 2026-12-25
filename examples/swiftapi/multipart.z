@@ -1,0 +1,12 @@
+Use "std:SwiftAPI" as web.
+Structure Submission with title, note, attachment.
+
+Function inspect using request.
+    Let form be field body of request.
+    Let file be field attachment of form.
+    Return list of (field title of form), (field note of form), (field size of file), (field base64 of file).
+End function.
+
+Let model be new Submission with "", "", (new Upload from web with 262144).
+Let upload be call route from web with "POST", "/submit", inspect, (new Form from web with model).
+Call serve from web with (list of upload), 0.

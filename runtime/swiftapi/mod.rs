@@ -15,6 +15,7 @@ fn as_text(v: &Value) -> Result<&str, String> {
 }
 mod layout;
 mod model;
+mod multipart;
 mod reactive;
 mod request;
 mod scheduler;
