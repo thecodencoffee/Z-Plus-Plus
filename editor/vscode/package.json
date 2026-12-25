@@ -24,6 +24,6 @@
     }
   },
   "dependencies": {"vscode-languageclient": "9.0.1"},
-  "devDependencies": {"@vscode/vsce": "3.6.2"},
+  "devDependencies": {"@vscode/vsce": "4.1.1"},
   "scripts": {"package": "vsce package --allow-missing-repository"}
 }
