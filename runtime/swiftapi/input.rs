@@ -39,10 +39,16 @@ impl Incoming {
     fn read(&self) -> Result<Option<Bytes>, &'static str> {
         let mut receiver = self.receiver.lock().map_err(|_| "stream unavailable")?;
         let next = receiver.blocking_recv();
+        self.finish_read(next)
+    }
+
+    fn finish_read(&self, next: Option<Bytes>) -> Result<Option<Bytes>, &'static str> {
         let mut terminal = self.terminal.lock().map_err(|_| "stream unavailable")?;
         match *terminal {
             Some(Err(reason)) => Err(reason),
-            Some(Ok(())) => Ok(None),
+            // Dequeuing the final chunk frees the producer to poll EOF
+            // before this thread acquires the terminal lock.
+            Some(Ok(())) => Ok(next),
             None if next.is_some() => Ok(next),
             None => {
                 *terminal = Some(Err("request stream interrupted"));
@@ -270,6 +276,36 @@ mod tests {
             .unwrap(),
             Err("stream cancelled")
         );
+    }
+
+    #[tokio::test]
+    async fn eof_between_dequeue_and_terminal_check_keeps_last_chunk() {
+        let (_stop, closing) = watch::channel(false);
+        let value = create(Body::from("last"), 4, 4, closing);
+        let Data::Incoming(stream) = &value.data else {
+            unreachable!()
+        };
+        let reader = value.clone();
+        let chunk = tokio::task::spawn_blocking(move || {
+            let Data::Incoming(stream) = &reader.data else {
+                unreachable!()
+            };
+            stream.receiver.lock().unwrap().blocking_recv()
+        })
+        .await
+        .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while stream.terminal.lock().unwrap().is_none() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            stream.finish_read(chunk),
+            Ok(Some(Bytes::from_static(b"last")))
+        );
+        assert_eq!(stream.finish_read(None), Ok(None));
     }
 
     #[tokio::test]
