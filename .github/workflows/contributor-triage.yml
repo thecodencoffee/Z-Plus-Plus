@@ -1,0 +1,39 @@
+name: Contributor triage
+on:
+  issues:
+    types: [opened, reopened]
+  pull_request_target:
+    types: [opened, reopened]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+concurrency:
+  group: triage-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  assign-and-welcome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Assign maintainer and acknowledge submission
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const maintainer = 'thecodencoffee';
+            const isPR = context.eventName === 'pull_request_target';
+            const item = isPR ? context.payload.pull_request : context.payload.issue;
+            const params = { ...context.repo, issue_number: item.number };
+            // Never check out or run code from the submitted issue or PR.
+            const current = (await github.rest.issues.get(params)).data;
+            if (!current.assignees.some(a => a.login.toLowerCase() === maintainer)) {
+              await github.rest.issues.addAssignees({ ...params, assignees: [maintainer] });
+            }
+            const marker = '<!-- zpp-maintainer-triage-v1 -->';
+            const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
+            if (!comments.some(c => c.user.login === 'github-actions[bot]' && c.body.includes(marker))) {
+              const message = isPR
+                ? 'Thanks for opening a pull request! @thecodencoffee has been assigned for maintainer review. Please make sure your contribution follows the project license and that the compiler checks pass.'
+                : 'Thanks for opening an issue! @thecodencoffee has been assigned to review it. If this is a bug, please include the Z++ version, operating system, and a minimal reproduction.';
+              await github.rest.issues.createComment({ ...params, body: marker + '\n' + message });
+            }

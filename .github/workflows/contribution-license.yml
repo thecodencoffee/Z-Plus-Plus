@@ -1,0 +1,73 @@
+name: Contribution license
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  issue_comment:
+    types: [created, edited, deleted]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+  statuses: write
+concurrency:
+  group: zpp-license-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  acknowledgement:
+    if: github.event_name == 'pull_request_target' || (github.event.issue.pull_request && github.event.comment.user.type == 'User')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check authenticated contributor acknowledgements
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const text = 'I have read the Z++ contributor acknowledgement v1 and agree to license my contributions under the MIT License.';
+            // A comment is data, never executable input. Do not check out PR code.
+            if (context.eventName === 'issue_comment') {
+              const comment = context.payload.comment;
+              const prior = context.payload.changes?.body?.from;
+              if (comment.body.trim() !== text && prior?.trim() !== text) return;
+            }
+            const number = context.issue.number;
+            const params = { ...context.repo, issue_number: number };
+            const pr = (await github.rest.pulls.get({ ...context.repo, pull_number: number })).data;
+            if (pr.state !== 'open') return;
+            const commits = await github.paginate(github.rest.pulls.listCommits, { ...context.repo, pull_number: number, per_page: 100 });
+            const required = new Map();
+            let manual = pr.commits > commits.length;
+            const add = u => {
+              if (u?.type === 'User') required.set(u.id, u.login);
+              else if (!u || u.type !== 'Bot') manual = true;
+            };
+            add(pr.user);
+            for (const c of commits) {
+              add(c.author);
+              // GitHub's commit author field does not enumerate co-authors.
+              if (/^Co-authored-by:/im.test(c.commit.message)) manual = true;
+            }
+            const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
+            const signed = new Set(comments.filter(c => c.user?.type === 'User' && c.body.trim() === text).map(c => c.user.id));
+            const missing = [...required].filter(([id]) => !signed.has(id)).map(([,login]) => '@' + login);
+            const ok = missing.length === 0 && !manual;
+            const marker = '<!-- zpp-license-v1 -->';
+            const url = 'https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/blob/' + pr.base.sha + '/CLA.md';
+            const body = [marker, '### Z++ contribution license', '',
+              ok ? 'All identifiable contributors have acknowledged the MIT contribution terms.' :
+                'Before merge, please read the [contribution acknowledgement](' + url + ') and post this exact comment:',
+              ...(ok ? [] : ['', '> ' + text, '', missing.length ? 'Awaiting: ' + missing.join(', ') : '', manual ? 'Some commit authors or co-authors need manual maintainer review.' : '']),
+              '', 'This check records acknowledgements, not a legal audit.'
+            ].filter(line => line !== undefined).join('\n');
+            const previous = comments.find(c => c.user.login === 'github-actions[bot]' && c.body.includes(marker));
+            if (!previous) {
+              await github.rest.issues.createComment({ ...params, body });
+            } else if (previous.body !== body) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+            }
+            await github.rest.repos.createCommitStatus({
+              ...context.repo, sha: pr.head.sha,
+              state: ok ? 'success' : 'pending',
+              context: 'Z++ / MIT contribution acknowledgement',
+              description: ok ? 'Contributor acknowledgements recorded' : 'Awaiting acknowledgement or maintainer review',
+              target_url: pr.html_url
+            });
