@@ -1,4 +1,4 @@
-//! SQLite document collections and relational tables. All queries run on the callback worker.
+//! SQLite document collections and relational tables. Each SQLite handle serializes access to its connection.
 #[cfg(feature = "postgres")]
 mod pg;
 mod table;

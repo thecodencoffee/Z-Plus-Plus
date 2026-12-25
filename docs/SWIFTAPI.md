@@ -37,10 +37,11 @@ Pages, styles and browser scripts are embedded in the runtime.
 
 ## Examples
 
-Replace demo/main.z with any of these files. The examples use port 8000.
+Replace demo/main.z with any of these files. The examples use port 8000 except concurrent_streams.z, which requests an ephemeral port.
 
 | Source under examples/swiftapi | What to try |
 | --- | --- |
+| concurrent_streams.z | POST /upload with two bytes and GET /ready while the body is paused |
 | hello.z | GET / returns a text greeting |
 | catalog.z | GET /items/42, GET /items/profile and POST /items with {"name":"Desk","quantity":2} |
 | products.z | POST the same object to /products. Use its id at /products/{id} with GET, PUT or DELETE. GET /products lists up to 100 rows |
@@ -109,10 +110,13 @@ a function that constructs a route to one of its local handlers.
   Only interactive pages include hydration scripts. Counters are page-local.
   A form submission updates the affected row after the server confirms it.
 - X-Request-Id and Server-Timing are generated per response. Set ZPP_SWIFT_LOG
-  to enable JSON request summaries on stderr. Up to 32 requests can enter
-  extraction and dispatch per application. Excess work receives 503.
-  One Z++ callback runs at a time on Tokio blocking workers. Dropping a
-  queued request releases capacity. Running native code cannot be preempted.
+  to enable JSON request summaries on stderr. Across one server or cluster, up to 32 requests enter
+  extraction and dispatch. Four synchronous callbacks can run concurrently
+  on Tokio blocking workers. At most three incoming stream handlers can
+  occupy these slots. Excess admission or stream demand receives 503.
+  The server budgets 256 socket permits including pending accepts. Dropping
+  queued work releases capacity. Running native code retains admission until
+  it returns and cannot be preempted.
   Network shutdown drains for up to 30 seconds by default. Runtime type errors can still
   terminate the whole process.
 
@@ -147,7 +151,7 @@ the fields in the listed order.
 | Record | Fields and behavior |
 | --- | --- |
 | Cluster | Primary application or route list and a list of Listener records. Use as the first argument to serve |
-| Listener | Secondary application or route list, port and independent state. All listeners bind before startup and share one serialized callback worker |
+| Listener | Secondary application or route list, port and independent state. All listeners bind before startup and share the callback and admission limits |
 | Layer | Route, group or route list and a Middleware record. Application layers wrap route layers. Only entered layers unwind in reverse order |
 | Group | Prefix, documentation tag and routes. Prefixes start with / and omit the final slash |
 | Endpoint | Route, query prototype or nothing, JSON response prototype or nothing, 2xx status and summary |
@@ -201,17 +205,24 @@ binary-to-text conversion are not yet available.
 The additive `z_swift_input_v1` native symbol borrows its arguments and returns
 one owned runtime value. The stream handle retains a one-slot channel and its
 body producer. The producer splits received data into chunks no larger than
-`chunkBytes`, up to 16 KiB. A blocked Z++ read runs on the existing blocking
+`chunkBytes`, up to 16 KiB. A blocked Z++ read runs on a blocking
 callback worker; the Tokio network thread stays available. The producer waits
 when the channel is full. The declared total limit may be up to 1 GiB. A 15
-second interval without body data fails the stream. Dropping or cancelling the
+second interval waiting for body data fails the stream. A separate 60 second
+deadline covers the entire body pump, including backpressure. These limits
+apply to input delivery. They cannot interrupt arbitrary native computation.
+Dropping or cancelling the
 handle aborts the producer. HTTP framing and transport may temporarily hold
 an additional frame; no process-wide constant-memory claim is made.
 
-Synchronous callbacks still share one serialized worker. A handler waiting
-for a slow body can delay other compiled handlers. This stream API is not
-native Z++ async/await. It does not support streaming multipart extraction,
-application-managed deadlines or concurrent native callback execution yet.
+The producer reserves the queue slot before polling another frame. Normal
+EOF, cancellation and failure remain stable on repeated reads. The STREAM
+error message distinguishes recognized disconnects, malformed framing, size
+violations, transport failures, inactivity, deadline and shutdown. If the
+transport does not supply a specific cause, the runtime reports a generic
+transport failure. Shutdown closes admission and wakes blocked readers.
+This remains a synchronous API. Streaming multipart extraction and native
+async/await are pending.
 
 ## Lifecycle, services and middleware
 
@@ -239,7 +250,10 @@ function. Add the following records to the top-level application list.
 
 The runtime checks the dependency graph before binding. Request resources
 release in reverse creation order after response construction. Disconnects
-cannot cancel running native code. Application release follows shutdown hooks.
+can cancel input delivery. Independent requests may interleave. Each file
+read or write is synchronized within the process. A sequence of operations
+on a shared file is not atomic. Use database transactions for related writes.
+Application release follows shutdown hooks.
 Fatal ABI errors can terminate the process without cleanup.
 Service factories may return `new Failure from web with "reason"`. A failed
 factory is not cached. Application startup aborts and releases previously
@@ -327,7 +341,8 @@ Use a database you control. In products.z replace "products.db" with
 supported. This driver uses no TLS. It creates swift_models, swift_documents
 and a lookup index. Each named JSONB collection stores one schema and uses
 the same operations as SQLite document stores. IDs share one sequence.
-Use the PostgreSQL feature for these collections. The SQLite feature alone
+Use the PostgreSQL feature for these collections. The runtime limits PostgreSQL
+collection workers to 32 per process. The SQLite feature alone
 does not link the PostgreSQL driver. Table and Migration are SQLite-specific.
 
 ## Responsive styles and static sites

@@ -17,6 +17,7 @@ mod layout;
 mod model;
 mod reactive;
 mod request;
+mod scheduler;
 mod server;
 #[cfg(feature = "sqlite")]
 pub(super) mod store;
@@ -99,10 +100,9 @@ fn router(
     state: Arc<Value>,
     info: serde_json::Value,
     pipeline: Arc<std::sync::OnceLock<lifecycle::Pipeline>>,
-    worker: Arc<Semaphore>,
+    scheduler: scheduler::Scheduler,
 ) -> Result<Router, String> {
     let mut router = docs::attach(Router::new(), docs::document(&routes, info)?);
-    let slots = Arc::new(Semaphore::new(32));
 
     let mut seen = HashSet::new();
     let mut patterns = HashMap::new();
@@ -143,8 +143,7 @@ fn router(
             state: state.clone(),
             integers: Arc::new(route.integers),
             model: route.model,
-            slots: slots.clone(),
-            worker: worker.clone(),
+            scheduler: scheduler.clone(),
         };
         router = router.route(
             &route.path,

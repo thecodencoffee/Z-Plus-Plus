@@ -1,4 +1,4 @@
-//! A lazy producer gets one zero-based index per poll, on the same worker as
+//! A lazy producer gets one zero-based index per poll, using the same capacity as
 //! request handlers. The network executor never calls native code directly.
 use super::*;
 use axum::http::{HeaderName, HeaderValue, header};

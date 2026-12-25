@@ -1,5 +1,5 @@
 //! Prepare all listeners before invoking startup hooks. All listeners share
-//! one callback worker but own their routes, dependencies and live notifications.
+//! bounded callback capacity but own their routes, dependencies and live notifications.
 use super::*;
 type Active = Arc<std::sync::OnceLock<lifecycle::Pipeline>>;
 struct Site {
@@ -11,7 +11,13 @@ struct Site {
     port: u16,
 }
 
-fn prepare(app: &Value, port: u16, state: Arc<Value>, worker: &Arc<Semaphore>, line: u32) -> Site {
+fn prepare(
+    app: &Value,
+    port: u16,
+    state: Arc<Value>,
+    scheduler: &scheduler::Scheduler,
+    line: u32,
+) -> Site {
     let (items, info) = match &app.data {
         Data::Record(name, fields) if name == "!swift:Application" => (
             &fields[3].1.data,
@@ -37,8 +43,14 @@ fn prepare(app: &Value, port: u16, state: Arc<Value>, worker: &Arc<Semaphore>, l
 
     let active = Arc::new(std::sync::OnceLock::new());
 
-    let router = router(routes, state.clone(), info, active.clone(), worker.clone())
-        .unwrap_or_else(|e| fail(line, e));
+    let router = router(
+        routes,
+        state.clone(),
+        info,
+        active.clone(),
+        scheduler.clone(),
+    )
+    .unwrap_or_else(|e| fail(line, e));
     let events = live::Live::new();
     let router = events.clone().attach(router);
 
@@ -60,18 +72,22 @@ fn port_number(port: &Value, line: u32) -> u16 {
 }
 
 pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
+    // A nested server would recursively allocate a new executor and listener set.
+    if tokio::runtime::Handle::try_current().is_ok() {
+        fail(line, "serve cannot run inside a SwiftAPI callback")
+    }
     let port = port_number(port, line);
     let port = std::env::var("ZPP_SWIFT_PORT").map_or(port, |v| {
         v.parse::<u16>()
             .unwrap_or_else(|_| fail(line, "invalid ZPP_SWIFT_PORT"))
     });
     let control = std::env::var_os("ZPP_SWIFT_CONTROL").map(std::path::PathBuf::from);
-    let worker = Arc::new(Semaphore::new(1));
+    let scheduler = scheduler::Scheduler::new();
     let mut sites = vec![];
     if let Data::Record(kind, f) = &app.data
         && kind == "!swift:Cluster"
     {
-        sites.push(prepare(&f[0].1, port, state, &worker, line));
+        sites.push(prepare(&f[0].1, port, state, &scheduler, line));
         let Data::List(listeners) = &f[1].1.data else {
             fail(line, "Cluster expects a list of listeners")
         };
@@ -92,14 +108,15 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
                 &fields[0].1,
                 secondary,
                 fields[2].1.clone(),
-                &worker,
+                &scheduler,
                 line,
             ))
         }
     } else {
-        sites.push(prepare(app, port, state, &worker, line))
+        sites.push(prepare(app, port, state, &scheduler, line))
     }
     let rt = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(8)
         .enable_all()
         .build()
         .unwrap_or_else(|e| fail(line, e));
@@ -112,6 +129,7 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
 
     let active = rt.block_on(async move {
         let mut bound = vec![];
+        let sockets = Arc::new(Semaphore::new(256));
         for site in sites {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", site.port))
                 .await
@@ -142,11 +160,14 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
             active.push((site.active, context, site.events));
             let mut closing = stop.subscribe();
             servers.push(
-                axum::serve(listener, site.router)
-                    .with_graceful_shutdown(async move {
-                        let _ = closing.changed().await;
-                    })
-                    .into_future(),
+                axum::serve(
+                    super::scheduler::Listener(listener, sockets.clone()),
+                    site.router,
+                )
+                .with_graceful_shutdown(async move {
+                    let _ = closing.changed().await;
+                })
+                .into_future(),
             );
         }
         for addr in &addresses {
@@ -178,6 +199,7 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
         tokio::select! {
             result=&mut servers=>{result.unwrap_or_else(|e|fail(line,e));},
             _=closing=>{
+                scheduler.stop();
                 for (_,_,events) in &active{events.stop()}
                 stop.send_replace(true);
                 match tokio::time::timeout(std::time::Duration::from_secs(drain),servers).await{

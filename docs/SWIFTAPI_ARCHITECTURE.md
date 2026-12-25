@@ -28,8 +28,7 @@ requirements. Defer WebSocket and template dependencies until event and
 escaping contracts are tested.
 
 First verify native loopback text and shutdown. Then extend extraction,
-structured responses and shared OpenAPI metadata. Keep synchronous callbacks
-serialized off the network executor. Arc counts are atomic, iterators use
+structured responses and shared OpenAPI metadata. Run synchronous callbacks on bounded blocking workers off the network executor. Arc counts are atomic, iterators use
 mutexes and depth is thread-local, but I/O, fatal process exits and live
 handle accounting are process-wide. Future await requires resumable IR with
 owned live slots, cancellation cleanup and explicit error transitions.
@@ -78,7 +77,7 @@ nested route metadata before Axum registration. lifecycle.rs checks service
 edges and builds application and request caches. Prototypes and factory
 references remain immutable. Route descriptors and SQLite stores are boxed
 so their metadata does not increase every primitive value to the size of a
-router or database connection. Only the handler worker executes per-request
+router or database connection. Only admitted blocking workers execute per-request
 native functions. Startup and shutdown run outside request dispatch.
 
 Tower HTTP handles gzip, request limits and CORS. Tokio utilities stream files.
@@ -95,11 +94,20 @@ The compiler walks resolved virtual names in the validated AST before IR
 generation. The pass in compiler/swift/graph.rs follows straight-line bindings
 and clears them on mutation or branching. Registration remains authoritative
 for computed graphs. Each Cluster listener has a distinct registry, pipeline,
-watch channel and admission limit. All listeners bind before any startup hook
-runs. They share one worker semaphore, including validator and Stream calls.
+watch channel. All listeners bind before any startup hook runs. The shared
+scheduler in scheduler.rs limits admission to 32, native execution to four
+and incoming stream handlers to three. This reserves a slot for other
+callbacks under slow uploads. Response producers also acquire a worker
+permit. A blocking closure owns its permits even if the HTTP future drops.
+Each compiled invocation has separate LLVM stack slots. Arc values are
+immutable except for synchronized cursors, streams and storage handles.
+Application caches are published after startup and request caches are local
+to dispatch. File primitives synchronize individual calls. The process still
+shares external effects and fatal ABI errors.
 Network futures can be cancelled independently. Shutdown joins blocking work
 before releasing application dependencies in reverse listener order.
 
+input.rs uses the additive z_swift_input_v1 ABI and a one-slot channel.
 stream.rs uses futures-util (MIT or Apache-2.0) to request the next chunk
 when polled. File uploads use base64 0.22 (MIT or Apache-2.0) to keep bytes
 representable in the existing text ABI. The transfer adds a copy and

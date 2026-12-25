@@ -90,7 +90,7 @@ estimate used no rubric and is not directly comparable.
 | 8 Requests | 3 | path and typed query · headers and cookies · JSON, mixed file forms and bounded binary uploads | application-visible streaming input |
 | 9 Models | 4 | nested records, lists and dictionaries · defaults and optional values · bounds and choices · custom validators and opt-in scalar coercion | |
 | 10 Responses | 4 | automatic text and JSON · explicit status, HTML, redirect and download · response checks and custom headers · lazy text and binary stream chunks | |
-| 11 Concurrency | 3 | async networking · serialized blocking callbacks · bounded admission | native suspension, cancellation and await |
+| 11 Concurrency | 3 | async networking · bounded concurrent blocking callbacks · bounded admission | native suspension, cancellation and await |
 | 12 Dependencies | 3 | application, request and transient scopes · runtime and straight-line graph checks with cleanup · factory replacement | static analysis across control flow and helper calls |
 | 13 Middleware | 4 | logging, IDs, timing and limits · gzip and CORS · ordered callback layers · producer completion and disconnect hooks | |
 | 14 Documentation | 4 | OpenAPI generation · interactive explorer · alternate reference · external schema validation | |

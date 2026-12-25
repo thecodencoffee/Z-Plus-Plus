@@ -850,3 +850,112 @@ fn relational_storage() {
         request(addr, "DELETE", "/projects/1", "", 409);
     }
 }
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn concurrent_streams_are_bounded_and_shutdown_releases_readers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("concurrent.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build", "examples/swiftapi/concurrent_streams.z", "-o"])
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        Command::new(exe)
+            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("ZPP_SWIFT_DRAIN_SECONDS", "2")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut ready = String::new();
+    BufReader::new(server.0.stderr.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    let addr = ready
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&ready);
+    let (send, receive) = std::sync::mpsc::channel();
+    let output = server.0.stdout.take().unwrap();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let event = || receive.recv_timeout(Duration::from_secs(3)).unwrap();
+    let pause = || {
+        let mut conn = TcpStream::connect(addr).unwrap();
+        conn.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        conn.write_all(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n\r\na").unwrap();
+        assert_eq!(event(), "paused");
+        conn
+    };
+    for (frame, error) in [
+        ("1\r\na\r\nG\r\n", "malformed request framing"),
+        ("1\r\na\r\n400\r\n", "request stream size limit exceeded"),
+    ] {
+        let mut conn = TcpStream::connect(addr).unwrap();
+        conn.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        write!(conn, "POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n{frame}").unwrap();
+        assert_eq!(event(), "paused");
+        if error.contains("size") {
+            conn.write_all(&[0; 1024]).unwrap();
+        }
+        assert_eq!(event(), error);
+    }
+    #[cfg(target_os = "linux")]
+    let sample = |stage: &str| {
+        let status = fs::read_to_string(format!("/proc/{}/status", server.0.id())).unwrap();
+        let metrics = status
+            .lines()
+            .filter(|line| {
+                ["VmRSS:", "VmHWM:", "Threads:"]
+                    .iter()
+                    .any(|key| line.starts_with(key))
+            })
+            .collect::<Vec<_>>();
+        eprintln!("{stage} {metrics:?}");
+    };
+    #[cfg(target_os = "linux")]
+    sample("idle");
+    let mut clients = [pause(), pause(), pause()];
+    assert_eq!(request(addr, "GET", "/ready", "", 200), "ready");
+    request(addr, "POST", "/upload", "ab", 503);
+    #[cfg(target_os = "linux")]
+    sample("three paused");
+    let started = std::time::Instant::now();
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                for _ in 0..16 {
+                    assert_eq!(request(addr, "GET", "/ready", "", 200), "ready");
+                }
+            });
+        }
+    });
+    eprintln!(
+        "128 requests across eight clients in {:?}",
+        started.elapsed()
+    );
+    #[cfg(target_os = "linux")]
+    sample("after load");
+    clients[0].write_all(b"b").unwrap();
+    let mut response = String::new();
+    clients[0].read_to_string(&mut response).unwrap();
+    assert!(response.ends_with("received"), "{response}");
+    clients[0] = pause();
+    fs::write(tmp.path().join("stop"), "").unwrap();
+    for _ in 0..3 {
+        assert_eq!(event(), "request stream shutting down");
+    }
+    assert_eq!(event(), "released");
+    assert!(server.0.wait().unwrap().success());
+}

@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 postgres = { version = "0.19", optional = true, features = ["with-serde_json-1"] }
 base64 = { version="0.22", optional=true }
+http-body-util = { version="0.1", optional=true }
 futures-util = { version="0.3", optional=true, default-features=false, features=["std"] }
 num-bigint = "0.4"
 num-rational = "0.4"
@@ -22,7 +23,7 @@ tokio = { version = "1", optional = true, features = ["rt", "signal", "sync", "t
 
 [features]
 postgres = ["sqlite","dep:postgres"]
-swiftapi = ["dep:base64", "dep:futures-util", "dep:axum", "dep:tokio", "dep:tower-http", "dep:tokio-util"]
+swiftapi = ["dep:http-body-util", "dep:base64", "dep:futures-util", "dep:axum", "dep:tokio", "dep:tower-http", "dep:tokio-util"]
 sqlite = ["swiftapi", "dep:rusqlite"]
 
 [dependencies.rusqlite]

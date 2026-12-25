@@ -1,0 +1,38 @@
+Use "std:SwiftAPI" as web.
+
+Function receive using request.
+    Let stream be field body of request.
+    Let first be call readChunk from web with stream.
+    If not (call succeeded with first).
+        Return new Response from web with 400, "input failed".
+    End if.
+    Print "paused".
+    Let next be call readChunk from web with stream.
+    If not (call succeeded with next).
+        Let again be call readChunk from web with stream.
+        If next is not equal to again.
+            Return new Response from web with 500, "terminal changed".
+        End if.
+        Print call errorMessage with (call unwrap with next).
+        Return new Response from web with 400, (call errorMessage with (call unwrap with next)).
+    End if.
+    Return "received".
+End function.
+
+Function factory using context.
+    Return field state of context.
+End function.
+
+Function release using resource.
+    Print "released".
+End function.
+
+Function ready using request.
+    Return field shared of field services of request.
+End function.
+
+Let service be new Service from web with "shared", "application", empty list, (call callback from web with factory), (call callback from web with release).
+Let upload be call route from web with "POST", "/upload", receive, (new IncomingStream from web with 1, 1024).
+Let probe be call route from web with "GET", "/ready", ready.
+Let check be new With from web with probe, (list of "shared").
+Call serve from web with (list of service, upload, check), 0, "ready".

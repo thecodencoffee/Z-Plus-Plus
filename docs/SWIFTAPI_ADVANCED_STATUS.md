@@ -9,9 +9,9 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Subsystem | Current implementation and source | Missing acceptance conditions | State |
 | --- | --- | --- | --- |
 | Compiler and routes | `compiler/swift/graph.rs` follows straight-line registrations with bounded visits. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Call graph, fixed-point summaries, branch-sensitive route effects and module-spanning proof. Runtime validation remains required for dynamic paths. | Partial |
-| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Streaming multipart extraction, independent callback scheduling for slow consumers, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
+| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Streaming multipart extraction, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Interprocedural static analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
-| Native async/await | The server uses Tokio and serialized synchronous Z++ callbacks. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
+| Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration history and drift detection, bounded pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | Complete operational widget catalog, keyed reconciliation, lifecycle cleanup and audited accessibility. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Structured values, derived data dependency graph, generalized validated payloads, state versions and out-of-order handling. | Partial |
@@ -49,8 +49,7 @@ uses a paused client and observes compiled Z++ process a chunk before the
 client sends the rest. It also covers binary data, chunked transfer encoding,
 empty input, size rejection, and premature disconnect. The stream has a
 one-slot queue and 16 KiB maximum application chunk. Transport framing can
-retain additional memory. This is synchronous Z++ code and slow readers still
-occupy the single callback worker, so request streaming remains **partial**.
+retain additional memory. The original implementation used one worker. See the concurrency update below.
 
 For this change, `cargo fmt --check`,
 `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`,
@@ -61,7 +60,24 @@ the SQLite-enabled runtime, all nine native SwiftAPI tests passed with
 swiftapi_native -- --ignored --test-threads=1`. These are Linux results.
 Windows acceptance and allocation-pressure measurement were not performed.
 
-Next engineering operation: provide isolated, bounded execution slots for
-streaming callbacks after verifying runtime concurrency invariants, then add
-resource-pressure and shutdown tests. Native async syntax must first go
-through the accepted-language approval process in `AGENTS.md`.
+## Bounded callback execution
+
+The original runtime timed out waiting for a second paused upload in
+`concurrent_streams_are_bounded_and_shutdown_releases_readers`. With
+`scheduler.rs`, three paused uploads reached compiled handlers, a fourth
+received 503, and an independent GET resolved an application dependency.
+The test reuses a released slot and verifies that shutdown wakes all three
+readers before the application release callback. It also exercises invalid
+chunk framing and an oversized chunked request. Runtime tests check repeated
+terminal reads and cancellation while blocked.
+
+On Linux x86-64 with LLVM 22, the native suite passed all ten tests including
+the original nine. Run the native command above with `--nocapture` for the
+pressure sample. One debug run measured 8,680 KiB RSS and two threads at idle,
+8,832 KiB and five threads with three paused uploads, and 9,156 KiB and five
+threads after 128 GETs across eight clients in 107 ms. These are whole-process
+samples including transport and allocator effects. They do not establish
+per-request memory or a throughput guarantee. Additional pressure, timeout,
+database contention and cancellation coverage remains open. Running native
+code cannot be forcibly interrupted. Windows MSVC and PowerShell acceptance
+remain unverified on this Linux system.

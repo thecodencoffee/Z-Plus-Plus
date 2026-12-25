@@ -1,4 +1,4 @@
-//! HTTP extraction, request admission, and serialized native dispatch.
+//! HTTP extraction, request admission, and bounded native dispatch.
 use super::*;
 use axum::{
     extract::{FromRequest, Request},
@@ -17,8 +17,7 @@ pub(super) struct Dispatch {
     pub state: Arc<Value>,
     pub integers: Arc<Vec<String>>,
     pub model: Option<Arc<Value>>,
-    pub slots: Arc<Semaphore>,
-    pub worker: Arc<Semaphore>,
+    pub scheduler: scheduler::Scheduler,
 }
 
 pub(super) async fn observe(req: Request, next: Next) -> Response {
@@ -49,7 +48,11 @@ enum Payload {
     Form(HashMap<String, String>),
     File(Arc<Value>),
 }
-async fn body(req: Request, prototype: &Value) -> Result<Payload, Response> {
+async fn body(
+    req: Request,
+    prototype: &Value,
+    scheduler: &scheduler::Scheduler,
+) -> Result<Payload, Response> {
     if let Data::Record(n, f) = &prototype.data {
         if n == "!swift:IncomingStream" {
             let (chunk, total) = input::limits(prototype)
@@ -58,6 +61,7 @@ async fn body(req: Request, prototype: &Value) -> Result<Payload, Response> {
                 req.into_body(),
                 chunk,
                 total,
+                scheduler.shutdown_signal(),
             )));
         }
         if n == "!swift:Form" {
@@ -163,7 +167,7 @@ impl Dispatch {
         query: HashMap<String, String>,
         req: Request,
     ) -> Response {
-        let Ok(slot) = self.slots.try_acquire_owned() else {
+        let Some(admission) = self.scheduler.admit() else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
         let mut args = vec![];
@@ -200,11 +204,14 @@ impl Dispatch {
         let payload = if let Some(prototype) = &self.model {
             let result = if matches!(&prototype.data, Data::Record(n, _) if n == "!swift:IncomingStream")
             {
-                body(req, prototype).await
+                body(req, prototype, &self.scheduler).await
             } else {
-                tokio::time::timeout(Duration::from_secs(15), body(req, prototype))
-                    .await
-                    .unwrap_or_else(|_| Err(StatusCode::REQUEST_TIMEOUT.into_response()))
+                tokio::time::timeout(
+                    Duration::from_secs(15),
+                    body(req, prototype, &self.scheduler),
+                )
+                .await
+                .unwrap_or_else(|_| Err(StatusCode::REQUEST_TIMEOUT.into_response()))
             };
             match result {
                 Ok(v) => v,
@@ -213,14 +220,28 @@ impl Dispatch {
         } else {
             Payload::Empty
         };
-        let permit = self
-            .worker
-            .clone()
-            .acquire_owned()
-            .await
-            .expect("worker remains open");
-        tokio::task::spawn_blocking(move || {
-            let _guard = permit;
+        let reader = if matches!(payload, Payload::Stream(_)) {
+            let Some(reader) = self.scheduler.reader() else {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            };
+            Some(reader)
+        } else {
+            None
+        };
+        let Ok(permit) = self.scheduler.worker.clone().acquire_owned().await else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        // Dropping the HTTP future must wake a blocked reader, but must not
+        // release native capacity while the blocking closure still owns it.
+        let cancel = match &payload {
+            Payload::Stream(value) => Some(input::CancelOnDrop(value.clone())),
+            _ => None,
+        };
+        let job = tokio::task::spawn_blocking(move || {
+            let _guards = (permit, reader);
+            if self.scheduler.worker.is_closed() {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
             let query = if let Some(q) = &self.contract.query {
                 match model::decode(q, &model::fields_json(q, query), vec!["query".into()]) {
                     Ok(v) => v,
@@ -271,10 +292,16 @@ impl Dispatch {
                 .get()
                 .expect("initialized before serving")
                 .dispatch(self.handler, request, &self.contract);
-            stream::attach(response, self.worker, slot, self.contract.on_stream)
-        })
-        .await
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+            stream::attach(
+                response,
+                self.scheduler.worker,
+                admission,
+                self.contract.on_stream,
+            )
+        });
+        let result = job.await;
+        drop(cancel);
+        result.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
     }
 }
 

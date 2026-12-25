@@ -205,7 +205,17 @@ fn decimal(s: &str) -> Option<BigRational> {
     }
     Some(BigRational::new(n, BigInt::from(10u8).pow(b.len() as u32)))
 }
+// Keep individual language file operations coherent across callback threads.
+// This does not turn separate read/modify/write calls into a transaction.
+static FILE_IO: Mutex<()> = Mutex::new(());
+
+fn write_text(path: &str, data: &str) -> io::Result<()> {
+    let _guard = FILE_IO.lock().unwrap();
+    std::fs::write(path, data)
+}
+
 fn read_text(path: &str) -> Result<String, String> {
+    let _guard = FILE_IO.lock().unwrap();
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut bytes = Vec::new();
     file.take((MAX_BYTES + 1) as u64)
@@ -542,7 +552,7 @@ pub unsafe extern "C" fn z_builtin(
             Ok(text) => Data::Outcome(true, make(Data::Text(text), line)),
             Err(error) => Data::Outcome(false, make(Data::Error("ReadError".into(), error), line)),
         },
-        Builtin::WriteResult => match std::fs::write(text(v(0), line), text(v(1), line)) {
+        Builtin::WriteResult => match write_text(text(v(0), line), text(v(1), line)) {
             Ok(()) => Data::Outcome(true, make(Data::Nothing, line)),
             Err(error) => Data::Outcome(
                 false,
@@ -658,20 +668,13 @@ pub unsafe extern "C" fn z_builtin(
         }
         Builtin::Read => {
             let path = text(v(0), line);
-            let file = std::fs::File::open(path)
-                .unwrap_or_else(|e| fail(line, format!("cannot read {path}: {e}")));
-            let mut bytes = Vec::new();
-            file.take((MAX_BYTES + 1) as u64)
-                .read_to_end(&mut bytes)
-                .unwrap_or_else(|e| fail(line, e));
-            if bytes.len() > MAX_BYTES {
-                fail(line, "file exceeds 16 MiB");
-            }
-            Data::Text(String::from_utf8(bytes).unwrap_or_else(|_| fail(line, "file is not UTF-8")))
+            Data::Text(
+                read_text(path).unwrap_or_else(|e| fail(line, format!("cannot read {path}: {e}"))),
+            )
         }
         Builtin::Write => {
             let path = text(v(0), line);
-            std::fs::write(path, text(v(1), line))
+            write_text(path, text(v(1), line))
                 .unwrap_or_else(|e| fail(line, format!("cannot write {path}: {e}")));
             Data::Nothing
         }

@@ -94,6 +94,9 @@ fn run(db: &mut Client, name: &str, q: Query) -> Result<Rows, u16> {
         .map(|r| Ok((r.try_get(0).map_err(err)?, r.try_get(1).map_err(err)?)))
         .collect()
 }
+// Opening stores inside a callback must not create unlimited driver threads.
+static CONNECTIONS: Semaphore = Semaphore::const_new(32);
+
 impl Database {
     pub fn open(name: &str, prototype: Arc<Value>) -> Result<Store, String> {
         let schema = model::schema(&prototype)?;
@@ -106,9 +109,13 @@ impl Database {
         let name = name.to_owned();
         let (sender, rx) = sync_channel::<Job>(1);
         let (startup, ready) = sync_channel(1);
+        let capacity = CONNECTIONS
+            .try_acquire()
+            .map_err(|_| "PostgreSQL connection limit reached")?;
         let worker = std::thread::Builder::new()
             .name("swift-postgres".into())
             .spawn(move || {
+                let _capacity = capacity;
                 let mut db = match connect(&name, &schema) {
                     Ok(db) => db,
                     Err(e) => {

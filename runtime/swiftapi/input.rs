@@ -4,18 +4,52 @@
 use super::*;
 use axum::body::{Body, Bytes};
 use futures_util::StreamExt;
-use std::sync::{
-    Mutex,
-    atomic::{AtomicBool, Ordering},
-};
-use std::time::Duration;
-use tokio::sync::mpsc;
+use std::{error::Error, io, sync::Mutex, time::Duration};
+use tokio::sync::{mpsc, watch};
+
+type End = Result<(), &'static str>;
 
 #[derive(Debug)]
 pub(crate) struct Incoming {
-    receiver: Mutex<mpsc::Receiver<Result<Bytes, String>>>,
+    receiver: Mutex<mpsc::Receiver<Bytes>>,
     abort: tokio::task::AbortHandle,
-    cancelled: AtomicBool,
+    // Separate from the reader lock so cancellation can wake blocking_recv.
+    terminal: Arc<Mutex<Option<End>>>,
+}
+
+pub(super) struct CancelOnDrop(pub Arc<Value>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        if let Data::Incoming(stream) = &self.0.data {
+            stream.cancel();
+        }
+    }
+}
+
+impl Incoming {
+    fn cancel(&self) {
+        self.terminal
+            .lock()
+            .unwrap()
+            .get_or_insert(Err("stream cancelled"));
+        self.abort.abort();
+    }
+
+    fn read(&self) -> Result<Option<Bytes>, &'static str> {
+        let mut receiver = self.receiver.lock().map_err(|_| "stream unavailable")?;
+        let next = receiver.blocking_recv();
+        let mut terminal = self.terminal.lock().map_err(|_| "stream unavailable")?;
+        match *terminal {
+            Some(Err(reason)) => Err(reason),
+            Some(Ok(())) => Ok(None),
+            None if next.is_some() => Ok(next),
+            None => {
+                *terminal = Some(Err("request stream interrupted"));
+                Err("request stream interrupted")
+            }
+        }
+    }
 }
 impl PartialEq for Incoming {
     fn eq(&self, other: &Self) -> bool {
@@ -47,48 +81,84 @@ pub(super) fn limits(v: &Value) -> Result<(usize, usize), String> {
     Ok((chunk, total))
 }
 
-pub(super) fn create(body: Body, chunk: usize, total: usize) -> Arc<Value> {
-    let (send, receiver) = mpsc::channel(1);
-    let task = tokio::spawn(async move {
-        let mut input = body.into_data_stream();
-        let mut count = 0usize;
-        loop {
-            let next = tokio::time::timeout(Duration::from_secs(15), input.next()).await;
-            let bytes = match next {
-                Ok(Some(Ok(bytes))) => bytes,
-                Ok(Some(Err(_))) => {
-                    let _ = send
-                        .send(Err("client disconnected or invalid body".into()))
-                        .await;
-                    break;
-                }
-                Ok(None) => break,
-                Err(_) => {
-                    let _ = send.send(Err("request stream timed out".into())).await;
-                    break;
-                }
-            };
-            count = match count.checked_add(bytes.len()) {
-                Some(n) if n <= total => n,
-                _ => {
-                    let _ = send
-                        .send(Err("request stream size limit exceeded".into()))
-                        .await;
-                    break;
-                }
-            };
-            for piece in bytes.chunks(chunk) {
-                if send.send(Ok(Bytes::copy_from_slice(piece))).await.is_err() {
-                    return;
-                }
-            }
+fn classify(error: &axum::Error) -> &'static str {
+    let mut cause: &(dyn Error + 'static) = error;
+    loop {
+        if cause.is::<http_body_util::LengthLimitError>() {
+            return "request stream size limit exceeded";
         }
+        if let Some(io) = cause.downcast_ref::<io::Error>() {
+            return match io.kind() {
+                io::ErrorKind::UnexpectedEof
+                | io::ErrorKind::ConnectionReset
+                | io::ErrorKind::ConnectionAborted
+                | io::ErrorKind::BrokenPipe => "client disconnected",
+                io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
+                    "malformed request framing"
+                }
+                _ => "request transport failure",
+            };
+        }
+        let Some(next) = cause.source() else {
+            return "request transport failure";
+        };
+        cause = next;
+    }
+}
+
+async fn pump(body: Body, chunk: usize, total: usize, send: &mpsc::Sender<Bytes>) -> End {
+    let mut input = body.into_data_stream();
+    let mut count = 0usize;
+    loop {
+        // Reserve before polling the next frame. A full queue must stop reads
+        // and must not consume the network inactivity budget.
+        let mut permit = send.reserve().await.map_err(|_| "stream cancelled")?;
+        let frame = tokio::time::timeout(Duration::from_secs(15), input.next())
+            .await
+            .map_err(|_| "request stream timed out")?;
+        let Some(frame) = frame else { return Ok(()) };
+        let mut bytes = frame.map_err(|e| classify(&e))?;
+        count = count
+            .checked_add(bytes.len())
+            .filter(|n| *n <= total)
+            .ok_or("request stream size limit exceeded")?;
+        if bytes.is_empty() {
+            continue;
+        }
+        loop {
+            permit.send(bytes.split_to(chunk.min(bytes.len())));
+            if bytes.is_empty() {
+                break;
+            }
+            permit = send.reserve().await.map_err(|_| "stream cancelled")?;
+        }
+    }
+}
+
+pub(super) fn create(
+    body: Body,
+    chunk: usize,
+    total: usize,
+    mut stop: watch::Receiver<bool>,
+) -> Arc<Value> {
+    let (send, receiver) = mpsc::channel(1);
+    let terminal = Arc::new(Mutex::new(None));
+    let result = terminal.clone();
+    let task = tokio::spawn(async move {
+        let end = tokio::select! {
+            biased;
+            _ = stop.wait_for(|stopping| *stopping) => Err("request stream shutting down"),
+            result = tokio::time::timeout(Duration::from_secs(60), pump(body, chunk, total, &send)) =>
+                result.unwrap_or(Err("request stream deadline exceeded")),
+        };
+        result.lock().unwrap().get_or_insert(end);
+        drop(send);
     });
     make(
         Data::Incoming(Incoming {
             receiver: Mutex::new(receiver),
             abort: task.abort_handle(),
-            cancelled: AtomicBool::new(false),
+            terminal,
         }),
         0,
     )
@@ -116,19 +186,10 @@ unsafe extern "C" fn z_swift_input_v1(
             let Data::Incoming(stream) = &value(a).data else {
                 return failure("expected request stream");
             };
-            if stream.cancelled.load(Ordering::Acquire) {
-                return failure("stream cancelled");
-            }
-            let Ok(mut receiver) = stream.receiver.lock() else {
-                return failure("stream unavailable");
-            };
-            match receiver.blocking_recv() {
-                Some(Ok(bytes)) => success(make(Data::Bytes(bytes.to_vec()), 0)),
-                Some(Err(reason)) => {
-                    stream.cancelled.store(true, Ordering::Release);
-                    failure(&reason)
-                }
-                None => success(make(Data::Nothing, 0)),
+            match stream.read() {
+                Ok(Some(bytes)) => success(make(Data::Bytes(bytes.to_vec()), 0)),
+                Ok(None) => success(make(Data::Nothing, 0)),
+                Err(reason) => failure(reason),
             }
         }
         1 => match &value(a).data {
@@ -154,10 +215,88 @@ unsafe extern "C" fn z_swift_input_v1(
             let Data::Incoming(stream) = &value(a).data else {
                 return failure("expected request stream");
             };
-            stream.cancelled.store(true, Ordering::Release);
-            stream.abort.abort();
+            stream.cancel();
             success(make(Data::Nothing, 0))
         }
         _ => failure("unknown request stream operation"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cancellation_wakes_blocked_reader_and_retains_terminal_error() {
+        let (_send, receive) = mpsc::channel::<Result<Bytes, io::Error>>(1);
+        let body = Body::from_stream(futures_util::stream::unfold(receive, |mut rx| async move {
+            rx.recv().await.map(|item| (item, rx))
+        }));
+        let (_stop, closing) = watch::channel(false);
+        let value = create(body, 4, 16, closing);
+        let Data::Incoming(stream) = &value.data else {
+            unreachable!()
+        };
+        let reader = value.clone();
+        let task = tokio::task::spawn_blocking(move || {
+            let Data::Incoming(stream) = &reader.data else {
+                unreachable!()
+            };
+            stream.read()
+        });
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while stream.receiver.try_lock().is_ok() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        stream.cancel();
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(2), task)
+                .await
+                .unwrap()
+                .unwrap(),
+            Err("stream cancelled")
+        );
+        assert_eq!(
+            tokio::task::spawn_blocking(move || {
+                let Data::Incoming(stream) = &value.data else {
+                    unreachable!()
+                };
+                stream.read()
+            })
+            .await
+            .unwrap(),
+            Err("stream cancelled")
+        );
+    }
+
+    #[tokio::test]
+    async fn terminal_states_survive_repeated_reads_and_late_cancel() {
+        for (body, expected) in [
+            (Body::from("abc"), Ok(None)),
+            (
+                Body::from("abcd"),
+                Err("request stream size limit exceeded"),
+            ),
+        ] {
+            let (_stop, closing) = watch::channel(false);
+            let value = create(body, 2, 3, closing);
+            tokio::task::spawn_blocking(move || {
+                let Data::Incoming(stream) = &value.data else {
+                    unreachable!()
+                };
+                if expected.is_ok() {
+                    assert_eq!(stream.read().unwrap().unwrap(), "ab");
+                    assert_eq!(stream.read().unwrap().unwrap(), "c");
+                }
+                assert_eq!(stream.read(), expected);
+                stream.cancel();
+                assert_eq!(stream.read(), expected);
+            })
+            .await
+            .unwrap();
+        }
     }
 }
