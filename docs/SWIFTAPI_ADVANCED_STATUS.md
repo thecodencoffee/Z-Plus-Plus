@@ -15,7 +15,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | Complete operational widget catalog, keyed reconciliation, lifecycle cleanup and audited accessibility. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Structured values, derived data dependency graph, generalized validated payloads, state versions and out-of-order handling. | Partial |
-| Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Nested form layout and state, schema-aware generated clients, cancellation and error contracts. | Partial |
+| Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Nested form layout and state, static client types and broader client error and encoding coverage. | Partial |
 | Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Complete workspace coverage, richer type-directed completion and indexing during syntax errors. | Partial |
 | Distribution | `scripts/acceptance.ps1` is the Windows gate; Linux native and bundle tests exist. | Actual Windows MSVC execution, clean-machine package test and installation-path coverage. PowerShell is unavailable in this Linux environment. | Externally unverified |
 
@@ -149,3 +149,19 @@ passed diagnostics, references, rename, completion and native task execution.
 Discovery is capped and requires compilable projects for reference indexing.
 Field and alias rename, comprehensive expected-type completion, incremental
 diagnostics and full coverage of invalid workspaces remain open.
+
+## Generated clients
+
+The driver client command compiles and launches the source, reads its
+OpenAPI document and emits an ES module with schema validation, request
+encoding, response decoding, cancellation and deadlines. Server-only
+predicates and dynamically shaped responses remain runtime decisions.
+The module uses JavaScript safe integers and buffers responses.
+
+With the SQLite runtime and ZPP_LLC configured, `node scripts/swiftapi-client.cjs`
+passed on Linux with Node 24. It exercised contracts.z, renamed the search
+route in a temporary copy and regenerated the client, then tested the new
+route against the recompiled server. It also tested catalog.z typed paths.
+The script covers JSON, multipart, binary uploads, local validation, server
+422 responses and pre-aborted calls. Static type declarations and broader
+deadline and transport failure tests remain open.

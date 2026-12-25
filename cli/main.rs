@@ -69,14 +69,14 @@ fn run() -> Result<u8, String> {
     }
     if args.is_empty() || args[0] == "--help" {
         println!(
-            "Z++\n  z++ new <directory> --template swiftapi\n  z++ bundle <file.z> <new-directory> [assets-directory]\n  z++ export-site <file.z> <paths.json> <new-directory>\n  z++ dev|test|docs|export|run [file.z]\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
+            "Z++\n  z++ new <directory> --template swiftapi\n  z++ bundle <file.z> <new-directory> [assets-directory]\n  z++ export-site <file.z> <paths.json> <new-directory>\n  z++ dev|test|docs|client|export|run [file.z]\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
         );
         return Ok(0);
     }
     if args.len() <= 2
         && matches!(
             args[0].to_str(),
-            Some("dev" | "test" | "docs" | "export" | "run")
+            Some("dev" | "test" | "docs" | "client" | "export" | "run")
         )
     {
         let source = args

@@ -248,13 +248,23 @@ pub fn command(mode: &str, source: &Path) -> Result<()> {
             return Err("export requires an HTML home page without live collections".into());
         }
         print!("{page}");
-    } else if mode == "docs" {
+    } else if matches!(mode, "docs" | "client") {
         let (status, doc) = get(&server, "/openapi.json")?;
         if status != 200 {
             return Err("missing OpenAPI document".into());
         }
         let doc: serde_json::Value = serde_json::from_str(&doc)?;
-        println!("{}", serde_json::to_string_pretty(&doc)?);
+        if mode == "client" {
+            // Serialize the JSON document as data, never as executable code.
+            let document = serde_json::to_string(&doc)?;
+            println!(
+                "export const contract = JSON.parse({});",
+                serde_json::to_string(&document)?
+            );
+            print!("{}", include_str!("client.mjs"));
+        } else {
+            println!("{}", serde_json::to_string_pretty(&doc)?);
+        }
     } else {
         let tests: Vec<serde_json::Value> =
             serde_json::from_slice(&fs::read(source.with_file_name("tests.json"))?)?;

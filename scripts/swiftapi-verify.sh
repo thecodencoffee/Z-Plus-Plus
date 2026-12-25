@@ -9,6 +9,7 @@ cargo test --locked --workspace --all-features
 cargo build --workspace --locked --features zpp-runtime/sqlite
 cargo test --locked --workspace --features zpp-runtime/sqlite -- --ignored
 bash scripts/swiftapi-cli.sh
+node scripts/swiftapi-client.cjs
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 target/debug/zpp-driver docs examples/swiftapi/contracts.z >"$dir/openapi.json"

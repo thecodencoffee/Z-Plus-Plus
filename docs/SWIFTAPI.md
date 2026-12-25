@@ -135,6 +135,7 @@ projects and disposable databases when testing. Only check is compile-only.
 | `z++ run` | Run the entry point |
 | `z++ dev` | Watch .z file timestamps under the entry directory. Rebuild before replacing the current server |
 | `z++ test` | Start on an ephemeral loopback port and check GET paths, status and optional text in tests.json next to the source |
+| `z++ client` | Print a JavaScript module generated from the running server contract |
 | `z++ docs` | Print the server's OpenAPI document as JSON |
 | `z++ export` | Print HTML from GET /. Live collections, forms and event endpoints are excluded. Linked pages and backend routes are separate |
 
@@ -142,6 +143,30 @@ Dev skips hidden directories, target, node_modules and symlinks. A build
 error leaves the old process running. A failed launch after a successful build
 leaves the watcher running. In-memory state resets after each restart. The
 supervisor allows five seconds before forcibly stopping its child.
+
+## Generated HTTP client
+
+Run `z++ client examples/swiftapi/contracts.z > client.mjs` to build the
+application and retrieve its effective OpenAPI document. Generation executes
+startup hooks. Use a trusted project. The generated ES module exports the
+contract, createClient and SwiftAPIError. It requires a browser or a Node
+runtime with fetch, Blob and FormData.
+
+```js
+import { createClient } from "./client.mjs"
+const request = createClient("http://127.0.0.1:8000")
+const result = await request("GET", "/v1/search", {query: {page: 2}})
+```
+
+Use the documented path template and supply params, query, body, contentType,
+signal and timeoutMs as needed. The client validates schema-visible input
+and declared JSON output. It accepts safe JavaScript integers, JSON values,
+URL-encoded scalar fields, multipart fields and binary Blob or Uint8Array
+values. The default deadline is 12 seconds. HTTP errors include status and
+decoded detail. Other error kinds include validation, cancelled, timeout,
+decode and transport. Server-only predicates still run on the server.
+Where an output prototype is absent, decoding follows the response media
+type. The client buffers responses. Regenerate after contract changes.
 
 ## Contracts and grouping
 
