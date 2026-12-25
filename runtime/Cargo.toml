@@ -10,6 +10,7 @@ path = "lib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+parking_lot = { version="0.12", optional=true }
 postgres = { version = "0.19", optional = true, features = ["with-serde_json-1"] }
 base64 = { version="0.22", optional=true }
 http-body-util = { version="0.1", optional=true }
@@ -24,7 +25,7 @@ tokio = { version = "1", optional = true, features = ["rt", "signal", "sync", "t
 [features]
 postgres = ["sqlite","dep:postgres"]
 swiftapi = ["dep:http-body-util", "dep:base64", "dep:futures-util", "dep:axum", "dep:tokio", "dep:tower-http", "dep:tokio-util"]
-sqlite = ["swiftapi", "dep:rusqlite"]
+sqlite = ["swiftapi", "dep:rusqlite", "dep:parking_lot"]
 
 [dependencies.rusqlite]
 version = "0.37"

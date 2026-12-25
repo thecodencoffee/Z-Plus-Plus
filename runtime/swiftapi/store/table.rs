@@ -106,9 +106,14 @@ pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, Stri
     }
     let metadata = serde_json::json!({"model":schema,"references":refs}).to_string();
     let err = |e: rusqlite::Error| e.to_string();
-    let mut db = Connection::open(path).map_err(err)?;
-    db.pragma_update(None, "foreign_keys", true).map_err(err)?;
-    let tx = db.transaction().map_err(err)?;
+    let mut db = connect(path)?;
+    db.db
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(err)?;
+    let tx = db
+        .db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS swift_tables(name TEXT PRIMARY KEY,model TEXT NOT NULL)",
     )
@@ -121,6 +126,10 @@ pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, Stri
         )
         .optional()
         .map_err(err)?;
+    let definition = format!(
+        "CREATE TABLE {table}(id INTEGER PRIMARY KEY AUTOINCREMENT, {}) STRICT",
+        definitions.join(",")
+    );
     if let Some(previous) = prior {
         if previous != metadata {
             return Err(format!("schema mismatch for table '{name}'"));
@@ -139,16 +148,62 @@ pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, Stri
                 return Err(format!("open referenced table '{parent}' first"));
             }
         }
-        tx.execute_batch(&format!(
-            "CREATE TABLE {table}(id INTEGER PRIMARY KEY AUTOINCREMENT, {}) STRICT",
-            definitions.join(",")
-        ))
-        .map_err(err)?;
+        tx.execute_batch(&definition).map_err(err)?;
         tx.execute(
             "INSERT INTO swift_tables VALUES(?1,?2)",
             params![name, metadata],
         )
         .map_err(err)?;
+    }
+    // The existing metadata describes the intended schema. Compare the
+    // actual SQLite definition too, including constraints and references.
+    let actual: Option<String> = tx
+        .query_row(
+            "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?1",
+            [&table],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    let extra: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE tbl_name=?1 AND type IN ('index','trigger'))",
+        [&table], |row| row.get(0),
+    ).map_err(err)?;
+    if actual.as_deref() != Some(&definition) || extra {
+        return Err(format!("schema drift for table '{name}'"));
+    }
+    for parent in refs.values() {
+        let exists: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
+                [format!("zpp_{parent}")],
+                |row| row.get(0),
+            )
+            .map_err(err)?;
+        if !exists {
+            return Err(format!("schema drift for referenced table '{parent}'"));
+        }
+    }
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS swift_table_history(
+        name TEXT NOT NULL, version INTEGER NOT NULL, model TEXT NOT NULL, definition TEXT NOT NULL,
+        PRIMARY KEY(name, version))",
+    )
+    .map_err(err)?;
+    let history: Option<(i64,String,String)> = tx.query_row(
+        "SELECT version,model,definition FROM swift_table_history WHERE name=?1 ORDER BY version DESC LIMIT 1",
+        [&name], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
+    ).optional().map_err(err)?;
+    match history {
+        None => {
+            tx.execute(
+                "INSERT INTO swift_table_history VALUES(?1,1,?2,?3)",
+                params![name, metadata, definition],
+            )
+            .map_err(err)?;
+        }
+        Some((1, prior, sql)) if prior == metadata && sql == definition => {}
+        _ => return Err(format!("schema drift in history for table '{name}'")),
     }
     tx.commit().map_err(err)?;
     let object = format!("json_object({})", pairs.join(","));
@@ -164,7 +219,64 @@ pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, Stri
         page: format!("SELECT id,{object} FROM {table} WHERE id>?1 ORDER BY id LIMIT ?2"),
     };
     Ok(Store {
-        backend: Backend::Sqlite(Box::new((Mutex::new(db), sql))),
+        backend: Backend::Sqlite(Box::new((parking_lot::Mutex::new(db), sql))),
         prototype: f[1].1.clone(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fields() -> Vec<(String, Arc<Value>)> {
+        vec![
+            ("name".into(), string("Tasks")),
+            (
+                "model".into(),
+                make(
+                    Data::Record("Task".into(), vec![("title".into(), string(""))]),
+                    0,
+                ),
+            ),
+            ("references".into(), make(Data::List(vec![]), 0)),
+        ]
+    }
+    #[test]
+    fn concurrent_initialization_records_one_baseline() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("shared.db");
+        let path = db.to_str().unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| drop(open(path, &fields()).unwrap()));
+            }
+        });
+        let db = Connection::open(path).unwrap();
+        let count: i64 = db
+            .query_row(
+                "SELECT count(*) FROM swift_table_history WHERE name='tasks' AND version=1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn rejects_physical_drift_with_intact_metadata() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (index, sql) in [
+            "ALTER TABLE zpp_tasks ADD COLUMN unexpected TEXT",
+            "CREATE UNIQUE INDEX extra ON zpp_tasks(title)",
+            "DROP TABLE zpp_tasks",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let db = tmp.path().join(format!("{index}.db"));
+            let path = db.to_str().unwrap();
+            drop(open(path, &fields()).unwrap());
+            Connection::open(path).unwrap().execute_batch(sql).unwrap();
+            assert!(open(path, &fields()).unwrap_err().contains("schema drift"));
+        }
+    }
 }

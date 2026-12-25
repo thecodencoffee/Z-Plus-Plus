@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Streaming multipart extraction, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
-| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration history and drift detection, bounded pooling and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | Complete operational widget catalog, keyed reconciliation, lifecycle cleanup and audited accessibility. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Structured values, derived data dependency graph, generalized validated payloads, state versions and out-of-order handling. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Nested form layout and state, schema-aware generated clients, cancellation and error contracts. | Partial |
@@ -100,3 +100,21 @@ The VS Code Linux extension host also ran `editor/vscode/test` with the
 debug LSP and driver. The missing-period diagnostic cleared after correction
 and the native run task exited zero. This exercises the existing extension
 workflow. Workspace references, rename and contextual completion remain open.
+
+## SQLite admission and physical schema checks
+
+Named tables now compare the generated DDL against sqlite_schema and reject
+unexpected indexes or triggers and missing referenced tables. An immediate
+transaction coordinates initialization and stores the first schema version
+in swift_table_history. A prior reopen accepted an externally added column.
+The new regression also checks a dropped table and an added unique index.
+This uses exact generated SQL, so externally reformatted definitions can
+also fail. No destructive correction runs.
+
+The SQLite feature limits open handles to 32 and uses a timed connection
+lock. This is a per-handle connection with a process cap. Reusable pooling
+and user-controlled transaction scopes remain open. The Linux SQLite store
+tests passed, including concurrent initialization and rollback. The native
+relations.z test checked eight concurrent inserts, distinct IDs and foreign
+key enforcement after reopening. The Chromium browser script passed for
+dashboard.z, tasks.z, contact.z and estimate.z with compiled Linux servers.

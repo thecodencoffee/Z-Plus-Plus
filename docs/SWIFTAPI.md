@@ -327,7 +327,18 @@ letter and contain up to 63 letters, digits and underscores. SQLite table
 names are prefixed with zpp_. Column names must be distinct ignoring case.
 The id column is reserved. A constraint conflict returns 409. The ordinary
 CRUD and batch operations work with these stores. Nested records belong in
-document stores. Named tables currently require a matching schema on reopen.
+document stores. Named tables require a matching schema on reopen.
+The runtime checks SQLite's stored CREATE TABLE definition, referenced table
+existence and unexpected indexes or triggers. An immediate transaction
+records version one in swift_table_history after validating the schema.
+Existing tables receive this baseline on their first successful reopen.
+Schema changes require a separate migration mechanism for named tables.
+
+The runtime allows 32 live SQLite connections per process. Each handle owns
+one connection. Opening beyond the limit fails through the existing openStore
+runtime error path. Operations wait up to five seconds for the handle and
+SQLite has a separate five-second busy timeout. Contention returns 503.
+A batch retains its connection for the entire transaction.
 
 For local PostgreSQL build with the optional feature.
 

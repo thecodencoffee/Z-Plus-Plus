@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 #[derive(Debug)]
 enum Backend {
-    Sqlite(Box<(Mutex<Connection>, table::Statements)>),
+    Sqlite(Box<(parking_lot::Mutex<SqliteConnection>, table::Statements)>),
     #[cfg(feature = "postgres")]
     Postgres(pg::Database),
 }
@@ -21,6 +21,28 @@ impl PartialEq for Store {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self, other)
     }
+}
+
+// Every open handle owns its connection permit until the connection drops.
+static CONNECTIONS: Semaphore = Semaphore::const_new(32);
+
+#[derive(Debug)]
+struct SqliteConnection {
+    db: Connection,
+    _capacity: tokio::sync::SemaphorePermit<'static>,
+}
+
+fn connect(path: &str) -> Result<SqliteConnection, String> {
+    let capacity = CONNECTIONS
+        .try_acquire()
+        .map_err(|_| "SQLite connection limit reached")?;
+    let db = Connection::open(path).map_err(|e| e.to_string())?;
+    db.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    Ok(SqliteConnection {
+        db,
+        _capacity: capacity,
+    })
 }
 
 impl Store {
@@ -52,8 +74,11 @@ impl Store {
             _ => (prototype, None),
         };
         let schema = model::schema(&prototype)?.to_string();
-        let mut db = Connection::open(path).map_err(|e| e.to_string())?;
-        let tx = db.transaction().map_err(|e| e.to_string())?;
+        let mut db = connect(path)?;
+        let tx = db
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS swift_schema(version INTEGER PRIMARY KEY, model TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS swift_records(id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);").map_err(|e|e.to_string())?;
         let saved: Option<(i64, String)> = tx
@@ -126,7 +151,10 @@ impl Store {
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(Self {
-            backend: Backend::Sqlite(Box::new((Mutex::new(db), table::Statements::default()))),
+            backend: Backend::Sqlite(Box::new((
+                parking_lot::Mutex::new(db),
+                table::Statements::default(),
+            ))),
             prototype,
         })
     }
@@ -161,13 +189,14 @@ impl Store {
             #[cfg(feature = "postgres")]
             Backend::Postgres(pg) => return pg.execute(self, op, a, b),
         };
-        let mut conn = db.lock().map_err(|_| 500u16)?;
-        let db_error = |e: rusqlite::Error| {
-            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
-                409u16
-            } else {
-                500u16
-            }
+        let mut lease = db
+            .try_lock_for(std::time::Duration::from_secs(5))
+            .ok_or(503u16)?;
+        let conn = &mut lease.db;
+        let db_error = |e: rusqlite::Error| match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::ConstraintViolation) => 409u16,
+            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => 503u16,
+            _ => 500u16,
         };
         let id = || match &a.data {
             Data::Number(n) if n.is_integer() => n.to_integer().to_i64().ok_or(422u16),
@@ -282,6 +311,7 @@ unsafe extern "C" fn z_swift_store_v1(
                 404 => "Not found",
                 409 => "Record conflicts with a database constraint",
                 422 => "Invalid record",
+                503 => "Storage busy",
                 _ => "Storage error",
             }),
         )

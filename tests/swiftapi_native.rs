@@ -848,6 +848,23 @@ fn relational_storage() {
             serde_json::json!([{"id":1,"value":{"projectId":1,"title":"O'Brien","done":false}}])
         );
         request(addr, "DELETE", "/projects/1", "", 409);
+        if !first {
+            std::thread::scope(|scope| {
+                for index in 0..8 {
+                    scope.spawn(move || {
+                        let body = format!(r#"{{"projectId":1,"title":"Task {index}"}}"#);
+                        request(addr, "POST", "/tasks", &body, 201);
+                    });
+                }
+            });
+            let rows: serde_json::Value =
+                serde_json::from_str(&request(addr, "GET", "/tasks", "", 200)).unwrap();
+            let tasks = rows.as_array().unwrap();
+            assert_eq!(tasks.len(), 9);
+            for (index, task) in tasks.iter().enumerate() {
+                assert_eq!(task["id"], index + 1);
+            }
+        }
     }
 }
 
