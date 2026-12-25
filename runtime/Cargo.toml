@@ -31,7 +31,7 @@ swiftapi = ["dep:httparse", "dep:memchr", "dep:multer", "dep:http-body-util", "d
 sqlite = ["swiftapi", "dep:rusqlite", "dep:parking_lot"]
 
 [dependencies.rusqlite]
-version = "0.37"
+version = "0.44"
 features = ["bundled"]
 optional = true
 
