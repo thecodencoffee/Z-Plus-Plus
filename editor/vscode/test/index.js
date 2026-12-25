@@ -33,6 +33,13 @@ exports.run = async function () {
   await vscode.workspace.applyEdit(edit);
   await doc.save();
   await waitFor(() => vscode.languages.getDiagnostics(doc.uri).length === 0, 'diagnostics clear after correction');
+  const site = new vscode.Position(2, 8);
+  const refs = await vscode.commands.executeCommand('vscode.executeReferenceProvider', doc.uri, site);
+  assert.equal(refs.length, 2);
+  const rename = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', doc.uri, site, 'total');
+  assert.equal(rename.get(doc.uri).length, 2);
+  const choices = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, site);
+  assert(choices.items.some(item => item.label === 'amount'));
   const manifest = extension.packageJSON;
   assert.deepEqual(manifest.contributes.languages[0].aliases, ['Z++']);
   assert.equal(manifest.contributes.languages[0].icon.dark, './icons/red-z.svg');

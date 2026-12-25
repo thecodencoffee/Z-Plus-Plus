@@ -4,6 +4,25 @@ use std::collections::HashMap;
 #[derive(Debug)]
 pub struct Module {
     pub functions: Vec<Function>,
+    pub bindings: Vec<Binding>,
+}
+
+#[derive(Debug)]
+pub struct Binding {
+    pub name: String,
+    pub span: Span,
+    pub declaration: Span,
+    pub kind: BindingKind,
+    pub visible: Option<Span>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BindingKind {
+    Local,
+    Parameter,
+    Function,
+    Structure,
+    Export,
 }
 #[derive(Debug)]
 pub struct Function {
@@ -121,6 +140,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
             end: 0,
         });
     let mut functions = Vec::new();
+    let mut bindings = Vec::new();
     let mut resolve = Resolver::new(&names, &structures, false);
     match resolve.block(&program.statements, false) {
         Ok(body) => functions.push(Function {
@@ -132,11 +152,14 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
         }),
         Err(e) => errors.push(e),
     }
+    bindings.extend(resolve.bindings.into_inner());
     for function in &program.functions {
         let mut r = Resolver::new(&names, &structures, true);
         for parameter in &function.parameters {
-            if let Err(e) = r.declare(parameter, function.span) {
+            if let Err(e) = r.declare(parameter, function.span, BindingKind::Parameter) {
                 errors.push(e);
+            } else {
+                r.bindings.get_mut().last_mut().unwrap().visible = Some(function.span);
             }
         }
         match r.block(&function.body, false) {
@@ -149,6 +172,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
             }),
             Err(e) => errors.push(e),
         }
+        bindings.extend(r.bindings.into_inner());
     }
     if errors.is_empty()
         && let Err(e) = crate::swift::graph::check(program, &functions)
@@ -156,7 +180,31 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
         errors.push(e);
     }
     if errors.is_empty() {
-        Ok(Module { functions })
+        let mut declarations = HashMap::new();
+        for f in &program.functions {
+            declarations.insert(&f.name, (f.span, BindingKind::Function));
+        }
+        for structure in &program.structures {
+            declarations.insert(&structure.name, (structure.span, BindingKind::Structure));
+        }
+        for (name, (span, kind)) in &declarations {
+            bindings.push(Binding {
+                name: (*name).clone(),
+                span: *span,
+                declaration: *span,
+                kind: *kind,
+                visible: None,
+            });
+        }
+        for binding in &mut bindings {
+            if matches!(binding.kind, BindingKind::Function | BindingKind::Structure) {
+                binding.declaration = declarations[&binding.name].0;
+            }
+        }
+        Ok(Module {
+            functions,
+            bindings,
+        })
     } else {
         Err(errors)
     }
@@ -164,7 +212,8 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
 struct Resolver<'a> {
     structures: &'a HashMap<String, Vec<String>>,
     functions: &'a HashMap<String, (usize, usize)>,
-    scopes: Vec<HashMap<String, usize>>,
+    scopes: Vec<HashMap<String, (usize, Span, BindingKind)>>,
+    bindings: std::cell::RefCell<Vec<Binding>>,
     slots: usize,
     in_function: bool,
     loops: usize,
@@ -179,19 +228,29 @@ impl<'a> Resolver<'a> {
             structures,
             functions,
             scopes: vec![HashMap::new()],
+            bindings: Default::default(),
             slots: 0,
             in_function,
             loops: 0,
         }
     }
     fn lookup(&self, name: &str, span: Span) -> Result<usize, Diagnostic> {
-        self.scopes
+        let (slot, declaration, kind) = self
+            .scopes
             .iter()
             .rev()
             .find_map(|s| s.get(name).copied())
-            .ok_or_else(|| Diagnostic::new("Z2001", format!("unknown variable '{name}'"), span))
+            .ok_or_else(|| Diagnostic::new("Z2001", format!("unknown variable '{name}'"), span))?;
+        self.bindings.borrow_mut().push(Binding {
+            name: name.into(),
+            span,
+            declaration,
+            kind,
+            visible: None,
+        });
+        Ok(slot)
     }
-    fn declare(&mut self, name: &str, span: Span) -> Result<usize, Diagnostic> {
+    fn declare(&mut self, name: &str, span: Span, kind: BindingKind) -> Result<usize, Diagnostic> {
         let scope = self.scopes.last_mut().unwrap();
         if scope.contains_key(name) {
             return Err(Diagnostic::new(
@@ -202,7 +261,14 @@ impl<'a> Resolver<'a> {
         }
         let slot = self.slots;
         self.slots += 1;
-        scope.insert(name.into(), slot);
+        scope.insert(name.into(), (slot, span, kind));
+        self.bindings.borrow_mut().push(Binding {
+            name: name.into(),
+            span,
+            declaration: span,
+            kind,
+            visible: None,
+        });
         Ok(slot)
     }
     fn block(&mut self, body: &[ast::Statement], nested: bool) -> Result<Block, Diagnostic> {
@@ -210,6 +276,7 @@ impl<'a> Resolver<'a> {
             self.scopes.push(HashMap::new());
         }
         let mut statements = Vec::new();
+        let end = body.last().map_or(0, |s| s.span.end);
         let mut locals = Vec::new();
         for statement in body {
             let span = statement.span;
@@ -221,7 +288,12 @@ impl<'a> Resolver<'a> {
                 }),
                 ast::StatementKind::Let(name, expr) => {
                     let expr = self.expr(expr)?;
-                    let slot = self.declare(name, span)?;
+                    let slot = self.declare(name, span, BindingKind::Local)?;
+                    self.bindings.get_mut().last_mut().unwrap().visible = Some(Span {
+                        source: span.source,
+                        start: span.end,
+                        end,
+                    });
                     locals.push(slot);
                     StatementKind::Store(slot, expr)
                 }
@@ -266,7 +338,12 @@ impl<'a> Resolver<'a> {
                     let iterator = self.slots;
                     self.slots += 1;
                     self.scopes.push(HashMap::new());
-                    let item = self.declare(name, span)?;
+                    let item = self.declare(name, span, BindingKind::Local)?;
+                    self.bindings.get_mut().last_mut().unwrap().visible = Some(Span {
+                        source: span.source,
+                        start: collection.span.end,
+                        end: span.end,
+                    });
                     self.loops += 1;
                     let mut body = self.block(body, false)?;
                     self.loops -= 1;
@@ -313,6 +390,15 @@ impl<'a> Resolver<'a> {
         }
         Ok(Block { statements, locals })
     }
+    fn reference(&self, name: &str, span: Span, kind: BindingKind) {
+        self.bindings.borrow_mut().push(Binding {
+            name: name.into(),
+            span,
+            declaration: span,
+            kind,
+            visible: None,
+        });
+    }
     fn expr(&self, e: &ast::Expr) -> Result<Expr, Diagnostic> {
         let kind = match &e.kind {
             ast::ExprKind::New(name, args) => {
@@ -336,6 +422,9 @@ impl<'a> Resolver<'a> {
                     ));
                 }
                 crate::swift::check_record(name, args)?;
+                if builtin.is_none() {
+                    self.reference(name, e.span, BindingKind::Structure);
+                }
                 ExprKind::Call(
                     Callee::Builtin(Builtin::Record),
                     vec![
@@ -441,6 +530,7 @@ impl<'a> Resolver<'a> {
                     ] = args.as_slice()
                         && let Some(&(id, 1)) = self.functions.get(n)
                     {
+                        self.reference(n, args[0].span, BindingKind::Function);
                         return Ok(Expr {
                             kind: ExprKind::Call(Callee::Callback(id), vec![]),
                             span: e.span,
@@ -489,6 +579,7 @@ impl<'a> Resolver<'a> {
                             handler.span,
                         ));
                     };
+                    self.reference(n, handler.span, BindingKind::Function);
                     return Ok(Expr {
                         kind: ExprKind::Call(Callee::Route(id), {
                             let mut v = vec![self.expr(method)?, self.expr(path)?];
@@ -502,6 +593,7 @@ impl<'a> Resolver<'a> {
                 } else if let Some(b) = Builtin::from_name(name) {
                     (Callee::Builtin(b), b.arity())
                 } else if let Some((id, count)) = self.functions.get(name) {
+                    self.reference(name, e.span, BindingKind::Function);
                     (Callee::User(*id), *count)
                 } else {
                     return Err(Diagnostic::new(

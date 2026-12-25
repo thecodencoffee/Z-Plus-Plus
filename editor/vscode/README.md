@@ -7,5 +7,7 @@ Install the Z++ toolchain first. If it is not on PATH, configure `z-plus-plus.co
 Version 0.2 supports English variables, loops, functions, lists, modules, records,
 and explicit results. Diagnostics use the compiler's project loader, including
 unsaved open module buffers. The extension does not parse or execute source
-itself. The active file-icon theme may override language icons. Completion,
-rename, formatting, and debugging are not implemented.
+itself. The active file-icon theme may override language icons. Completion, definitions,
+references and rename use the language server. Rename checks the affected
+compilable projects before returning edits. Formatting and debugging are
+not implemented.

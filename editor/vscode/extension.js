@@ -17,7 +17,8 @@ async function activate(context) {
   const config = vscode.workspace.getConfiguration('z-plus-plus');
   client = new LanguageClient('z-plus-plus', 'Z++',
     { command: toolPath(config.get('serverPath'), 'zpp-lsp'), args: [] },
-    { documentSelector: [{ scheme: 'file', language: 'z-plus-plus' }] });
+    { documentSelector: [{ scheme: 'file', language: 'z-plus-plus' }],
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.z') } });
   context.subscriptions.push(client);
   context.subscriptions.push(vscode.commands.registerCommand('z-plus-plus.run', async () => {
     const editor = vscode.window.activeTextEditor;

@@ -16,7 +16,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | Complete operational widget catalog, keyed reconciliation, lifecycle cleanup and audited accessibility. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Structured values, derived data dependency graph, generalized validated payloads, state versions and out-of-order handling. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Nested form layout and state, schema-aware generated clients, cancellation and error contracts. | Partial |
-| Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Workspace symbol index, resolved references and rename, contextual completion and extension-host verification. | Partial |
+| Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Complete workspace coverage, richer type-directed completion and indexing during syntax errors. | Partial |
 | Distribution | `scripts/acceptance.ps1` is the Windows gate; Linux native and bundle tests exist. | Actual Windows MSVC execution, clean-machine package test and installation-path coverage. PowerShell is unavailable in this Linux environment. | Externally unverified |
 
 ## Engineering change in this update
@@ -132,3 +132,20 @@ and verified that no upload files appeared in the working directory.
 Runtime tests split a binary message at every byte offset and check limits.
 The handler still receives materialized fields. A streaming part API and
 explicit text conversion need owner approval.
+
+## Editor bindings
+
+Semantic resolution records declaration and use spans for lexical slots,
+function calls, handler references and structures. The project loader adds
+export occurrences. The language server caches compiled project indexes,
+invalidates affected projects on document changes and listens for file events.
+Rename recompiles candidate overlays and rejects changes in binding identity.
+Completion uses visible declarations and can recover a partially written
+expression by checking the surrounding scope with a substitute statement.
+
+The LSP subprocess test checks imported definitions, references, rename,
+shadowing and incomplete expressions. The Linux VS Code extension host
+passed diagnostics, references, rename, completion and native task execution.
+Discovery is capped and requires compilable projects for reference indexing.
+Field and alias rename, comprehensive expected-type completion, incremental
+diagnostics and full coverage of invalid workspaces remain open.

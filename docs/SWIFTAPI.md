@@ -330,7 +330,13 @@ records. Each accepts its children as a list where applicable.
   entries endpoint still returns the first 100 rows.
 
 The editor uses the standard module registry for completion, hover and basic
-signatures. Definition lookup navigates to a local function or structure.
+signatures. The language server uses compiler bindings for local variables, parameters,
+functions and structures. Definition, references and rename follow imported
+functions and exports. Rename rechecks affected projects for conflicts and
+changed bindings. Completion includes visible variables, functions and
+structures, with partial expression recovery. Workspace discovery is bounded
+to 256 source paths and 8,192 directory entries per root. Invalid projects
+can lack indexed references. File events invalidate cached projects.
 
 ## Named tables and PostgreSQL
 

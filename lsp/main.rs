@@ -1,5 +1,6 @@
 //! Minimal LSP 3.17 transport: full document synchronization and shared frontend diagnostics.
 mod swift;
+mod symbols;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -159,6 +160,7 @@ fn run() -> io::Result<u8> {
     let mut out = io::stdout().lock();
     let mut documents = HashMap::<String, (i64, String)>::new();
     let mut published = HashSet::new();
+    let mut index = symbols::Index::default();
     let mut shutdown = false;
     let mut initialized = false;
     while let Some(message) = receive(&mut input)? {
@@ -180,21 +182,41 @@ fn run() -> io::Result<u8> {
         match method {
             "initialize" => {
                 initialized = true;
+                index.initialize(params);
                 send(
                     &mut out,
-                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
+                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"renameProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
                 )?;
             }
             "textDocument/completion"
             | "textDocument/hover"
             | "textDocument/definition"
+            | "textDocument/references"
+            | "textDocument/rename"
             | "textDocument/signatureHelp"
                 if initialized =>
             {
                 let result = params["textDocument"]["uri"]
                     .as_str()
                     .and_then(|uri| documents.get(uri))
-                    .map(|(_, text)| swift::answer(method, params, text))
+                    .map(|(_, text)| {
+                        if matches!(
+                            method,
+                            "textDocument/definition"
+                                | "textDocument/references"
+                                | "textDocument/rename"
+                        ) {
+                            let result = index.answer(method, params, &documents);
+                            if !result.is_null() || method != "textDocument/definition" {
+                                return result;
+                            }
+                        }
+                        let result = swift::answer(method, params, text);
+                        if method == "textDocument/completion" {
+                            return index.complete(params, &documents, result);
+                        }
+                        result
+                    })
                     .unwrap_or(Value::Null);
                 send(&mut out, json!({"jsonrpc":"2.0","id":id,"result":result}))?;
             }
@@ -225,12 +247,21 @@ fn run() -> io::Result<u8> {
                         continue;
                     }
                     documents.insert(uri.into(), (version, text.into()));
+                    index.invalidate(&file_path(uri));
                     diagnostics(&mut out, &documents, &mut published)?;
                 }
+            }
+            "workspace/didChangeWatchedFiles"
+            | "workspace/didCreateFiles"
+            | "workspace/didDeleteFiles"
+            | "workspace/didRenameFiles" => {
+                index.clear();
+                diagnostics(&mut out, &documents, &mut published)?;
             }
             "textDocument/didClose" => {
                 if let Some(uri) = params["textDocument"]["uri"].as_str() {
                     documents.remove(uri);
+                    index.invalidate(&file_path(uri));
                     diagnostics(&mut out, &documents, &mut published)?;
                 }
             }

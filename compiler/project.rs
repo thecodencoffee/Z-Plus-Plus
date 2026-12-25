@@ -159,7 +159,28 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
     let compilation = if !graph.errors.is_empty() {
         Err(graph.errors)
     } else {
-        crate::semantic::analyze(&combined).map(|hir| {
+        crate::semantic::analyze(&combined).map(|mut hir| {
+            use crate::semantic::{Binding, BindingKind};
+            let declarations = hir
+                .bindings
+                .iter()
+                .filter(|b| matches!(b.kind, BindingKind::Function | BindingKind::Structure))
+                .map(|b| (b.name.clone(), b.declaration))
+                .collect::<HashMap<_, _>>();
+            for (id, program) in graph.programs.iter().enumerate() {
+                if let Some(program) = program {
+                    for (name, span) in &program.exports {
+                        let key = format!("@{id}:{name}");
+                        hir.bindings.push(Binding {
+                            declaration: declarations[&key],
+                            name: key,
+                            span: *span,
+                            kind: BindingKind::Export,
+                            visible: None,
+                        });
+                    }
+                }
+            }
             let refs = graph.sources.iter().collect::<Vec<_>>();
             let ir = crate::ir::lower_sources(&hir, &refs);
             crate::Compilation {

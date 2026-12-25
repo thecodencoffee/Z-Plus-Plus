@@ -30,7 +30,7 @@ See the [guide](SWIFTAPI.md) and [architecture](SWIFTAPI_ARCHITECTURE.md).
   also cover keyboard activation, session reload, filter, dialog, theme,
   documentation requests and create/update/delete across two browser contexts.
 - The VS Code package built. LSP tests check metadata, signatures, hover
-  and definition lookup. An installed extension-host test was not run.
+  and definition lookup. See the advanced status for Linux extension-host tests.
 
 ## Reproduce
 
@@ -104,7 +104,7 @@ estimate used no rubric and is not directly comparable.
 | 22 Rendering | 4 | server HTML · selective hydration · embedded assets and home-page export · cached local assets, fonts and multi-page export | |
 | 23 Forms | 2 | customizable fields and field order · server validation and field feedback | fully customizable nested form layouts · general typed API client generation |
 | 24 CLI | 4 | scaffold with page and tests · dev rebuild · run and build · test and docs commands | |
-| 25 Editor | 3 | source diagnostics · completion, signatures and hover · local definitions | full project navigation and contextual route editing |
+| 25 Editor | 3 | source diagnostics · completion, signatures and hover · resolved definitions, references and rename | full project navigation and contextual route editing |
 | 26 Distribution | 3 | native code with matching runtime · feature selection and embedded assets · portable external asset bundles | verified Windows web distribution |
 | 27 Performance | 4 | startup, size and memory · endpoint latency distributions · concurrent load measurements · one comparable JSON endpoint and browser update timings | |
 | 28 QA | 3 | compiler and runtime tests · real native HTTP and storage · browser tests | Windows gates and extended reliability testing |
