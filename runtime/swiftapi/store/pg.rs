@@ -152,6 +152,7 @@ impl Database {
         };
         let payload = |v: &Value| store.validated(v);
         let q = match op {
+            StoreOp::Query => return Err(422),
             StoreOp::Open => return Err(500),
             StoreOp::Insert => Query::Add(vec![payload(a)?]),
             StoreOp::Batch => {

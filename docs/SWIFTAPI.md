@@ -37,7 +37,7 @@ Pages, styles and browser scripts are embedded in the runtime.
 
 ## Examples
 
-Replace demo/main.z with any of these files. The examples use port 8000 except concurrent_streams.z and multipart.z, which request ephemeral ports.
+Replace demo/main.z with any of these files. The examples use port 8000 except concurrent_streams.z, multipart.z and nested.z, which request ephemeral ports.
 
 | Source under examples/swiftapi | What to try |
 | --- | --- |
@@ -388,6 +388,30 @@ runtime error path. Operations wait up to five seconds for the handle and
 SQLite has a separate five-second busy timeout. Contention returns 503.
 A batch retains its connection for the entire transaction.
 
+### Structured SQLite queries
+
+The relations.z example serves GET /tasks/by-title/{title}. It uses
+`call query from web with store, search` where search is a Query record
+with columns, filter, order, limit, offset and join. The operation returns
+a Response containing projected Row records. It supports named SQLite
+tables. Document stores and PostgreSQL return 422 for this operation.
+
+- Columns are a nonempty list of distinct names including id if needed.
+- Filter is nothing, a Compare with column, operation and value, or a
+  Combine with and or or and a nonempty predicate list. Compare accepts
+  equal, notEqual, less, atMost, greater and atLeast. Boolean comparisons
+  use equality only. Comparing with nothing uses SQL null checks.
+- Order is a list of Order records with column and ascending or descending.
+  The primary ID breaks ties. Limit is 1–1000 and offset is 0–1,000,000.
+- Join is nothing or a Join with a declared reference field and left or
+  inner. Project parent columns using the parent_ prefix. A missing parent
+  in a left join yields nothing. Ambiguous names fail validation.
+
+The runtime validates names against table metadata, binds values and
+pagination separately, and performs the join in one SELECT. Each list has
+at most 64 items. Predicates are limited to 128 nodes and depth 16. Input
+and result text each have an aggregate 16 MiB limit.
+
 For local PostgreSQL build with the optional feature.
 
 ```sh
@@ -453,7 +477,7 @@ must match the initial shape, including list length. Nested numeric values
 use browser JSON precision. Derived takes name, left name, operation
 (plus, minus or times) and right name. Dependencies must precede their
 consumers. Each instance owns its graph. Names use ASCII letters, digits
-and underscores. Edit binds a label and numeric input to a writable signal.
+and underscores. Edit binds a label and input to a writable signal.
 Read renders a labeled output. Both take signal name followed by label.
 The server renders initial values. Browser changes recompute dependent
 expressions using signed 64-bit range checks.
@@ -463,7 +487,7 @@ signal. Click creates a button. Use lowercase click, enter, load, input,
 change, focus or blur. Input waits 200 ms after editing. The browser sends
 a JSON record with event and value. The response must match the target
 signal. Integer events require safe integers. Bind
-the server endpoint to an Interaction record and integer output, as in
+the server endpoint to an Interaction record and the expected output, as in
 the example. Local source and target versions prevent a superseded response from
 overwriting newer input. This does not coordinate writes between clients. Browser
 requests time out after 12 seconds. A cancelled request may already have

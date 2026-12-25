@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 #[derive(Debug)]
 pub(super) struct Statements {
+    pub table: Option<super::query::Table>,
     pub insert: String,
     pub replace: String,
     pub delete: String,
@@ -14,6 +15,7 @@ pub(super) struct Statements {
 impl Default for Statements {
     fn default() -> Self {
         Self {
+            table: None,
             insert: "INSERT INTO swift_records(payload) VALUES(?1)".into(),
             replace: "UPDATE swift_records SET payload=?1 WHERE id=?2".into(),
             delete: "DELETE FROM swift_records WHERE id=?1".into(),
@@ -208,6 +210,14 @@ pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, Stri
     tx.commit().map_err(err)?;
     let object = format!("json_object({})", pairs.join(","));
     let sql = Statements {
+        table: Some(super::query::Table {
+            name: table.clone(),
+            schema,
+            references: refs
+                .into_iter()
+                .map(|(field, target)| (field.to_owned(), target))
+                .collect(),
+        }),
         insert: format!(
             "INSERT INTO {table}({}) VALUES({})",
             columns.join(","),

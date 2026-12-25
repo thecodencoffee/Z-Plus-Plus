@@ -1,6 +1,7 @@
 //! SQLite document collections and relational tables. Each SQLite handle serializes access to its connection.
 #[cfg(feature = "postgres")]
 mod pg;
+mod query;
 mod table;
 use super::*;
 use abi::StoreOp;
@@ -279,6 +280,7 @@ impl Store {
                 }
                 Ok((200, make(Data::List(list), 0)))
             }
+            StoreOp::Query => query::execute(conn, sql.table.as_ref().ok_or(422u16)?, a),
             StoreOp::Open => Err(500),
         }
     }

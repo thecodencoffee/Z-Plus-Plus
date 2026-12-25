@@ -12,6 +12,16 @@ End function.
 Function listTasks using request.
     Return call entries from web with field tasks of field state of request.
 End function.
+Function findTasks using request.
+    Let fields be list of "id", "title", "parent_title".
+    Let title be new Compare from web with "title", "equal", (field title of field params of request).
+    Let open be new Compare from web with "done", "equal", false.
+    Let filter be new Combine from web with "and", (list of title, open).
+    Let sorting be new Order from web with "id", "descending".
+    Let parent be new Join from web with "projectId", "left".
+    Let search be new Query from web with fields, filter, (list of sorting), 5, 0, parent.
+    Return call query from web with field tasks of field state of request, search.
+End function.
 Function deleteProject using request.
     Return call remove from web with field projects of field state of request, field id of field params of request.
 End function.
@@ -27,5 +37,6 @@ Let createProject be call route from web with "POST", "/projects", addProject, p
 Let createTask be call route from web with "POST", "/tasks", addTask, task.
 Let readTasks be call route from web with "GET", "/tasks", listTasks.
 Let removeProject be call route from web with "DELETE", "/projects/{id:int}", deleteProject.
-Let app be list of createProject, createTask, readTasks, removeProject.
+Let searchTasks be call route from web with "GET", "/tasks/by-title/{title}", findTasks.
+Let app be list of createProject, createTask, readTasks, removeProject, searchTasks.
 Call serve from web with app, 8000, database.

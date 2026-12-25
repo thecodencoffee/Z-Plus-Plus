@@ -122,6 +122,7 @@ pub enum StoreOp {
     All = 5,
     Page = 6,
     Batch = 7,
+    Query = 8,
 }
 impl StoreOp {
     pub fn resolve(name: &str) -> Option<(Self, usize)> {
@@ -134,6 +135,7 @@ impl StoreOp {
             "pageAfter" => (Self::Page, 3),
             "insertBatch" => (Self::Batch, 2),
             "entries" => (Self::All, 1),
+            "query" => (Self::Query, 2),
             _ => return None,
         })
     }

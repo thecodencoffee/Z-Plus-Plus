@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Application-visible streaming multipart parts, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
-| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL queries, multi-hop and reverse relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, static client types and broader client error and encoding coverage. | Partial |
@@ -184,3 +184,18 @@ The tests checked preserved focus on a reordered server snapshot, safe text
 rendering, stale preview cancellation, nested submission and retry. This
 does not cover arbitrary keyed component trees or a complete accessibility
 audit.
+
+## Structured SQLite queries and stream regression
+
+The new Query operation uses the existing Store ABI with discriminant 8.
+It compiles projection, typed predicates, logical groups, ordering,
+pagination and a single declared relationship into parameterized SQLite
+SQL. The native relations.z test joined a task to its project, matched a
+title containing an apostrophe and treated a SQL-like path value as text.
+A runtime test covered nullable left and inner joins and invalid identifiers.
+This operation does not support document stores or PostgreSQL.
+
+An all-feature run exposed a race between dequeuing the last input chunk
+and checking EOF. The reader now preserves that chunk when the producer
+publishes clean EOF in the interval. A deterministic regression waits for
+that ordering. The three stream tests passed 100 consecutive Linux runs.

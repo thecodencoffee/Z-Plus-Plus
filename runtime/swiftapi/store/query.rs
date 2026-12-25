@@ -1,0 +1,361 @@
+//! Compile only declared SQLite table columns and relationship edges.
+//! All operand data, including pagination, is bound separately.
+use super::*;
+use rusqlite::{params_from_iter, types::Value as Sql};
+use serde_json::Value as Json;
+
+type Result<T> = std::result::Result<T, u16>;
+const INVALID: u16 = 422;
+const STORAGE: u16 = 500;
+
+#[derive(Debug)]
+pub(super) struct Table {
+    pub name: String,
+    pub schema: Json,
+    pub references: HashMap<String, String>,
+}
+
+fn fields<'a>(v: &'a Value, expected: &str) -> Result<&'a [(String, Arc<Value>)]> {
+    match &v.data {
+        Data::Record(name, values) if name == expected => Ok(values),
+        _ => Err(INVALID),
+    }
+}
+fn text(v: &Value) -> Result<&str> {
+    as_text(v).map_err(|_| INVALID)
+}
+fn list(v: &Value) -> Result<&[Arc<Value>]> {
+    match &v.data {
+        Data::List(items) if items.len() <= 64 => Ok(items),
+        _ => Err(INVALID),
+    }
+}
+fn integer(v: &Value) -> Result<i64> {
+    match &v.data {
+        Data::Number(n) if n.is_integer() => n.to_integer().to_i64().ok_or(INVALID),
+        _ => Err(INVALID),
+    }
+}
+
+struct Column {
+    expression: String,
+    kind: String,
+    nullable: bool,
+}
+fn columns(
+    schema: &Json,
+    alias: &str,
+    prefix: &str,
+    out: &mut HashMap<String, Column>,
+) -> Result<()> {
+    let props = schema["properties"].as_object().ok_or(STORAGE)?;
+    for (name, model) in props {
+        // Stored metadata is untrusted until its identifiers are checked.
+        if !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') || name.is_empty() {
+            return Err(STORAGE);
+        }
+        let optional = model["anyOf"].is_array();
+        let rule = if optional { &model["anyOf"][0] } else { model };
+        let kind = rule["type"].as_str().ok_or(STORAGE)?;
+        if !matches!(kind, "integer" | "boolean" | "number" | "string") {
+            return Err(STORAGE);
+        }
+        let key = format!("{prefix}{name}");
+        let column = Column {
+            expression: format!("{alias}.\"{name}\""),
+            kind: kind.to_owned(),
+            nullable: optional || alias == "p",
+        };
+        if out.insert(key, column).is_some() {
+            return Err(INVALID);
+        }
+    }
+    if out
+        .insert(
+            format!("{prefix}id"),
+            Column {
+                expression: format!("{alias}.id"),
+                kind: "integer".into(),
+                nullable: alias == "p",
+            },
+        )
+        .is_some()
+    {
+        return Err(INVALID);
+    }
+    Ok(())
+}
+
+struct Plan {
+    columns: HashMap<String, Column>,
+    parameters: Vec<Sql>,
+    remaining: usize,
+    text_bytes: usize,
+}
+impl Plan {
+    fn column(&self, v: &Value) -> Result<&Column> {
+        self.columns.get(text(v)?).ok_or(INVALID)
+    }
+
+    fn predicate(&mut self, node: &Value, depth: usize) -> Result<String> {
+        if depth > 16 || self.remaining == 0 {
+            return Err(INVALID);
+        }
+        self.remaining -= 1;
+        if let Data::Record(name, values) = &node.data
+            && name == "!swift:Combine"
+        {
+            let op = match text(&values[0].1)? {
+                "and" => " AND ",
+                "or" => " OR ",
+                _ => return Err(INVALID),
+            };
+            let children = list(&values[1].1)?;
+            if children.is_empty() {
+                return Err(INVALID);
+            }
+            let parts = children
+                .iter()
+                .map(|child| self.predicate(child, depth + 1))
+                .collect::<Result<Vec<_>>>()?;
+            return Ok(format!("({})", parts.join(op)));
+        }
+        let f = fields(node, "!swift:Compare")?;
+        let col = self.column(&f[0].1)?;
+        let expr = col.expression.clone();
+        let op = text(&f[1].1)?;
+        let value = &f[2].1;
+        if matches!(value.data, Data::Nothing) {
+            return match op {
+                "equal" => Ok(format!("{expr} IS NULL")),
+                "notEqual" => Ok(format!("{expr} IS NOT NULL")),
+                _ => Err(INVALID),
+            };
+        }
+        let operator = match op {
+            "equal" => "=",
+            "notEqual" => "<>",
+            "less" => "<",
+            "atMost" => "<=",
+            "greater" => ">",
+            "atLeast" => ">=",
+            _ => return Err(INVALID),
+        };
+        let parameter = match (col.kind.as_str(), &value.data) {
+            ("integer", _) => Sql::Integer(integer(value)?),
+            ("number", Data::Number(n)) => {
+                Sql::Real(n.to_f64().filter(|x| x.is_finite()).ok_or(INVALID)?)
+            }
+            ("string", Data::Text(s)) => {
+                self.text_bytes += s.len();
+                if self.text_bytes > MAX_BYTES {
+                    return Err(INVALID);
+                }
+                Sql::Text(s.clone())
+            }
+            ("boolean", Data::Boolean(b)) if matches!(op, "equal" | "notEqual") => {
+                Sql::Integer(i64::from(*b))
+            }
+            _ => return Err(INVALID),
+        };
+        self.parameters.push(parameter);
+        Ok(format!("{expr} {operator} ?"))
+    }
+}
+
+fn read(row: &rusqlite::Row<'_>, index: usize, col: &Column) -> Result<Arc<Value>> {
+    use rusqlite::types::ValueRef;
+    let value = match (col.kind.as_str(), row.get_ref(index).map_err(|_| STORAGE)?) {
+        (_, ValueRef::Null) if col.nullable => Data::Nothing,
+        ("boolean", ValueRef::Integer(b @ 0..=1)) => Data::Boolean(b == 1),
+        ("integer", ValueRef::Integer(n)) => Data::Number(BigRational::from_integer(n.into())),
+        ("number", ValueRef::Real(n)) => Data::Number(BigRational::from_float(n).ok_or(STORAGE)?),
+        ("string", ValueRef::Text(s)) => {
+            Data::Text(std::str::from_utf8(s).map_err(|_| STORAGE)?.to_string())
+        }
+        _ => return Err(STORAGE),
+    };
+    Ok(make(value, 0))
+}
+
+pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(u16, Arc<Value>)> {
+    let args = fields(query, "!swift:Query")?;
+    let mut plan = Plan {
+        columns: HashMap::new(),
+        parameters: vec![],
+        remaining: 128,
+        text_bytes: 0,
+    };
+    columns(&table.schema, "t", "", &mut plan.columns)?;
+    let mut from = format!(" FROM {} AS t", table.name);
+    if !matches!(args[5].1.data, Data::Nothing) {
+        let join = fields(&args[5].1, "!swift:Join")?;
+        let reference = text(&join[0].1)?;
+        let parent = table.references.get(reference).ok_or(INVALID)?;
+        let kind = match text(&join[1].1)? {
+            "left" => "LEFT",
+            "inner" => "INNER",
+            _ => return Err(INVALID),
+        };
+        let metadata: String = db
+            .query_row(
+                "SELECT model FROM swift_tables WHERE name=?1",
+                [parent],
+                |r| r.get(0),
+            )
+            .map_err(|_| STORAGE)?;
+        let model: Json = serde_json::from_str(&metadata).map_err(|_| STORAGE)?;
+        columns(&model["model"], "p", "parent_", &mut plan.columns)?;
+        from.push_str(&format!(
+            " {kind} JOIN zpp_{parent} AS p ON t.\"{reference}\"=p.id"
+        ));
+    }
+    let mut seen = HashSet::new();
+    let selected = list(&args[0].1)?
+        .iter()
+        .map(|item| {
+            let name = text(item)?;
+            if !seen.insert(name) {
+                return Err(INVALID);
+            }
+            Ok(name)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    if selected.is_empty() {
+        return Err(INVALID);
+    }
+    let projection = selected
+        .iter()
+        .map(|key| {
+            plan.columns
+                .get(*key)
+                .map(|c| c.expression.as_str())
+                .ok_or(INVALID)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut sql = format!("SELECT {}{from}", projection.join(","));
+    if !matches!(args[1].1.data, Data::Nothing) {
+        sql.push_str(" WHERE ");
+        sql.push_str(&plan.predicate(&args[1].1, 0)?);
+    }
+    let mut order = Vec::new();
+    for item in list(&args[2].1)? {
+        let f = fields(item, "!swift:Order")?;
+        let col = plan.column(&f[0].1)?;
+        let direction = match text(&f[1].1)? {
+            "ascending" => "ASC",
+            "descending" => "DESC",
+            _ => return Err(INVALID),
+        };
+        order.push(format!("{} {direction}", col.expression));
+    }
+    order.push("t.id ASC".into());
+    let limit = integer(&args[3].1)?;
+    let offset = integer(&args[4].1)?;
+    if !(1..=1000).contains(&limit) || !(0..=1_000_000).contains(&offset) {
+        return Err(INVALID);
+    }
+    sql.push_str(&format!(" ORDER BY {} LIMIT ? OFFSET ?", order.join(",")));
+    plan.parameters
+        .extend([Sql::Integer(limit), Sql::Integer(offset)]);
+    let mut statement = db.prepare(&sql).map_err(|_| STORAGE)?;
+    let mut rows = statement
+        .query(params_from_iter(plan.parameters.iter()))
+        .map_err(|_| STORAGE)?;
+    let mut results = Vec::new();
+    let mut bytes = 0usize;
+    while let Some(row) = rows.next().map_err(|_| STORAGE)? {
+        let data = selected
+            .iter()
+            .enumerate()
+            .map(|(i, &key)| Ok((key.to_owned(), read(row, i, &plan.columns[key])?)))
+            .collect::<Result<Vec<_>>>()?;
+        for (_, field) in &data {
+            if let Data::Text(text) = &field.data {
+                bytes += text.len();
+                if bytes > MAX_BYTES {
+                    return Err(413);
+                }
+            }
+        }
+        results.push(make(Data::Record("Row".into(), data), 0));
+    }
+    Ok((200, make(Data::List(results), 0)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(name: &str, args: Vec<Arc<Value>>) -> Arc<Value> {
+        make(
+            Data::Record(
+                name.into(),
+                args.into_iter()
+                    .map(|value| (String::new(), value))
+                    .collect(),
+            ),
+            0,
+        )
+    }
+
+    fn num(n: i64) -> Arc<Value> {
+        make(Data::Number(BigRational::from_integer(n.into())), 0)
+    }
+
+    #[test]
+    fn nullable_join_and_rejected_identifiers() {
+        let db = Connection::open(":memory:").unwrap();
+        db.execute_batch(
+            "CREATE TABLE zpp_items(id INTEGER PRIMARY KEY, parentId INTEGER);
+            CREATE TABLE zpp_parent(id INTEGER PRIMARY KEY, title TEXT);
+            CREATE TABLE swift_tables(name TEXT,model TEXT);
+            INSERT INTO zpp_items VALUES(1,NULL),(2,1);
+            INSERT INTO zpp_parent VALUES(1,'Title');",
+        )
+        .unwrap();
+        let schema = serde_json::json!({"properties":{"title":{"type":"string"}}});
+        db.execute(
+            "INSERT INTO swift_tables VALUES('parent',?1)",
+            [serde_json::json!({"model":schema}).to_string()],
+        )
+        .unwrap();
+        let table = Table {
+            name: "zpp_items".into(),
+            schema: serde_json::json!({"properties":{"parentId":{"anyOf":[{"type":"integer"},{"type":"null"}]}}}),
+            references: HashMap::from([("parentId".into(), "parent".into())]),
+        };
+        let query = |column: &str, kind: &str| {
+            record(
+                "!swift:Query",
+                vec![
+                    make(Data::List(vec![string("id"), string(column)]), 0),
+                    make(Data::Nothing, 0),
+                    make(Data::List(vec![]), 0),
+                    num(2),
+                    num(0),
+                    record("!swift:Join", vec![string("parentId"), string(kind)]),
+                ],
+            )
+        };
+        for (kind, expected) in [
+            (
+                "left",
+                serde_json::json!([{"id":1,"parent_title":null},{"id":2,"parent_title":"Title"}]),
+            ),
+            (
+                "inner",
+                serde_json::json!([{"id":2,"parent_title":"Title"}]),
+            ),
+        ] {
+            let rows = execute(&db, &table, &query("parent_title", kind))
+                .unwrap()
+                .1;
+            assert_eq!(model::encode(&rows).unwrap(), expected);
+        }
+        assert_eq!(
+            execute(&db, &table, &query("title; DROP TABLE zpp_items", "left")).unwrap_err(),
+            422
+        );
+    }
+}

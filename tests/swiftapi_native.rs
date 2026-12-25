@@ -860,6 +860,17 @@ fn relational_storage() {
             serde_json::json!([{"id":1,"value":{"projectId":1,"title":"O'Brien","done":false}}])
         );
         request(addr, "DELETE", "/projects/1", "", 409);
+        let joined: serde_json::Value =
+            serde_json::from_str(&request(addr, "GET", "/tasks/by-title/O%27Brien", "", 200))
+                .unwrap();
+        assert_eq!(
+            joined,
+            serde_json::json!([{"id":1,"title":"O'Brien","parent_title":"Release"}])
+        );
+        assert_eq!(
+            request(addr, "GET", "/tasks/by-title/%27%20OR%201%3D1", "", 200),
+            "[]"
+        );
         if !first {
             std::thread::scope(|scope| {
                 for index in 0..8 {

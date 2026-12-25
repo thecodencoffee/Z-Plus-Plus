@@ -2,6 +2,14 @@
 #[path = "../runtime/swiftapi/style.rs"]
 mod style;
 pub const RECORDS: &[(&str, &[&str])] = &[
+    (
+        "!swift:Query",
+        &["columns", "filter", "order", "limit", "offset", "join"],
+    ),
+    ("!swift:Compare", &["column", "operation", "value"]),
+    ("!swift:Combine", &["operation", "predicates"]),
+    ("!swift:Order", &["column", "direction"]),
+    ("!swift:Join", &["reference", "kind"]),
     ("!swift:Table", &["name", "model", "references"]),
     ("!swift:Reference", &["field", "table"]),
     ("!swift:Cluster", &["primary", "listeners"]),
@@ -99,6 +107,7 @@ pub const FUNCTIONS: &[(&str, &str)] = &[
     ("byteAt", "bytes, index"),
     ("cancelStream", "stream"),
     ("callback", "functionName"),
+    ("query", "store, query"),
     ("pageAfter", "store, cursor, limit"),
     ("insertBatch", "store, values"),
     ("openStore", "path, model"),
