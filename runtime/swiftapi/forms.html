@@ -1,32 +1,108 @@
 <script>
+let nextField = 0;
 for (const form of document.querySelectorAll('form[data-submit]')) {
-  const groups = [...form.querySelectorAll('[data-key]')];
-  const button = form.querySelector('button');
+  const groups = () => [...form.querySelectorAll('[data-key]')];
+  const lists = [...form.querySelectorAll('[data-list]')];
+  const lifetime = new AbortController();
+  let active;
+  const observer = new MutationObserver(() => {
+    if (!form.isConnected) {
+      active?.abort();
+      lifetime.abort();
+      observer.disconnect();
+    }
+  });
+  observer.observe(document,{childList:true,subtree:true});
+  addEventListener('pagehide',()=>active?.abort(),{signal:lifetime.signal});
+  function describe(group) {
+    const hint = group.querySelector('small');
+    const error = group.querySelector('[role=alert]');
+    const id = 'swift-field-' + (++nextField);
+    hint.id = id + '-hint';
+    error.id = id + '-error';
+    group.querySelectorAll('input,select,textarea').forEach(el => {
+      el.setAttribute('aria-describedby',hint.id + ' ' + error.id);
+    });
+  }
+  function resetList(list) {
+    list.querySelectorAll('[data-row]').forEach(row=>row.remove());
+    for(let i=0;i<Number(list.dataset.min);i++) append(list);
+    list.querySelector('[data-add]').disabled = Number(list.dataset.max) <= Number(list.dataset.min);
+  }
+  function append(list) {
+    const add = list.querySelector('[data-add]');
+    const row = document.createElement('div');
+    row.dataset.row = '';
+    row.append(list.querySelector('template').content.cloneNode(true));
+    describe(row.querySelector('[data-key]'));
+    list.insertBefore(row,add);
+    add.disabled = list.querySelectorAll('[data-row]').length >= Number(list.dataset.max);
+    const remove = row.querySelector('[data-remove]');
+    remove.disabled = list.querySelectorAll('[data-row]').length <= Number(list.dataset.min);
+    list.querySelectorAll('[data-remove]').forEach(el=>el.disabled = remove.disabled);
+    remove.onclick = () => {
+      if (list.querySelectorAll('[data-row]').length <= Number(list.dataset.min)) return;
+      row.remove();
+      const atMinimum = list.querySelectorAll('[data-row]').length <= Number(list.dataset.min);
+      list.querySelectorAll('[data-remove]').forEach(el=>el.disabled=atMinimum);
+      add.disabled = false;
+      add.focus();
+    };
+    return row;
+  }
+  groups().forEach(describe);
+  for (const list of lists) {
+    resetList(list);
+    list.querySelector('[data-add]').onclick = () => append(list).querySelector('input,select,textarea').focus();
+  }
+  function assign(values,path,value) {
+    const keys = path.split('.');
+    const last = keys.pop();
+    for (const key of keys) values = values[key] ??= Object.create(null);
+    values[last] = value;
+  }
+  const button = form.querySelector('button[type=submit]');
   const status = form.querySelector('[role=status]');
   const path = form.getAttribute('data-submit');
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (button.disabled) return;
     const values = Object.create(null);
-    for (const group of groups) {
+    const arrays = new Map();
+    for (const list of lists) {
+      const items = [];
+      arrays.set(list.dataset.list,items);
+      assign(values,list.dataset.list,items);
+      list.lastElementChild.textContent = '';
+    }
+    for (const group of groups()) {
       const {key, kind, nullable} = group.dataset;
       const input = group.querySelector('input:checked,select,textarea,input:not([type=radio])');
       const raw = input?.value ?? '';
-      values[key] = kind === 'boolean' ? input.checked : nullable === 'true' && raw === '' ? null :
+      const value = kind === 'boolean' ? input.checked : nullable === 'true' && raw === '' ? null :
         ['number','integer'].includes(kind) ? Number(raw) : raw;
+      if (arrays.has(key)) arrays.get(key).push(value);
+      else assign(values,key,value);
       group.querySelector('[role=alert]').textContent = '';
       group.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
     }
+    active = new AbortController();
     button.disabled = true;
+    for (const list of lists) list.disabled = true;
     form.setAttribute('aria-busy','true');
     status.textContent = 'Sending…';
     try {
       const response = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(values),signal:AbortSignal.timeout(12000),redirect:'error'});
+        body:JSON.stringify(values),signal:AbortSignal.any([active.signal,AbortSignal.timeout(12000)]),redirect:'error'});
       if (response.status === 422) {
         const issues = (await response.json()).detail;
         for (const issue of issues) {
-          const group = groups.find(g => g.dataset.key === issue.location[1]);
+          const path = issue.location.slice(1);
+          const index = /^\d+$/.test(path.at(-1)) ? Number(path.pop()) : 0;
+          const key = path.join('.');
+          const group = groups().filter(g => g.dataset.key === key)[index];
+          const list = lists.find(l => l.dataset.list === key);
+          if (!group && list) list.lastElementChild.textContent = issue.message;
           if (!group) continue;
           group.querySelector('[role=alert]').textContent = issue.message;
           group.querySelector('input,select,textarea').setAttribute('aria-invalid','true');
@@ -36,9 +112,15 @@ for (const form of document.querySelectorAll('form[data-submit]')) {
       } else if (response.ok) {
         status.textContent = form.getAttribute('data-success');
         HTMLFormElement.prototype.reset.call(form);
+        lists.forEach(resetList);
       } else status.textContent = 'Could not submit (' + response.status + '). Try again.';
     } catch { status.textContent = 'Could not confirm delivery. Check your connection.'; }
-    finally { button.disabled = false; form.removeAttribute('aria-busy'); }
-  });
+    finally {
+      active = undefined;
+      for(const list of lists) list.disabled = false;
+      button.disabled = false;
+      form.removeAttribute('aria-busy');
+    }
+  },{signal:lifetime.signal});
 }
 </script>

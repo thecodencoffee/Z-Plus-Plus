@@ -1,4 +1,4 @@
-//! Scoped integer signals and topologically ordered derived expressions.
+//! Scoped signals and topologically ordered integer expressions.
 //! SSR uses the same signed 64-bit checked operations as browser hydration.
 use super::*;
 use serde_json::json;
@@ -6,9 +6,21 @@ use std::fmt::Write;
 
 #[derive(Default)]
 pub(super) struct Graph {
-    values: HashMap<String, i64>,
+    values: HashMap<String, serde_json::Value>,
+    integers: HashSet<String>,
     writable: HashSet<String>,
 }
+fn safe_numbers(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Number(n) => n
+            .as_f64()
+            .is_some_and(|n| n.abs() <= 9_007_199_254_740_991.0),
+        serde_json::Value::Array(a) => a.iter().all(safe_numbers),
+        serde_json::Value::Object(o) => o.values().all(safe_numbers),
+        _ => true,
+    }
+}
+
 fn key(v: &Value) -> Option<&str> {
     let s = as_text(v).ok()?;
     (!s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then_some(s)
@@ -28,15 +40,28 @@ impl Graph {
                 "!ui:Signal" => {
                     let name = key(&f[0].1)?;
                     graph.writable.insert(name.to_string());
-                    (name, ui::int(&f[1].1)?)
+                    let initial = if let Some(n) = ui::int(&f[1].1) {
+                        graph.integers.insert(name.to_owned());
+                        json!(n.to_string())
+                    } else {
+                        let value = model::encode(&f[1].1)?;
+                        if !safe_numbers(&value) {
+                            return None;
+                        }
+                        value
+                    };
+                    (name, initial)
                 }
                 "!ui:Derived" => {
                     let name = key(&f[0].1)?;
                     let left = key(&f[1].1)?;
                     let op = as_text(&f[2].1).ok()?;
                     let right = key(&f[3].1)?;
-                    let a = *graph.values.get(left)?;
-                    let b = *graph.values.get(right)?;
+                    if !graph.integers.contains(left) || !graph.integers.contains(right) {
+                        return None;
+                    }
+                    let a: i64 = graph.values.get(left)?.as_str()?.parse().ok()?;
+                    let b: i64 = graph.values.get(right)?.as_str()?.parse().ok()?;
                     let initial = match op {
                         "plus" => a.checked_add(b)?,
                         "minus" => a.checked_sub(b)?,
@@ -44,7 +69,8 @@ impl Graph {
                         _ => return None,
                     };
                     metadata.push(json!([name, left, op, right]));
-                    (name, initial)
+                    graph.integers.insert(name.to_owned());
+                    (name, json!(initial.to_string()))
                 }
                 _ => return None,
             };
@@ -52,12 +78,7 @@ impl Graph {
                 return None;
             }
         }
-        let values = graph
-            .values
-            .iter()
-            .map(|(k, v)| (k, v.to_string()))
-            .collect::<std::collections::BTreeMap<_, _>>();
-        let data = json!({"values":values,"expressions":metadata});
+        let data = json!({"values":graph.values,"expressions":metadata,"integers":graph.integers});
         write!(
             out,
             "<section class=column data-graph='{}'>",
@@ -75,14 +96,35 @@ impl Graph {
         let name = key(&f[0].1)?;
         let value = self.values.get(name)?;
         let label = ui::escaped(&f[1].1)?;
+        let rendered = value
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| value.to_string());
+        let rendered = ui::escaped(&string(&rendered))?;
         if kind == "!ui:Read" {
-            return write!(out,"<label>{label} <output aria-live=polite data-read='{name}'>{value}</output></label>").ok();
+            return write!(out,"<label>{label} <output aria-live=polite data-read='{name}'>{rendered}</output></label>").ok();
         }
         if !self.writable.contains(name) {
             return None;
         }
         if kind == "!ui:Edit" {
-            return write!(out,"<label>{label} <input type=number required step=1 data-edit='{name}' value='{value}'></label>").ok();
+            let attrs = if self.integers.contains(name) {
+                format!("type=number required step=1 value='{rendered}'")
+            } else if value.is_boolean() {
+                format!(
+                    "type=checkbox {}",
+                    if value == true { "checked" } else { "" }
+                )
+            } else if value.is_string() {
+                format!("type=text value='{rendered}'")
+            } else {
+                return None;
+            };
+            return write!(
+                out,
+                "<label>{label} <input {attrs} data-edit='{name}'></label>"
+            )
+            .ok();
         }
         let event = as_text(&f[2].1).ok()?;
         let path = as_text(&f[3].1).ok()?;

@@ -50,6 +50,7 @@ Replace demo/main.z with any of these files. The examples use port 8000 except c
 | contracts.z | Query /v1/search?page=2 or POST /v1/items with {"title":"Desk","quantity":2} |
 | tasks.z | Open / to add tasks, change completion and delete tasks. Open a second tab to watch saved rows update |
 | contact.z | Customize a form. Enter "test" as the message to trigger server validation. The example does not deliver mail |
+| nested.z | Submit nested profile fields and repeated tags, then preview a record |
 | estimate.z | Change quantities and use Enter or Calculate delivery. Each quote has separate signals |
 | relations.z | Create a project, then a task referencing its id. Deleting the project with a task attached returns 409 |
 | listeners.z | Compare the response and documentation at ports 8000 and 8001 |
@@ -350,7 +351,7 @@ records. Each accepts its children as a list where applicable.
 - Collection derives basic input bounds, defaults and choices from a flat
   model. Server-side validation remains authoritative. Each browser subscribes
   to /_swift/live. Successful HTTP mutations trigger a coalesced notification.
-  Clients refetch the collection and update changed rows only. This is shared
+  Clients refetch the collection, reconcile rows by ID and retain controls and focus across reordering. This is shared
   data. External database edits do not send notifications. The built-in
   entries endpoint still returns the first 100 rows.
 
@@ -432,16 +433,24 @@ collections and Event bindings. It does not crawl links or package API routes.
 ## Forms, expressions and event handlers
 
 [contact.z](../examples/swiftapi/contact.z) uses SubmitForm with a local
-POST endpoint, flat record prototype, ordered Field list, button text and
+POST endpoint, record prototype, ordered Field list, button text and
 success message. Field takes the model key, label, placeholder, hint and
 control. Use auto, email, tel, date, textarea or radio for a choice.
-Unspecified fields follow the configured controls. The server must validate
+Use dotted keys for nested record leaves. Lists of scalar values render
+repeatable controls, with up to 100 entries and the declared bounds.
+Nested record lists and conditional controls remain unsupported. Errors
+use the returned field path and list index. Controls reference their hints
+and validation messages. The server must validate
 the same prototype independently. A 422 field error preserves the inputs
 and focuses the affected field. A successful submission resets the form.
 
 [estimate.z](../examples/swiftapi/estimate.z) shows a reusable Reactive
 component. Give it an ordered definition list and a child list. Signal takes
-a name and integer initial value. Derived takes name, left name, operation
+a name and an initial value. It supports integers, text, Booleans and
+JSON-compatible records and lists. Read displays structured values as JSON.
+Edit supports integer, text and Boolean signals. A structured event response
+must match the initial shape, including list length. Nested numeric values
+use browser JSON precision. Derived takes name, left name, operation
 (plus, minus or times) and right name. Dependencies must precede their
 consumers. Each instance owns its graph. Names use ASCII letters, digits
 and underscores. Edit binds a label and numeric input to a writable signal.
@@ -452,9 +461,11 @@ expressions using signed 64-bit range checks.
 Event takes source signal, button label, event, local POST path and target
 signal. Click creates a button. Use lowercase click, enter, load, input,
 change, focus or blur. Input waits 200 ms after editing. The browser sends
-a JSON record with event and value and expects a JSON safe integer. Bind
+a JSON record with event and value. The response must match the target
+signal. Integer events require safe integers. Bind
 the server endpoint to an Interaction record and integer output, as in
-the example. A superseded request cannot overwrite newer input. Browser
+the example. Local source and target versions prevent a superseded response from
+overwriting newer input. This does not coordinate writes between clients. Browser
 requests time out after 12 seconds. A cancelled request may already have
 executed on the server. Use idempotent handlers for frequent updates.
 

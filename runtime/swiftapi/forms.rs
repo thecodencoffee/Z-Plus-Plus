@@ -1,4 +1,4 @@
-//! A flat model supplies the wire types, defaults, constraints and choices.
+//! A record model supplies the wire types, defaults, constraints and choices.
 //! Explicit field specifications control presentation and order only.
 use super::*;
 use std::fmt::Write;
@@ -6,6 +6,30 @@ use std::fmt::Write;
 fn escape(s: &str) -> Option<String> {
     ui::escaped(&string(s))
 }
+// Keep the existing Field contract. Dotted keys address nested record
+// leaves. A scalar list uses the same leaf controls in a repeatable template.
+fn leaves<'a>(
+    schema: &'a serde_json::Value,
+    prefix: &str,
+    out: &mut std::collections::BTreeMap<String, (&'a serde_json::Value, bool)>,
+) -> Option<()> {
+    for (name, prop) in schema["properties"].as_object()? {
+        if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return None;
+        }
+        let key = format!("{prefix}{name}");
+        let required = schema["required"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|x| x == name));
+        if prop["type"] == "object" {
+            leaves(prop, &format!("{key}."), out)?;
+        } else {
+            out.insert(key, (prop, required));
+        }
+    }
+    Some(())
+}
+
 pub(super) fn render(out: &mut String, f: &[(String, Arc<Value>)]) -> Option<()> {
     let path = as_text(&f[0].1).ok()?;
     if !path.starts_with('/')
@@ -17,7 +41,8 @@ pub(super) fn render(out: &mut String, f: &[(String, Arc<Value>)]) -> Option<()>
         return None;
     }
     let schema = model::schema(&f[1].1).ok()?;
-    let props = schema["properties"].as_object()?;
+    let mut props = std::collections::BTreeMap::new();
+    leaves(&schema, "", &mut props)?;
     let Data::List(fields) = &f[2].1.data else {
         return None;
     };
@@ -53,16 +78,20 @@ pub(super) fn render(out: &mut String, f: &[(String, Arc<Value>)]) -> Option<()>
     )
     .ok()?;
     for (key, label, placeholder, hint, control) in order {
-        if !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-            return None;
-        }
-        let prop = &props[key];
+        let (prop, required) = props[key];
         let nullable = prop["anyOf"].is_array();
         let rule = if nullable { &prop["anyOf"][0] } else { prop };
+        let repeated = rule["type"] == "array";
+        let rule = if repeated { &rule["items"] } else { rule };
         let kind = rule["type"].as_str()?;
-        let required = schema["required"]
-            .as_array()
-            .is_some_and(|a| a.iter().any(|x| x == key));
+        if repeated {
+            let maximum = prop["maxItems"].as_u64().unwrap_or(100).min(100);
+            let minimum = prop["minItems"].as_u64().unwrap_or(0);
+            if minimum > maximum || control == "radio" {
+                return None;
+            }
+            write!(out,"<fieldset data-list='{key}' data-min='{minimum}' data-max='{maximum}'><legend>{label}</legend><template>").ok()?;
+        }
         let mut attrs = format!("name='{key}'");
         if required && kind != "boolean" {
             attrs.push_str(" required")
@@ -77,7 +106,11 @@ pub(super) fn render(out: &mut String, f: &[(String, Arc<Value>)]) -> Option<()>
                 write!(attrs, " {attr}={n}").ok()?
             }
         }
-        let default = &prop["default"];
+        let default = if repeated {
+            &rule["default"]
+        } else {
+            &prop["default"]
+        };
         let initial = if default.is_null() {
             String::new()
         } else if let Some(v) = default.as_str() {
@@ -144,6 +177,9 @@ pub(super) fn render(out: &mut String, f: &[(String, Arc<Value>)]) -> Option<()>
             out.push_str("</label>");
         }
         write!(out, "<small>{hint}</small><small role=alert></small></div>").ok()?;
+        if repeated {
+            out.push_str("<button type=button data-remove>Remove</button></template><button type=button data-add>Add</button><small role=alert></small></fieldset>");
+        }
     }
     write!(
         out,

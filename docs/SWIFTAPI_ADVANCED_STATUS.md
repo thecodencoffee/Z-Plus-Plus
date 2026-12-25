@@ -1,4 +1,4 @@
-# SwiftAPI advanced implementation status · 2026-12-17
+# SwiftAPI advanced implementation status · 2026-12-25
 
 This records observable implementation boundaries for the advanced directive. A
 working basic feature does not satisfy the corresponding advanced definition of
@@ -13,9 +13,9 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Query AST, joins, relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
-| Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | Complete operational widget catalog, keyed reconciliation, lifecycle cleanup and audited accessibility. | Partial |
-| Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Structured values, derived data dependency graph, generalized validated payloads, state versions and out-of-order handling. | Partial |
-| Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Nested form layout and state, static client types and broader client error and encoding coverage. | Partial |
+| Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
+| Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
+| Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, static client types and broader client error and encoding coverage. | Partial |
 | Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Complete workspace coverage, richer type-directed completion and indexing during syntax errors. | Partial |
 | Distribution | `scripts/acceptance.ps1` is the Windows gate; Linux native and bundle tests exist. | Actual Windows MSVC execution, clean-machine package test and installation-path coverage. PowerShell is unavailable in this Linux environment. | Externally unverified |
 
@@ -165,3 +165,22 @@ route against the recompiled server. It also tested catalog.z typed paths.
 The script covers JSON, multipart, binary uploads, local validation, server
 422 responses and pre-aborted calls. Static type declarations and broader
 deadline and transport failure tests remain open.
+
+## Browser state and nested forms
+
+Collection refreshes reuse keyed rows and controls, apply property changes
+in place and restore focus after moves. Detached collections stop their
+subscription, reconnect timer and active request. Reactive graphs track
+dependencies and recompute affected integer expressions in declaration order.
+Local source and target versions reject stale event responses. Structured
+signals support JSON values with fixed response shapes. The server still
+owns validation. Cross-client write conflicts are unresolved.
+
+SubmitForm now accepts nested fields and repeatable scalar lists. It maps
+server errors to dotted field paths and item indices, preserves failed input
+and associates errors and hints with controls. Chromium passed the browser
+script against nested.z, dashboard.z, tasks.z, contact.z and estimate.z.
+The tests checked preserved focus on a reordered server snapshot, safe text
+rendering, stale preview cancellation, nested submission and retry. This
+does not cover arbitrary keyed component trees or a complete accessibility
+audit.

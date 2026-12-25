@@ -31,6 +31,9 @@ grep -q 'About Z++' "$dir/site/about/index.html"
 grep -q 'Native websites' "$dir/site/index.html"
 if target/debug/zpp-driver export-site examples/swiftapi/site.z examples/swiftapi/paths.json "$dir/site"; then exit 1; fi
 echo 'PASS multi-page export, stylesheet copy and overwrite protection'
+target/debug/zpp-driver build examples/swiftapi/nested.z -o "$dir/nested"
+node "$script" "$dir/nested" nested
+echo 'PASS nested forms and structured events'
 target/debug/zpp-driver build examples/swiftapi/estimate.z -o "$dir/estimate"
 node "$script" "$dir/estimate" estimate
 echo 'PASS derived state, scope isolation, keyboard and click events, validation recovery'

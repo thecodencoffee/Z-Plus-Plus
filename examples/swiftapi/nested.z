@@ -1,0 +1,43 @@
+Use "std:SwiftAPI" as web.
+Use "std:SwiftUI" as ui.
+Structure Profile with name, active.
+Structure Registration with profile, tags.
+Structure Interaction with event, value.
+
+Function allowed using name.
+    Return name is not equal to "blocked".
+End function.
+Function model.
+    Let name be new Validate from web with "", (call callback from web with allowed), "Choose a different name.".
+    Let profile be new Profile with name, false.
+    Let tags be new Bounds from web with (list of ""), 1, 3.
+    Return new Registration with profile, tags.
+End function.
+Function home using request.
+    Let name be new Field from ui with "profile.name", "Name", "", "Your display name", "auto".
+    Let tags be new Field from ui with "tags", "Tag", "", "", "auto".
+    Let form be new SubmitForm from ui with "/register", (call model), (list of name, tags), "Save", "Saved.".
+    Let label be new Signal from ui with "label", "Guest".
+    Let enabled be new Signal from ui with "enabled", false.
+    Let profile be new Signal from ui with "profile", (new Profile with "Guest", false).
+    Let edit be new Edit from ui with "label", "Display name".
+    Let check be new Edit from ui with "enabled", "Enabled".
+    Let state be new Read from ui with "enabled", "Current state".
+    Let output be new Read from ui with "profile", "Preview".
+    Let send be new Event from ui with "label", "Preview name", "click", "/preview", "profile".
+    Let panel be new Reactive from ui with (list of label, enabled, profile), (list of edit, check, state, send, output).
+    Return new Page from ui with "Registration", (list of form, panel).
+End function.
+Function register using request.
+    Return field body of request.
+End function.
+Function preview using request.
+    Return new Profile with field value of field body of request, true.
+End function.
+
+Let page be call route from web with "GET", "/", home.
+Let save be call route from web with "POST", "/register", register, (call model).
+Let interaction be new Interaction with (new Choice from web with (list of "click")), "".
+Let update be call route from web with "POST", "/preview", preview, interaction.
+Let endpoint be new Endpoint from web with update, nothing, (new Profile with "", false), 200, "Preview".
+Call serve from web with (list of page, save, endpoint), 0.

@@ -12,6 +12,55 @@ async function test() {
     const [banner] = await Promise.race([once(lines, "line"), exited]);
     const origin = String(banner).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
     assert.ok(origin, String(banner));
+    if (process.argv[3] === "nested") {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(5000);
+      await page.goto(origin);
+      const name = page.getByLabel("Name",{exact:true});
+      await name.fill("blocked");
+      await page.getByLabel("Tag",{exact:true}).fill("first");
+      await page.getByRole("button",{name:"Add"}).click();
+      await page.getByLabel("Tag",{exact:true}).last().fill("second");
+      await page.getByRole("button",{name:"Save"}).click();
+      await page.getByText("Choose a different name.",{exact:true}).first().waitFor();
+      assert.ok(await name.evaluate(el=>el === document.activeElement));
+      assert.equal(await page.getByLabel("Tag",{exact:true}).last().inputValue(),"second");
+      assert.ok(await name.evaluate(el=>el.getAttribute('aria-describedby').split(' ').some(id=>document.getElementById(id)?.textContent.includes("different name"))));
+      await name.fill("Ada");
+      const sent = page.waitForRequest(r=>r.url().endsWith("/register"));
+      await page.getByRole("button",{name:"Save"}).click();
+      assert.deepEqual((await sent).postDataJSON(),{profile:{name:"Ada",active:false},tags:["first","second"]});
+      await page.getByText("Saved.").waitFor();
+      assert.equal(await page.getByLabel("Tag",{exact:true}).count(),1);
+      await page.getByLabel("Enabled").check();
+      assert.equal(await page.locator("[data-read=enabled]").textContent(),"true");
+      await page.getByLabel("Display name").fill("<b>Ada</b>");
+      await page.getByRole("button",{name:"Preview name"}).click();
+      await page.locator("[data-read=profile]").filter({hasText:"<b>Ada</b>"}).waitFor();
+      assert.equal(await page.locator("[data-read=profile] b").count(),0);
+      const button = page.getByRole("button",{name:"Preview name"});
+      const display = page.getByLabel("Display name");
+      let release;
+      const wait = new Promise(resolve=>{release=resolve;});
+      let held;
+      const received = new Promise(resolve=>{held=resolve;});
+      await page.route("**/preview",async route=>{
+        const result = await route.fetch();
+        held();
+        await wait;
+        await route.fulfill({response:result}).catch(()=>{});
+      },{times:1});
+      await display.fill("Old");
+      await button.click();
+      await received;
+      await display.fill("New");
+      release();
+      await button.click();
+      await page.locator("[data-read=profile]").filter({hasText:"New"}).waitFor();
+      assert.ok(!await page.locator("[data-read=profile]").textContent().then(t=>t.includes("Old")));
+      await page.close();
+      return;
+    }
     if (process.argv[3] === "estimate") {
       const page = await browser.newPage();
       page.setDefaultTimeout(5000);
@@ -98,9 +147,11 @@ async function test() {
       await page.getByRole("button", {name:"Add"}).click();
       await ready("1 records");
       await peer.getByText("Check <layout>").waitFor();
+      await page.locator("li input").evaluate(el=>{window.originalToggle=el;});
       await page.locator("li input").check();
       await peer.waitForFunction(() => document.querySelector("li input")?.checked);
       await page.waitForFunction(() => document.querySelector("section").inert === false);
+      assert.ok(await page.locator("li input").evaluate(el=>el===window.originalToggle));
       await page.reload();
       await ready("1 records");
       assert.ok(await page.locator("li input").isChecked());
@@ -108,6 +159,27 @@ async function test() {
       await page.getByRole("button", {name:"Delete"}).click();
       await ready("0 records");
       await peer.getByRole('status').filter({hasText:"0 records"}).waitFor();
+      // Reverse a real server snapshot at the browser boundary to verify
+      // reordering without replacing controls or losing keyboard focus.
+      await page.getByLabel("title").fill("First");
+      await page.getByRole("button",{name:"Add"}).click();
+      await ready("1 records");
+      await page.getByLabel("title").fill("Second");
+      await page.getByRole("button",{name:"Add"}).click();
+      await ready("2 records");
+      const second = page.locator("li input").last();
+      await second.focus();
+      await second.evaluate(el=>{window.savedFocus=el;});
+      await page.route("**/tasks",async route=>{
+        const result = await route.fetch();
+        const rows = await result.json();
+        await route.fulfill({response:result,json:rows.reverse()});
+      });
+      await peer.getByLabel("title").fill("Third");
+      await peer.getByRole("button",{name:"Add"}).click();
+      await ready("3 records");
+      assert.match(await page.locator("li").first().textContent(),/Third/);
+      assert.ok(await page.evaluate(()=>document.activeElement === window.savedFocus));
       await peer.close();
       await page.close();
       return;
