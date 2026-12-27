@@ -4,6 +4,7 @@
 use super::*;
 use crate::{
     abi::Builtin,
+    ast::{BinaryOp, UnaryOp},
     semantic::{Block, Callee, Expr as Hir, ExprKind as H, Function, StatementKind as St},
 };
 use std::{collections::VecDeque, sync::Arc};
@@ -20,6 +21,7 @@ pub(super) enum Value<'a> {
     Unknown,
     Text(&'a str),
     Boolean(bool),
+    Integer(i64),
     List(Arc<[Fact<'a>]>),
     Record(&'a str, Arc<[Fact<'a>]>),
     Route(usize, Arc<[Fact<'a>]>),
@@ -32,6 +34,44 @@ impl Fact<'_> {
             value: Value::Unknown,
             size: 1,
         }
+    }
+}
+
+// Only unroll finite lists with a body whose control flow cannot escape
+// the iteration. More complex loops retain the conservative fallback.
+fn bounded_body(block: &Block) -> bool {
+    block.statements.iter().all(|stmt| match &stmt.kind {
+        St::Store(..) | St::SetItem(..) | St::Print(..) | St::Evaluate(..) => true,
+        St::If(_, yes, no) => bounded_body(yes) && bounded_body(no),
+        _ => false,
+    })
+}
+
+fn condition(op: BinaryOp, left: &Value<'_>, right: &Value<'_>) -> Option<bool> {
+    use BinaryOp::*;
+    match (left, right) {
+        (Value::Boolean(a), Value::Boolean(b)) => match op {
+            And => Some(*a && *b),
+            Or => Some(*a || *b),
+            Equal => Some(a == b),
+            NotEqual => Some(a != b),
+            _ => None,
+        },
+        (Value::Text(a), Value::Text(b)) => match op {
+            Equal => Some(a == b),
+            NotEqual => Some(a != b),
+            _ => None,
+        },
+        (Value::Integer(a), Value::Integer(b)) => match op {
+            Equal => Some(a == b),
+            NotEqual => Some(a != b),
+            Less => Some(a < b),
+            Greater => Some(a > b),
+            LessEqual => Some(a <= b),
+            GreaterEqual => Some(a >= b),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -82,6 +122,32 @@ impl<'a> Analysis<'a> {
         let value = match &expr.kind {
             H::Text(text) => Value::Text(text),
             H::Boolean(flag) => Value::Boolean(*flag),
+            H::Number(n) => n.parse::<i64>().map_or(Value::Unknown, Value::Integer),
+            H::Unary(UnaryOp::Not, input) => match self.expression(input, locals).value {
+                Value::Boolean(v) => Value::Boolean(!v),
+                _ => Value::Unknown,
+            },
+            H::Binary(op, left, right) => {
+                let a = self.expression(left, locals);
+                if matches!(
+                    (op, &a.value),
+                    (BinaryOp::And, Value::Boolean(false)) | (BinaryOp::Or, Value::Boolean(true))
+                ) {
+                    return a;
+                }
+                let b = self.expression(right, locals);
+                condition(*op, &a.value, &b.value).map_or(Value::Unknown, Value::Boolean)
+            }
+            H::Item(collection, index) => {
+                let collection = self.expression(collection, locals);
+                let index = self.expression(index, locals);
+                if let (Value::List(items), Value::Integer(i)) = (&collection.value, index.value)
+                    && let Some(item) = items.get(i as usize)
+                {
+                    return item.clone();
+                }
+                Value::Unknown
+            }
             H::Local(slot) => return locals[*slot].clone(),
             H::List(items) => Value::List(
                 items
@@ -190,6 +256,21 @@ impl<'a> Analysis<'a> {
                                 *a = Fact::unknown(stmt.span);
                             }
                         }
+                    }
+                }
+                St::For(_, slot, collection, body) if bounded_body(body) => {
+                    if let Value::List(items) = self.expression(collection, locals).value
+                        && items.len() <= 64
+                    {
+                        for value in items.iter() {
+                            locals[*slot] = value.clone();
+                            if !self.block(body, locals, returns) {
+                                return false;
+                            }
+                        }
+                    } else {
+                        locals.fill(Fact::unknown(stmt.span));
+                        self.block(body, &mut locals.to_vec(), returns);
                     }
                 }
                 St::While(_, body) | St::For(_, _, _, body) => {

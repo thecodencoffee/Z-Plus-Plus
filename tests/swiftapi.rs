@@ -262,3 +262,27 @@ fn service_depth_is_independent_of_registration_order() {
     let result = compile(SourceFile::new(0, "depth.z", source));
     assert_eq!(result.compilation.unwrap_err()[0].code, "Z2208");
 }
+
+#[test]
+fn literal_iteration_and_condition_preserve_registration_facts() {
+    let source = r#"Use "std:SwiftAPI" as web.
+Function handler using request.
+    Return "ok".
+End function.
+Function routes using flag.
+    Let items be empty list.
+    For each prefix in (list of "/v1", "/v2").
+        If flag is equal to true.
+            Let route be call route from web with "GET", "/item", handler.
+            Set items to call append with items, (new Group from web with prefix, "items", (list of route)).
+        End if.
+    End for.
+    Return items.
+End function.
+Let base be call route from web with "GET", "/v2/item", handler.
+Call serve from web with (list of base, (call routes with true)), 0."#;
+    let check = |s: String| compile(SourceFile::new(0, "branches.z", s)).compilation;
+    assert_eq!(check(source.into()).unwrap_err()[0].code, "Z2204");
+    assert!(check(source.replace("routes with true", "routes with false")).is_ok());
+    assert!(check(source.replace("routes with true", "routes with (call input)")).is_ok());
+}
