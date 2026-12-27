@@ -1,4 +1,4 @@
-//! Incremental multipart framing for the existing Upload and Form contracts.
+//! Shared incremental multipart framing for Upload, Form and MultipartStream.
 //! Keep only the current frame, a possible delimiter prefix, bounded headers
 //! and the part being materialized. File names remain metadata only.
 use super::*;
@@ -7,6 +7,8 @@ use axum::{
     extract::Request,
 };
 use futures_util::StreamExt;
+use std::{sync::Mutex, time::Duration};
+use tokio::sync::{mpsc, watch};
 use tokio_util::bytes::{Buf, BytesMut};
 
 const HEADER_LIMIT: usize = 8192;
@@ -14,6 +16,7 @@ const TEXT_LIMIT: usize = 1024 * 1024;
 const FIELDS: usize = 64;
 const FILES: usize = 16;
 
+#[derive(Debug)]
 pub(super) struct Part {
     pub name: String,
     pub filename: Option<String>,
@@ -30,6 +33,7 @@ pub(super) struct Reader {
     files: usize,
     text_bytes: usize,
     file: bool,
+    stream_budget: Option<usize>,
 }
 
 fn bad() -> Response {
@@ -111,12 +115,23 @@ impl Reader {
             files: 0,
             text_bytes: 0,
             file: false,
+            stream_budget: None,
         })
     }
 
     async fn fill(&mut self) -> Result<bool, Response> {
-        match self.input.next().await {
+        let next = if self.stream_budget.is_some() {
+            tokio::time::timeout(Duration::from_secs(15), self.input.next())
+                .await
+                .map_err(|_| StatusCode::REQUEST_TIMEOUT.into_response())?
+        } else {
+            self.input.next().await
+        };
+        match next {
             Some(Ok(frame)) => {
+                if let Some(left) = &mut self.stream_budget {
+                    *left = left.checked_sub(frame.len()).ok_or_else(large)?;
+                }
                 self.pending.extend_from_slice(&frame);
                 Ok(true)
             }
@@ -134,7 +149,7 @@ impl Reader {
             // The opening delimiter has no leading CRLF. A preamble can
             // precede it, as long as the delimiter starts on a new line.
             self.pending.extend_from_slice(b"\r\n");
-            self.scan(None, 0).await?;
+            self.scan(None, 0, None).await?;
         }
         if self.finished {
             while self.fill().await? {
@@ -205,7 +220,7 @@ impl Reader {
         } else {
             max.min(TEXT_LIMIT - self.text_bytes)
         };
-        self.scan(Some(&mut data), limit).await?;
+        self.scan(Some(&mut data), limit, None).await?;
         if !self.file {
             self.text_bytes += data.len();
         }
@@ -216,12 +231,22 @@ impl Reader {
         &mut self,
         mut data: Option<&mut BytesMut>,
         limit: usize,
-    ) -> Result<(), Response> {
+        chunk: Option<usize>,
+    ) -> Result<bool, Response> {
         let length = self.delimiter.len();
         loop {
             let candidate = memchr::memmem::find(&self.pending, &self.delimiter);
-            let keep = length - 1;
-            let take = candidate.unwrap_or_else(|| self.pending.len().saturating_sub(keep));
+            let take = candidate.unwrap_or_else(|| {
+                let keep = (1..=self.pending.len().min(length - 1))
+                    .rev()
+                    .find(|n| self.pending.ends_with(&self.delimiter[..*n]))
+                    .unwrap_or(0);
+                self.pending.len() - keep
+            });
+            let take = match (chunk, &data) {
+                (Some(max), Some(out)) => take.min(max - out.len()),
+                _ => take,
+            };
             if let Some(out) = data.as_mut() {
                 if out.len() + take > limit {
                     return Err(large());
@@ -229,6 +254,11 @@ impl Reader {
                 out.extend_from_slice(&self.pending[..take]);
             }
             self.pending.advance(take);
+            // A streaming read can return immediately once any safe bytes
+            // are available. Never wait for the next frame to fill a chunk.
+            if chunk.is_some() && data.as_ref().is_some_and(|out| !out.is_empty()) {
+                return Ok(false);
+            }
             if candidate.is_some() {
                 while self.pending.len() < length + 2 {
                     if !self.fill().await? {
@@ -238,7 +268,7 @@ impl Reader {
                 match &self.pending[length..length + 2] {
                     b"\r\n" => {
                         self.pending.advance(length + 2);
-                        return Ok(());
+                        return Ok(true);
                     }
                     b"--" => {
                         while self.pending.len() < length + 4 && self.fill().await? {}
@@ -247,7 +277,7 @@ impl Reader {
                         {
                             self.finished = true;
                             self.pending.clear();
-                            return Ok(());
+                            return Ok(true);
                         }
                     }
                     _ => {}
@@ -263,6 +293,186 @@ impl Reader {
             } else if !self.fill().await? {
                 return Err(bad());
             }
+        }
+    }
+}
+
+#[derive(Debug)]
+enum Event {
+    Header(Part),
+    Chunk(Bytes),
+    EndPart,
+}
+
+fn stream_error(response: Response) -> &'static str {
+    match response.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => "multipart size limit exceeded",
+        StatusCode::REQUEST_TIMEOUT => "request stream timed out",
+        _ => "malformed or incomplete multipart body",
+    }
+}
+
+async fn pump(
+    mut reader: Reader,
+    chunk: usize,
+    part: usize,
+    send: mpsc::Sender<Event>,
+) -> input::End {
+    loop {
+        let permit = send.reserve().await.map_err(|_| "stream cancelled")?;
+        let Some(header) = reader.next().await.map_err(stream_error)? else {
+            return Ok(());
+        };
+        permit.send(Event::Header(header));
+        let mut remaining = if reader.file {
+            part
+        } else {
+            part.min(TEXT_LIMIT - reader.text_bytes)
+        };
+        loop {
+            let permit = send.reserve().await.map_err(|_| "stream cancelled")?;
+            let mut data = BytesMut::new();
+            if reader
+                .scan(Some(&mut data), remaining, Some(chunk))
+                .await
+                .map_err(stream_error)?
+            {
+                permit.send(Event::EndPart);
+                break;
+            }
+            remaining -= data.len();
+            if !reader.file {
+                reader.text_bytes += data.len();
+            }
+            permit.send(Event::Chunk(data.freeze()));
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Cursor {
+    channel: mpsc::Receiver<Event>,
+    generation: usize,
+    active: bool,
+}
+
+#[derive(Debug)]
+struct Shared {
+    pipe: input::Pipe,
+    cursor: Mutex<Cursor>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Handle {
+    shared: Arc<Shared>,
+    // Only the parent can advance the parser. Exhausted generations have
+    // permanent EOF even while another part is being consumed.
+    part: Option<usize>,
+}
+
+impl PartialEq for Handle {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared) && self.part == other.part
+    }
+}
+
+pub(super) fn create(
+    req: Request,
+    limits: (usize, usize, usize),
+    stop: watch::Receiver<bool>,
+) -> Result<Arc<Value>, Response> {
+    let (chunk, total, part) = limits;
+    let mut reader = Reader::new(req)?;
+    reader.stream_budget = Some(total);
+    let (pipe, channel) = input::Pipe::start(stop, move |send| pump(reader, chunk, part, send));
+    let cursor = Mutex::new(Cursor {
+        channel,
+        generation: 0,
+        active: false,
+    });
+    Ok(make(
+        Data::Multipart(Handle {
+            shared: Arc::new(Shared { pipe, cursor }),
+            part: None,
+        }),
+        0,
+    ))
+}
+
+impl Handle {
+    pub fn interrupt(&self, reason: &'static str) {
+        self.shared.pipe.interrupt(reason);
+    }
+
+    pub fn next_part(&self) -> Result<Arc<Value>, &'static str> {
+        if self.part.is_some() {
+            return Err("expected multipart parent");
+        }
+        let mut cursor = self
+            .shared
+            .cursor
+            .lock()
+            .map_err(|_| "stream unavailable")?;
+        self.shared.pipe.check_error()?;
+        if cursor.active {
+            return Err("finish the current multipart part first");
+        }
+        match self
+            .shared
+            .pipe
+            .finish_read(cursor.channel.blocking_recv())?
+        {
+            None => Ok(make(Data::Nothing, 0)),
+            Some(Event::Header(part)) => {
+                cursor.generation += 1;
+                cursor.active = true;
+                let handle = Handle {
+                    shared: self.shared.clone(),
+                    part: Some(cursor.generation),
+                };
+                Ok(make(
+                    Data::Record(
+                        "!swift:Part".into(),
+                        vec![
+                            ("name".into(), string(&part.name)),
+                            (
+                                "filename".into(),
+                                part.filename
+                                    .map_or_else(|| make(Data::Nothing, 0), |s| string(&s)),
+                            ),
+                            ("contentType".into(), string(&part.content_type)),
+                            ("part".into(), make(Data::Multipart(handle), 0)),
+                        ],
+                    ),
+                    0,
+                ))
+            }
+            _ => Err("unexpected multipart event"),
+        }
+    }
+
+    pub fn read(&self) -> Result<Option<Bytes>, &'static str> {
+        let id = self.part.ok_or("expected multipart part")?;
+        let mut cursor = self
+            .shared
+            .cursor
+            .lock()
+            .map_err(|_| "stream unavailable")?;
+        self.shared.pipe.check_error()?;
+        if id != cursor.generation || !cursor.active {
+            return Ok(None);
+        }
+        match self
+            .shared
+            .pipe
+            .finish_read(cursor.channel.blocking_recv())?
+        {
+            Some(Event::Chunk(bytes)) => Ok(Some(bytes)),
+            Some(Event::EndPart) => {
+                cursor.active = false;
+                Ok(None)
+            }
+            _ => Err("unexpected multipart event"),
         }
     }
 }
@@ -296,6 +506,18 @@ mod tests {
             assert_eq!(part.filename.as_deref(), Some("a;b"));
             assert_eq!(form.read_part(data.len()).await.unwrap().as_ref(), data);
             assert!(form.next().await.unwrap().is_none());
+            let form = reader(vec![message.slice(..split), message.slice(split..)]);
+            let (send, mut rx) = mpsc::channel(1);
+            let task = tokio::spawn(pump(form, 3, data.len(), send));
+            assert!(matches!(rx.recv().await, Some(Event::Header(_))));
+            let mut received = Vec::new();
+            while let Some(Event::Chunk(chunk)) = rx.recv().await {
+                assert!(!chunk.is_empty() && chunk.len() <= 3);
+                received.extend_from_slice(&chunk);
+            }
+            assert_eq!(received, data);
+            assert!(rx.recv().await.is_none());
+            assert_eq!(task.await.unwrap(), Ok(()));
         }
     }
 

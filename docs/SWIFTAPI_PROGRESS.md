@@ -87,7 +87,7 @@ estimate used no rubric and is not directly comparable.
 | 5 Compiler | 3 | virtual imports · native callback lowering · owned ABI handles | deep static route and type analysis |
 | 6 Lifecycle | 4 | application metadata and state · ordered hooks · network drain deadline · multiple independent listeners | |
 | 7 Routing | 3 | method dispatch · typed paths and conflict checks · grouped prefixes, tags and middleware | full static conflict checks across more control-flow patterns |
-| 8 Requests | 3 | path and typed query · headers and cookies · JSON, mixed file forms and bounded binary uploads | application-visible streaming input |
+| 8 Requests | 3 | path and typed query · headers and cookies · JSON, mixed file forms and bounded binary uploads · incremental binary, text and multipart streams | broader pressure verification |
 | 9 Models | 4 | nested records, lists and dictionaries · defaults and optional values · bounds and choices · custom validators and opt-in scalar coercion | |
 | 10 Responses | 4 | automatic text and JSON · explicit status, HTML, redirect and download · response checks and custom headers · lazy text and binary stream chunks | |
 | 11 Concurrency | 3 | async networking · bounded concurrent blocking callbacks · bounded admission | native suspension, cancellation and await |
@@ -118,7 +118,8 @@ Callbacks cannot be forcibly interrupted safely. The network deadline does
 not bound a nonterminating native handler. Document migrations operate one version at a time. SQLite named tables
 share a file and enforce foreign keys. Their schema must match on reopen.
 PostgreSQL uses a local connection per collection without TLS or pooling.
-The upload record buffers a single file and exposes base64. Only text streams
+The upload record buffers a single file and exposes base64. MultipartStream
+delivers bounded parts. Only text streams
 support arbitrary producer callbacks. Producer cancellation hooks are best
 effort at runtime shutdown. Browser refreshes
 refetch the collection and reconcile changed rows. There is no conflict

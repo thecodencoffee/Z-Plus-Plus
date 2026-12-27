@@ -1,0 +1,69 @@
+Use "std:SwiftAPI" as web.
+
+Function receive using request.
+    Let stream be field body of request.
+    Let parts be empty list.
+    Let previous be nothing.
+    While true.
+        Let next be call nextPart from web with stream.
+        If not (call succeeded with next).
+            Return list of (call errorMessage with (call unwrap with next)), ((call nextPart from web with stream) is equal to next).
+        End if.
+        Let meta be call unwrap with next.
+        If meta is equal to nothing.
+            Return parts.
+        End if.
+        Let part be field part of meta.
+        If previous is not equal to nothing.
+            If (call unwrap with (call readChunk from web with previous)) is not equal to nothing.
+                Return "old part consumed data".
+            End if.
+        End if.
+        If call succeeded with (call nextPart from web with stream).
+            Return "advanced early".
+        End if.
+        Let path be field path of request.
+        If path is equal to "/cancelPart".
+            Call cancelStream from web with part.
+        End if.
+        If path is equal to "/cancelBody".
+            Call cancelStream from web with stream.
+        End if.
+        Let size be 0.
+        Let checksum be 0.
+        While true.
+            Let chunk be call readChunk from web with part.
+            If not (call succeeded with chunk).
+                Return list of (call errorMessage with (call unwrap with chunk)), ((call readChunk from web with part) is equal to chunk), ((call nextPart from web with stream) is equal to chunk).
+            End if.
+            Let bytes be call unwrap with chunk.
+            If bytes is equal to nothing.
+                Break.
+            End if.
+            If size is equal to 0.
+                Print "started".
+            End if.
+            Let count be call unwrap with (call byteLength from web with bytes).
+            If count is greater than 4.
+                Return "oversized chunk".
+            End if.
+            For each index in (call range with 0, count).
+                Set checksum to checksum + (call unwrap with (call byteAt from web with bytes, index)).
+            End for.
+            Set size to size + count.
+        End while.
+        Set previous to part.
+        Set parts to call append with parts, (list of (field name of meta), (field filename of meta), (field contentType of meta), size, checksum).
+    End while.
+End function.
+
+Function ping using request.
+    Return "ready".
+End function.
+
+Let bodyModel be new MultipartStream from web with 4, 1024, 64.
+Let upload be call route from web with "POST", "/upload", receive, bodyModel.
+Let cancelPart be call route from web with "POST", "/cancelPart", receive, bodyModel.
+Let cancelBody be call route from web with "POST", "/cancelBody", receive, bodyModel.
+Let health be call route from web with "GET", "/health", ping.
+Call serve from web with (list of upload, cancelPart, cancelBody, health), 0.

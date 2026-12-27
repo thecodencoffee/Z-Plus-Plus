@@ -1462,3 +1462,85 @@ fn strict_utf8_streams_preserve_scalars_and_latch_errors() {
         assert_eq!(decoded[2], invalid.len());
     }
 }
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn streaming_parts_are_incremental_bounded_and_cancelled_together() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/stream_parts.z");
+    let output = server.0.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let start = "--abc\r\nContent-Disposition: form-data; name=\"empty\"\r\n\r\n\r\n--abc\r\nContent-Disposition: form-data; name=\"file\"; filename=\"../file\"\r\nContent-Type: image/png\r\n\r\n";
+    let end = "\r\n--abc--\r\n";
+    let data = "ABC\0\r\n--abcX";
+    let request_body = format!("{start}{data}{end}");
+    let headers = "Content-Type: multipart/form-data; boundary=abc";
+    let mut conn = TcpStream::connect(&addr).unwrap();
+    conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(conn,"POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n{headers}\r\nContent-Length: {}\r\n\r\n", request_body.len()).unwrap();
+    for byte in start.bytes().chain(data.bytes()) {
+        conn.write_all(&[byte]).unwrap();
+    }
+    assert_eq!(
+        receive.recv_timeout(Duration::from_secs(3)).unwrap(),
+        "started"
+    );
+    assert_eq!(request(&addr, "GET", "/health", "", 200), "ready");
+    for byte in end.bytes() {
+        conn.write_all(&[byte]).unwrap();
+    }
+    let mut raw = String::new();
+    conn.read_to_string(&mut raw).unwrap();
+    assert!(raw.starts_with("HTTP/1.1 200 "), "{raw}");
+    let value: serde_json::Value =
+        serde_json::from_str(raw.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(
+        value,
+        json!([
+            ["empty", null, "application/octet-stream", 0, 0],
+            [
+                "file",
+                "../file",
+                "image/png",
+                data.len(),
+                data.bytes().map(usize::from).sum::<usize>()
+            ]
+        ])
+    );
+    let post = |path: &str, body: &str| -> serde_json::Value {
+        serde_json::from_str(&exchange(&addr, "POST", path, body, 200, headers)).unwrap()
+    };
+    for path in ["/cancelPart", "/cancelBody"] {
+        assert_eq!(
+            post(path, &request_body),
+            json!(["stream cancelled", true, true])
+        );
+    }
+    assert_eq!(
+        post("/upload", &format!("{start}{}{end}", "a".repeat(65))),
+        json!(["multipart size limit exceeded", true, true])
+    );
+    assert_eq!(
+        post("/upload", &format!("{start}abc")),
+        json!(["malformed or incomplete multipart body", true, true])
+    );
+    assert_eq!(
+        post("/upload", "--abc\r\nBad\r\n\r\n"),
+        json!(["malformed or incomplete multipart body", true])
+    );
+    let spec: serde_json::Value =
+        serde_json::from_str(&request(&addr, "GET", "/openapi.json", "", 200)).unwrap();
+    assert_eq!(
+        spec["paths"]["/upload"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
+            ["x-partBytes"],
+        64
+    );
+}

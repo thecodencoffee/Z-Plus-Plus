@@ -278,8 +278,23 @@ and media types are untrusted metadata. No temporary files are created.
 
 The current records materialize completed fields and base64 file values
 before calling the handler. This can retain the full validated form, with
-additional allocations for encoding, validation and the response. Native
-part-by-part delivery requires approval of an application-visible interface.
+additional allocations for encoding, validation and the response.
+
+[stream_parts.z](../examples/swiftapi/stream_parts.z) uses `new MultipartStream
+from web with chunkBytes, totalBytes, partBytes` as a route body prototype.
+The chunk and total limits follow IncomingStream. Each part may contain up
+to 16 MiB within the total limit. The framing, header, count and aggregate
+text limits above also apply. The route advertises multipart/form-data and
+the three limits in OpenAPI.
+
+`call nextPart from web with stream` returns a result containing a record
+with name, filename, contentType and part, or nothing at the end. Missing
+filenames are nothing. Read the part with `readChunk` until it yields nothing
+before calling nextPart again. An early call fails without advancing. Old
+handles cannot consume a later part. An empty part has metadata and no chunks.
+Cancelling either handle aborts the body. Framing and limit errors persist.
+The pump reserves one channel slot before reading more data. The request
+uses the same reader admission and deadlines as IncomingStream.
 
 ## Lifecycle, services and middleware
 

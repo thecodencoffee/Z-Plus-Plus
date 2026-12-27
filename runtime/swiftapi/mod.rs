@@ -15,7 +15,7 @@ fn as_text(v: &Value) -> Result<&str, String> {
 }
 mod layout;
 mod model;
-mod multipart;
+pub(super) mod multipart;
 mod reactive;
 mod request;
 mod scheduler;
@@ -131,6 +131,9 @@ fn router(
         let body_limit = if let Some(prototype) = &route.model {
             if matches!(&prototype.data, Data::Record(n, _) if n == "!swift:IncomingStream") {
                 input::limits(prototype)?.1
+            } else if matches!(&prototype.data, Data::Record(n, _) if n == "!swift:MultipartStream")
+            {
+                input::multipart_limits(prototype)?.1
             } else {
                 configured_body_limit()?
             }

@@ -32,6 +32,13 @@ pub(super) fn fields_json(v: &Value, values: HashMap<String, String>) -> Json {
     object
 }
 fn rule_schema(kind: &str, f: &[(String, Arc<Value>)]) -> Result<Json, String> {
+    if kind == "!swift:MultipartStream" {
+        let (chunk, total, part) =
+            input::multipart_limits(&make(Data::Record(kind.into(), f.to_vec()), 0))?;
+        return Ok(
+            json!({"type":"object","additionalProperties":true,"x-chunkBytes":chunk,"x-maxBytes":total,"x-partBytes":part}),
+        );
+    }
     if kind == "!swift:IncomingStream" {
         let (chunk, total) = input::limits(&make(Data::Record(kind.into(), f.to_vec()), 0))?;
         return Ok(

@@ -39,6 +39,8 @@ enum Data {
     Callback(swiftapi::Callback),
     #[cfg(feature = "swiftapi")]
     Incoming(swiftapi::input::Incoming),
+    #[cfg(feature = "swiftapi")]
+    Multipart(swiftapi::multipart::Handle),
     #[cfg(feature = "sqlite")]
     Store(Box<swiftapi::store::Store>),
     Iterator(Cursor),
@@ -274,6 +276,8 @@ fn render(v: &Value, nested: bool) -> String {
             Data::Bytes(bytes) => append(out, &format!("bytes({} bytes)", bytes.len())),
             #[cfg(feature = "swiftapi")]
             Data::Incoming(_) => append(out, "incoming stream"),
+            #[cfg(feature = "swiftapi")]
+            Data::Multipart(_) => append(out, "multipart stream"),
             Data::Number(n) => append(out, &n.to_string()),
             Data::Boolean(b) => append(out, if *b { "true" } else { "false" }),
             Data::Nothing => append(out, "nothing"),

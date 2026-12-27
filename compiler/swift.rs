@@ -47,6 +47,10 @@ pub const RECORDS: &[(&str, &[&str])] = &[
     ("!swift:Layer", &["routes", "middleware"]),
     ("!swift:Upload", &["maximum"]),
     ("!swift:IncomingStream", &["chunkBytes", "totalBytes"]),
+    (
+        "!swift:MultipartStream",
+        &["chunkBytes", "totalBytes", "partBytes"],
+    ),
     ("!swift:Headers", &["body", "headers"]),
     ("!swift:Header", &["name", "value"]),
     ("!swift:OnStream", &["routes", "notify"]),
@@ -105,6 +109,7 @@ pub const FUNCTIONS: &[(&str, &str)] = &[
     ("readChunk", "stream"),
     ("decodeUtf8", "bytes"),
     ("readTextChunk", "stream"),
+    ("nextPart", "stream"),
     ("byteLength", "bytes"),
     ("byteAt", "bytes, index"),
     ("cancelStream", "stream"),
@@ -135,7 +140,16 @@ pub(crate) fn check_record(
     };
     let error = |i: usize, msg: &str| Diagnostic::new("Z2206", msg, args[i].span);
     match name {
-        "!swift:IncomingStream" => {
+        "!swift:IncomingStream" | "!swift:MultipartStream" => {
+            if name == "!swift:MultipartStream"
+                && let Some(part) = literal(2)
+                && (!(1..=16777216).contains(&part) || literal(1).is_some_and(|total| part > total))
+            {
+                return Err(error(
+                    2,
+                    "partBytes must be within 1..16 MiB and the total byte limit",
+                ));
+            }
             if let Some(chunk) = literal(0)
                 && !(1..=16_384).contains(&chunk)
             {

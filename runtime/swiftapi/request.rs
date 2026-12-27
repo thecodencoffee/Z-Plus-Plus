@@ -64,6 +64,15 @@ async fn body(
                 scheduler.shutdown_signal(),
             )));
         }
+        if n == "!swift:MultipartStream" {
+            let limits = input::multipart_limits(prototype)
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?;
+            return Ok(Payload::Stream(multipart::create(
+                req,
+                limits,
+                scheduler.shutdown_signal(),
+            )?));
+        }
         if n == "!swift:Form" {
             return form_fields(req, prototype).await;
         }
@@ -191,7 +200,7 @@ impl Dispatch {
                 .filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.into()))),
         );
         let payload = if let Some(prototype) = &self.model {
-            let result = if matches!(&prototype.data, Data::Record(n, _) if n == "!swift:IncomingStream")
+            let result = if matches!(&prototype.data, Data::Record(n, _) if matches!(n.as_str(),"!swift:IncomingStream" | "!swift:MultipartStream"))
             {
                 body(req, prototype, &self.scheduler).await
             } else {
