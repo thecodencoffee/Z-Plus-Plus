@@ -1333,3 +1333,64 @@ fn admission_saturation_disconnect_and_buffered_shutdown() {
     errors.read_to_string(&mut log).unwrap();
     assert!(!log.contains("network drain deadline reached"), "{log}");
 }
+
+#[test]
+#[ignore = "requires SQLite runtime and native linker"]
+fn named_table_migration_is_transactional_and_idempotent() {
+    let tmp = tempfile::tempdir().unwrap();
+    let run = |name: &str, source: &str| {
+        let file = tmp.path().join(format!("{name}.z"));
+        let exe = tmp.path().join(format!("{name}.exe"));
+        fs::write(&file, source).unwrap();
+        assert!(
+            Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+                .arg("build")
+                .arg(file)
+                .arg("-o")
+                .arg(&exe)
+                .status()
+                .unwrap()
+                .success()
+        );
+        Command::new(exe).current_dir(tmp.path()).output().unwrap()
+    };
+    let init = r#"Use "std:SwiftAPI" as web.
+Structure OldTask with title.
+Let model be new Table from web with "tasks", (new OldTask with ""), empty list.
+Let store be call openStore from web with "tasks.db", model.
+Call insert from web with store, (new OldTask with "First").
+Call insert from web with store, (new OldTask with "Second").
+"#;
+    assert!(run("initialize", init).status.success());
+    let migration = include_str!("../examples/swiftapi/table_migration.z");
+    let broken = migration.replace("    Return new Task", "    If field title of prior is equal to \"Second\".\n        Return nothing.\n    End if.\n    Return new Task");
+    let failed = run("invalid", &broken);
+    assert!(!failed.status.success());
+    assert!(
+        String::from_utf8_lossy(&failed.stderr).contains("invalid migrated row"),
+        "{}",
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    let rollback = run("rollback", init.split("Call insert").next().unwrap());
+    assert!(
+        rollback.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rollback.stderr)
+    );
+    let good = run("upgrade", migration);
+    assert!(
+        good.status.success(),
+        "{}",
+        String::from_utf8_lossy(&good.stderr)
+    );
+    let output = String::from_utf8(good.stdout).unwrap();
+    assert!(
+        output.contains("First")
+            && output.contains("Second")
+            && output.matches("local").count() == 2,
+        "{output}"
+    );
+    let reopened = run("reopen", &broken);
+    assert!(reopened.status.success());
+    assert_eq!(String::from_utf8(reopened.stdout).unwrap(), output);
+}

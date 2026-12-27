@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Application-visible streaming multipart parts, explicit binary-to-text conversion, broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
-| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migrations beyond additive nullable columns, reusable connection pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
@@ -265,3 +265,15 @@ separately before adding the admission regression. Both strict Clippy
 checks and formatting passed. Linux used Rust 1.98.1, LLVM 22 and the
 SQLite feature. The PostgreSQL run used a separate build. The VS Code
 extension host passed with vscode-languageclient 12.0.0.
+
+## Named table migrations
+
+The existing Migration record now accepts previous and next Table models.
+An immediate SQLite transaction validates the prior physical schema and
+history, appends nullable columns, validates each upgraded row and preserves
+existing values and IDs. Replaying an applied version checks the preceding
+history entry. The compiled table_migration.z test forces a failure on the
+second row, reopens the original schema, upgrades both rows and confirms
+that replay skips the failing callback. The drift check accounts for
+SQLite's comma spacing when it appends columns. Destructive changes and
+changes to existing columns remain unsupported.

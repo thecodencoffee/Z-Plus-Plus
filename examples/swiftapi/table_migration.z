@@ -1,0 +1,13 @@
+Use "std:SwiftAPI" as web.
+Structure OldTask with title.
+Structure Task with title, zone.
+
+Function upgrade using prior.
+    Return new Task with field title of prior, "local".
+End function.
+
+Let old be new Table from web with "tasks", (new OldTask with ""), empty list.
+Let updated be new Table from web with "tasks", (new Task with "", (new Optional from web with "")), empty list.
+Let migration be new Migration from web with 2, old, updated, (call callback from web with upgrade).
+Let store be call openStore from web with "tasks.db", migration.
+Print field body of (call entries from web with store).

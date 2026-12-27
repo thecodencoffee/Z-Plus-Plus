@@ -70,6 +70,9 @@ impl Store {
                     .to_i64()
                     .filter(|v| n.is_integer() && *v > 1)
                     .ok_or("migration version must be an integer greater than 1")?;
+                if matches!(&f[2].1.data,Data::Record(name,_) if name=="!swift:Table") {
+                    return table::migrate(path, version, &f[1].1, &f[2].1, *upgrade);
+                }
                 (f[2].1.clone(), Some((version, f[1].1.clone(), *upgrade)))
             }
             _ => (prototype, None),

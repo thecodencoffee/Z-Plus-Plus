@@ -392,7 +392,13 @@ The runtime checks SQLite's stored CREATE TABLE definition, referenced table
 existence and unexpected indexes or triggers. An immediate transaction
 records version one in swift_table_history after validating the schema.
 Existing tables receive this baseline on their first successful reopen.
-Schema changes require a separate migration mechanism for named tables.
+Use Migration with the previous Table, updated Table and a unary upgrade
+callback to append nullable columns in schema order. Existing fields and
+references must match. The callback receives the previous record and must
+return a valid updated record preserving all prior values. The table must
+exist and the version must advance by one. A successful replay verifies
+both history entries and skips the callback. SQLite commits the schema,
+rows and history together. See table_migration.z.
 
 The runtime allows 32 live SQLite connections per process. Each handle owns
 one connection. Opening beyond the limit fails through the existing openStore

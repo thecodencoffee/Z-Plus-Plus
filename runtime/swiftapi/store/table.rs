@@ -34,7 +34,7 @@ fn identifier(key: &str) -> Result<&str, String> {
     Ok(key)
 }
 
-pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, String> {
+fn layout(f: &[(String, Arc<Value>)]) -> Result<Layout, String> {
     let name = identifier(as_text(&f[0].1)?)?.to_ascii_lowercase();
     let table = format!("zpp_{name}");
     let schema = model::schema(&f[1].1)?;
@@ -107,107 +107,10 @@ pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, Stri
         extracts.push(extract);
     }
     let metadata = serde_json::json!({"model":schema,"references":refs}).to_string();
-    let err = |e: rusqlite::Error| e.to_string();
-    let mut db = connect(path)?;
-    db.db
-        .pragma_update(None, "foreign_keys", true)
-        .map_err(err)?;
-    let tx = db
-        .db
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(err)?;
-    tx.execute_batch(
-        "CREATE TABLE IF NOT EXISTS swift_tables(name TEXT PRIMARY KEY,model TEXT NOT NULL)",
-    )
-    .map_err(err)?;
-    let prior: Option<String> = tx
-        .query_row(
-            "SELECT model FROM swift_tables WHERE name=?1",
-            [&name],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(err)?;
     let definition = format!(
         "CREATE TABLE {table}(id INTEGER PRIMARY KEY AUTOINCREMENT, {}) STRICT",
         definitions.join(",")
     );
-    if let Some(previous) = prior {
-        if previous != metadata {
-            return Err(format!("schema mismatch for table '{name}'"));
-        }
-    } else {
-        for parent in refs.values() {
-            if parent != &name
-                && !tx
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM swift_tables WHERE name=?1)",
-                        [parent],
-                        |r| r.get::<_, bool>(0),
-                    )
-                    .map_err(err)?
-            {
-                return Err(format!("open referenced table '{parent}' first"));
-            }
-        }
-        tx.execute_batch(&definition).map_err(err)?;
-        tx.execute(
-            "INSERT INTO swift_tables VALUES(?1,?2)",
-            params![name, metadata],
-        )
-        .map_err(err)?;
-    }
-    // The existing metadata describes the intended schema. Compare the
-    // actual SQLite definition too, including constraints and references.
-    let actual: Option<String> = tx
-        .query_row(
-            "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?1",
-            [&table],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(err)?;
-    let extra: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE tbl_name=?1 AND type IN ('index','trigger'))",
-        [&table], |row| row.get(0),
-    ).map_err(err)?;
-    if actual.as_deref() != Some(&definition) || extra {
-        return Err(format!("schema drift for table '{name}'"));
-    }
-    for parent in refs.values() {
-        let exists: bool = tx
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
-                [format!("zpp_{parent}")],
-                |row| row.get(0),
-            )
-            .map_err(err)?;
-        if !exists {
-            return Err(format!("schema drift for referenced table '{parent}'"));
-        }
-    }
-    tx.execute_batch(
-        "CREATE TABLE IF NOT EXISTS swift_table_history(
-        name TEXT NOT NULL, version INTEGER NOT NULL, model TEXT NOT NULL, definition TEXT NOT NULL,
-        PRIMARY KEY(name, version))",
-    )
-    .map_err(err)?;
-    let history: Option<(i64,String,String)> = tx.query_row(
-        "SELECT version,model,definition FROM swift_table_history WHERE name=?1 ORDER BY version DESC LIMIT 1",
-        [&name], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
-    ).optional().map_err(err)?;
-    match history {
-        None => {
-            tx.execute(
-                "INSERT INTO swift_table_history VALUES(?1,1,?2,?3)",
-                params![name, metadata, definition],
-            )
-            .map_err(err)?;
-        }
-        Some((1, prior, sql)) if prior == metadata && sql == definition => {}
-        _ => return Err(format!("schema drift in history for table '{name}'")),
-    }
-    tx.commit().map_err(err)?;
     let object = format!("json_object({})", pairs.join(","));
     let sql = Statements {
         table: Some(super::query::Table {
@@ -228,9 +131,273 @@ pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, Stri
         fetch: format!("SELECT {object} FROM {table} WHERE id=?1"),
         page: format!("SELECT id,{object} FROM {table} WHERE id>?1 ORDER BY id LIMIT ?2"),
     };
-    Ok(Store {
-        backend: Backend::Sqlite(Box::new((parking_lot::Mutex::new(db), sql))),
+    Ok(Layout {
+        name,
+        table,
+        metadata,
+        definition,
+        definitions,
+        sql,
         prototype: f[1].1.clone(),
+    })
+}
+
+struct Layout {
+    name: String,
+    table: String,
+    metadata: String,
+    definition: String,
+    definitions: Vec<String>,
+    sql: Statements,
+    prototype: Arc<Value>,
+}
+
+impl Layout {
+    fn check(&self, tx: &rusqlite::Transaction<'_>) -> Result<(), String> {
+        let err = |e: rusqlite::Error| e.to_string();
+        let table = &self.table;
+        let name = &self.name;
+        let definition = &self.definition;
+        let refs = &self.sql.table.as_ref().unwrap().references;
+        // The existing metadata describes the intended schema. Compare the
+        // actual SQLite definition too, including constraints and references.
+        let actual: Option<String> = tx
+            .query_row(
+                "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?1",
+                [table],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        let extra: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE tbl_name=?1 AND type IN ('index','trigger'))",
+        [table], |row| row.get(0),
+    ).map_err(err)?;
+        // SQLite inserts a comma and space when appending a column.
+        if actual.as_deref().map(|sql| sql.replace(", ", ","))
+            != Some(definition.replace(", ", ","))
+            || extra
+        {
+            return Err(format!("schema drift for table '{name}'"));
+        }
+        for parent in refs.values() {
+            let exists: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
+                    [format!("zpp_{parent}")],
+                    |row| row.get(0),
+                )
+                .map_err(err)?;
+            if !exists {
+                return Err(format!("schema drift for referenced table '{parent}'"));
+            }
+        }
+        Ok(())
+    }
+
+    fn history(&self, tx: &rusqlite::Transaction<'_>, version: i64) -> Result<(), String> {
+        tx.execute(
+            "INSERT INTO swift_table_history VALUES(?1,?2,?3,?4)",
+            params![self.name, version, self.metadata, self.definition],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+pub(super) fn open(path: &str, f: &[(String, Arc<Value>)]) -> Result<Store, String> {
+    initialize(path, layout(f)?, None)
+}
+
+pub(super) fn migrate(
+    path: &str,
+    version: i64,
+    previous: &Value,
+    next: &Value,
+    upgrade: Callback,
+) -> Result<Store, String> {
+    let table = |v: &Value| match &v.data {
+        Data::Record(n, f) if n == "!swift:Table" => layout(f),
+        _ => Err("table migration requires two Table records".into()),
+    };
+    let old = table(previous)?;
+    let new = table(next)?;
+    if old.name != new.name
+        || !new.definitions.starts_with(&old.definitions)
+        || new.definitions.len() <= old.definitions.len()
+        || new.definitions[old.definitions.len()..]
+            .iter()
+            .any(|s| s.contains(" NOT NULL"))
+    {
+        return Err("table migrations may only append nullable columns".into());
+    }
+    let old_schema = &old.sql.table.as_ref().unwrap().schema;
+    let new_schema = &new.sql.table.as_ref().unwrap().schema;
+    if old_schema["properties"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .any(|(key, v)| new_schema["properties"][key] != *v)
+    {
+        return Err("existing column models must remain unchanged".into());
+    }
+    initialize(path, new, Some((version, old, upgrade)))
+}
+
+fn initialize(
+    path: &str,
+    target: Layout,
+    migration: Option<(i64, Layout, Callback)>,
+) -> Result<Store, String> {
+    let name = &target.name;
+    let table = &target.table;
+    let metadata = &target.metadata;
+    let definition = &target.definition;
+    let refs = &target.sql.table.as_ref().unwrap().references;
+    let err = |e: rusqlite::Error| e.to_string();
+    let mut db = connect(path)?;
+    db.db
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(err)?;
+    let tx = db
+        .db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS swift_tables(name TEXT PRIMARY KEY,model TEXT NOT NULL)",
+    )
+    .map_err(err)?;
+    let prior: Option<String> = tx
+        .query_row(
+            "SELECT model FROM swift_tables WHERE name=?1",
+            [name],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(err)?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS swift_table_history(
+        name TEXT NOT NULL, version INTEGER NOT NULL, model TEXT NOT NULL, definition TEXT NOT NULL,
+        PRIMARY KEY(name, version))",
+    )
+    .map_err(err)?;
+    let history: Option<(i64,String,String)> = tx.query_row(
+        "SELECT version,model,definition FROM swift_table_history WHERE name=?1 ORDER BY version DESC LIMIT 1",
+        [name], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
+    ).optional().map_err(err)?;
+    if let Some(ref previous) = prior {
+        let legacy = history.is_none();
+        let (version, saved, ddl) = history.unwrap_or_else(|| (1, previous.clone(), String::new()));
+        if *previous != saved {
+            return Err(format!("schema drift in history for table '{name}'"));
+        }
+        if previous == metadata {
+            target.check(&tx)?;
+            if legacy {
+                target.history(&tx, 1)?;
+            } else if ddl != *definition {
+                return Err(format!("schema drift in history for table '{name}'"));
+            }
+            if let Some((next, old, _)) = migration {
+                if next != version {
+                    return Err("wrong table migration version".into());
+                }
+                let matches_prior:bool=tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM swift_table_history WHERE name=?1 AND version=?2 AND model=?3 AND definition=?4)",
+                    params![name,next-1,old.metadata,old.definition],|r|r.get(0)
+                ).map_err(err)?;
+                if !matches_prior {
+                    return Err("table migration history mismatch".into());
+                }
+            }
+        } else {
+            let Some((next, old, upgrade)) = migration else {
+                return Err(format!("schema mismatch for table '{name}'"));
+            };
+            if version != next - 1
+                || old.metadata != *previous
+                || (!legacy && ddl != old.definition)
+            {
+                return Err(
+                    "table migration requires the preceding version and matching schema".into(),
+                );
+            }
+            old.check(&tx)?;
+            if legacy {
+                old.history(&tx, 1)?;
+            }
+            for col in &target.definitions[old.definitions.len()..] {
+                tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col}"))
+                    .map_err(err)?;
+            }
+            target.check(&tx)?;
+            let mut cursor = 0i64;
+            loop {
+                let row: Option<(i64, String)> = tx
+                    .query_row(&old.sql.page, params![cursor, 1], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })
+                    .optional()
+                    .map_err(err)?;
+                let Some((id, raw)) = row else { break };
+                let before: serde_json::Value =
+                    serde_json::from_str(&raw).map_err(|_| "invalid stored row")?;
+                let original = model::decode(&old.prototype, &before, vec![])
+                    .map_err(|_| "invalid previous table row")?;
+                let updated =
+                    model::encode(&upgrade.call(&original)).ok_or("invalid upgrade result")?;
+                let valid = model::decode(&target.prototype, &updated, vec![])
+                    .map_err(|_| "invalid migrated row")?;
+                let after = model::encode(&valid).ok_or("invalid migrated row")?;
+                if before
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .any(|(k, v)| after[k] != *v)
+                {
+                    return Err("migration changed an existing field".into());
+                }
+                tx.execute(&target.sql.replace, params![after.to_string(), id])
+                    .map_err(err)?;
+                cursor = id;
+            }
+            tx.execute(
+                "UPDATE swift_tables SET model=?1 WHERE name=?2",
+                params![metadata, name],
+            )
+            .map_err(err)?;
+            target.history(&tx, next)?;
+        }
+    } else {
+        if migration.is_some() || history.is_some() {
+            return Err("missing previous table schema".into());
+        }
+        for parent in refs.values() {
+            if parent != name
+                && !tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM swift_tables WHERE name=?1)",
+                        [parent],
+                        |r| r.get::<_, bool>(0),
+                    )
+                    .map_err(err)?
+            {
+                return Err(format!("open referenced table '{parent}' first"));
+            }
+        }
+        tx.execute_batch(definition).map_err(err)?;
+        tx.execute(
+            "INSERT INTO swift_tables VALUES(?1,?2)",
+            params![name, metadata],
+        )
+        .map_err(err)?;
+        target.check(&tx)?;
+        target.history(&tx, 1)?;
+    }
+    tx.commit().map_err(err)?;
+    Ok(Store {
+        backend: Backend::Sqlite(Box::new((parking_lot::Mutex::new(db), target.sql))),
+        prototype: target.prototype,
     })
 }
 
