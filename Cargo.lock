@@ -1677,7 +1677,7 @@ name = "zpp-runtime"
 version = "0.2.0-alpha.1"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "futures-util",
  "http-body-util",
  "httparse",
