@@ -2,6 +2,7 @@
 //! execution and response streams. A streaming reader cannot take the last
 //! execution slot, even if every other reader is waiting on the network.
 use super::*;
+use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, watch};
 
 const WORKERS: usize = 4;
@@ -12,15 +13,17 @@ pub(super) struct Scheduler {
     readers: Arc<Semaphore>,
     pub worker: Arc<Semaphore>,
     stopping: watch::Sender<bool>,
+    pub deadline: Duration,
 }
 
 impl Scheduler {
-    pub fn new() -> Self {
+    pub fn new(deadline: Duration) -> Self {
         Self {
             admission: Arc::new(Semaphore::new(32)),
             readers: Arc::new(Semaphore::new(WORKERS - 1)),
             worker: Arc::new(Semaphore::new(WORKERS)),
             stopping: watch::channel(false).0,
+            deadline,
         }
     }
 

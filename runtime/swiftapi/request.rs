@@ -141,6 +141,13 @@ fn record(values: impl Iterator<Item = (String, String)>) -> Arc<Value> {
     )
 }
 
+struct AbortPending(tokio::task::AbortHandle);
+impl Drop for AbortPending {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 impl Dispatch {
     pub async fn handle(
         self,
@@ -148,6 +155,7 @@ impl Dispatch {
         query: HashMap<String, String>,
         req: Request,
     ) -> Response {
+        let deadline = tokio::time::Instant::now() + self.scheduler.deadline;
         let Some(admission) = self.scheduler.admit() else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
@@ -187,12 +195,13 @@ impl Dispatch {
             {
                 body(req, prototype, &self.scheduler).await
             } else {
-                tokio::time::timeout(
-                    Duration::from_secs(15),
-                    body(req, prototype, &self.scheduler),
-                )
-                .await
-                .unwrap_or_else(|_| Err(StatusCode::REQUEST_TIMEOUT.into_response()))
+                let mut stop = self.scheduler.shutdown_signal();
+                tokio::select! {
+                    biased;
+                    _ = stop.wait_for(|stopping| *stopping) => Err(StatusCode::SERVICE_UNAVAILABLE.into_response()),
+                    result = tokio::time::timeout_at(deadline.min(tokio::time::Instant::now()+Duration::from_secs(15)),body(req, prototype, &self.scheduler)) =>
+                        result.unwrap_or_else(|_| Err(StatusCode::REQUEST_TIMEOUT.into_response())),
+                }
             };
             match result {
                 Ok(v) => v,
@@ -209,16 +218,21 @@ impl Dispatch {
         } else {
             None
         };
-        let Ok(permit) = self.scheduler.worker.clone().acquire_owned().await else {
-            return StatusCode::SERVICE_UNAVAILABLE.into_response();
-        };
+        let permit =
+            match tokio::time::timeout_at(deadline, self.scheduler.worker.clone().acquire_owned())
+                .await
+            {
+                Ok(Ok(permit)) => permit,
+                Ok(Err(_)) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+                Err(_) => return StatusCode::GATEWAY_TIMEOUT.into_response(),
+            };
         // Dropping the HTTP future must wake a blocked reader, but must not
         // release native capacity while the blocking closure still owns it.
         let cancel = match &payload {
             Payload::Stream(value) => Some(input::CancelOnDrop(value.clone())),
             _ => None,
         };
-        let job = tokio::task::spawn_blocking(move || {
+        let mut job = tokio::task::spawn_blocking(move || {
             let _guards = (permit, reader);
             if self.scheduler.worker.is_closed() {
                 return StatusCode::SERVICE_UNAVAILABLE.into_response();
@@ -280,9 +294,21 @@ impl Dispatch {
                 self.contract.on_stream,
             )
         });
-        let result = job.await;
-        drop(cancel);
-        result.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        // The closure owns all permits. Aborting a queued job prevents its
+        // execution, while already running native work keeps its permits.
+        let pending = AbortPending(job.abort_handle());
+        let result = tokio::time::timeout_at(deadline, &mut job).await;
+        drop(pending);
+        match result {
+            Ok(Ok(response)) => response,
+            Ok(Err(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            Err(_) => {
+                if let Some(cancel) = &cancel {
+                    cancel.deadline();
+                }
+                StatusCode::GATEWAY_TIMEOUT.into_response()
+            }
+        }
     }
 }
 

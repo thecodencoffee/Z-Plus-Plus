@@ -82,7 +82,18 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
             .unwrap_or_else(|_| fail(line, "invalid ZPP_SWIFT_PORT"))
     });
     let control = std::env::var_os("ZPP_SWIFT_CONTROL").map(std::path::PathBuf::from);
-    let scheduler = scheduler::Scheduler::new();
+    let seconds = |name: &str, default: u64| {
+        std::env::var(name).map_or(default, |s| {
+            s.parse::<u64>()
+                .ok()
+                .filter(|n| (1..=3600).contains(n))
+                .unwrap_or_else(|| fail(line, format!("{name} must be 1..3600")))
+        })
+    };
+    let scheduler = scheduler::Scheduler::new(std::time::Duration::from_secs(seconds(
+        "ZPP_SWIFT_REQUEST_SECONDS",
+        90,
+    )));
     let mut sites = vec![];
     if let Data::Record(kind, f) = &app.data
         && kind == "!swift:Cluster"
@@ -120,12 +131,7 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
         .enable_all()
         .build()
         .unwrap_or_else(|e| fail(line, e));
-    let drain = std::env::var("ZPP_SWIFT_DRAIN_SECONDS").map_or(30, |s| {
-        s.parse::<u64>()
-            .ok()
-            .filter(|n| (1..=3600).contains(n))
-            .unwrap_or_else(|| fail(line, "ZPP_SWIFT_DRAIN_SECONDS must be 1..3600"))
-    });
+    let drain = seconds("ZPP_SWIFT_DRAIN_SECONDS", 30);
 
     let active = rt.block_on(async move {
         let mut bound = vec![];

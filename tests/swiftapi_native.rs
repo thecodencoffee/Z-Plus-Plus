@@ -1216,3 +1216,57 @@ fn postgres_query() {
         "[]"
     );
 }
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn request_deadline_cancels_input_and_releases_admission() {
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("deadline.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build", "examples/swiftapi/concurrent_streams.z", "-o"])
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        Command::new(exe)
+            .env("ZPP_SWIFT_REQUEST_SECONDS", "1")
+            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .stderr(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut banner = String::new();
+    let mut errors = BufReader::new(server.0.stderr.take().unwrap());
+    errors.read_line(&mut banner).unwrap();
+    let addr = banner
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&banner);
+    let mut conn = TcpStream::connect(addr).unwrap();
+    conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    conn.write_all(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n\r\na").unwrap();
+    let mut response = String::new();
+    conn.read_to_string(&mut response).unwrap();
+    assert!(response.starts_with("HTTP/1.1 504 "), "{response}");
+    assert_eq!(request(addr, "POST", "/upload", "ab", 200), "received");
+    assert_eq!(request(addr, "GET", "/ready", "", 200), "ready");
+    fs::write(tmp.path().join("stop"), "").unwrap();
+    assert!(server.0.wait().unwrap().success());
+    let mut output = String::new();
+    server
+        .0
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut output)
+        .unwrap();
+    assert!(
+        output.contains("request processing deadline exceeded"),
+        "{output}"
+    );
+    assert!(output.ends_with("released\n"), "{output}");
+}

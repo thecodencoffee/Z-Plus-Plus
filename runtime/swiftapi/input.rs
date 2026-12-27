@@ -19,6 +19,14 @@ pub(crate) struct Incoming {
 
 pub(super) struct CancelOnDrop(pub Arc<Value>);
 
+impl CancelOnDrop {
+    pub fn deadline(&self) {
+        if let Data::Incoming(stream) = &self.0.data {
+            stream.interrupt("request processing deadline exceeded");
+        }
+    }
+}
+
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
         if let Data::Incoming(stream) = &self.0.data {
@@ -29,10 +37,11 @@ impl Drop for CancelOnDrop {
 
 impl Incoming {
     fn cancel(&self) {
-        self.terminal
-            .lock()
-            .unwrap()
-            .get_or_insert(Err("stream cancelled"));
+        self.interrupt("stream cancelled");
+    }
+
+    fn interrupt(&self, reason: &'static str) {
+        self.terminal.lock().unwrap().get_or_insert(Err(reason));
         self.abort.abort();
     }
 
@@ -231,6 +240,35 @@ unsafe extern "C" fn z_swift_input_v1(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn inactivity_and_total_deadlines_have_distinct_causes() {
+        let (_stop, closing) = watch::channel(false);
+        let stalled =
+            Body::from_stream(futures_util::stream::pending::<Result<Bytes, io::Error>>());
+        let idle = create(stalled, 1, 16, closing.clone());
+        let backed_up = create(Body::from("abc"), 1, 16, closing);
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(16)).await;
+        tokio::task::yield_now().await;
+        let Data::Incoming(idle) = &idle.data else {
+            unreachable!()
+        };
+        let Data::Incoming(backed_up) = &backed_up.data else {
+            unreachable!()
+        };
+        assert_eq!(
+            *idle.terminal.lock().unwrap(),
+            Some(Err("request stream timed out"))
+        );
+        assert!(backed_up.terminal.lock().unwrap().is_none());
+        tokio::time::advance(Duration::from_secs(45)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(
+            *backed_up.terminal.lock().unwrap(),
+            Some(Err("request stream deadline exceeded"))
+        );
+    }
 
     #[tokio::test]
     async fn cancellation_wakes_blocked_reader_and_retains_terminal_error() {
