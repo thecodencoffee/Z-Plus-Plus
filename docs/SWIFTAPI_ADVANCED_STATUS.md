@@ -1,4 +1,4 @@
-# SwiftAPI advanced implementation status · 2026-12-25
+# SwiftAPI advanced implementation status · 2026-12-27
 
 This records observable implementation boundaries for the advanced directive. A
 working basic feature does not satisfy the corresponding advanced definition of
@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Application-visible streaming multipart parts, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
-| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL queries, multi-hop and reverse relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, static client types and broader client error and encoding coverage. | Partial |
@@ -193,7 +193,7 @@ pagination and a single declared relationship into parameterized SQLite
 SQL. The native relations.z test joined a task to its project, matched a
 title containing an apostrophe and treated a SQL-like path value as text.
 A runtime test covered nullable left and inner joins and invalid identifiers.
-This operation does not support document stores or PostgreSQL.
+At that checkpoint only named SQLite tables supported queries.
 
 An all-feature run exposed a race between dequeuing the last input chunk
 and checking EOF. The reader now preserves that chunk when the producer
@@ -209,3 +209,14 @@ a short graph of repeated transient edges from expanding without bound.
 The native budget test checks HTTP 503, equal acquisition and release counts
 and that the handler never ran. Factory deadlines and native async cleanup
 remain pending.
+
+## PostgreSQL projections
+
+The PostgreSQL worker now executes the shared query plan against the
+collection's validated JSONB schema. Its parameters include the collection,
+typed filter operands, limit and offset. It returns native Row values.
+The Linux PostgreSQL 17.12 run used a temporary private Unix socket and
+the existing persistent_products native test with ZPP_TEST_POSTGRES=1.
+The test also compiled postgres_query.z and checked typed filters, sorting,
+a two-row limit, nullable output and SQL-like text. PostgreSQL joins and
+nested document queries remain open.

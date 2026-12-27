@@ -214,6 +214,9 @@ fn persistent_products() {
             assert_eq!(request(addr, "GET", "/products", "", 200), "[]");
         }
     }
+    if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+        postgres_query();
+    }
 }
 
 #[test]
@@ -1168,4 +1171,48 @@ Call serve from web with (list of {}, work), 0."#,
     assert!(acquired > 0 && acquired <= 1024);
     assert_eq!(released, acquired);
     assert_eq!(output.lines().count(), acquired + released);
+}
+
+fn postgres_query() {
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("offers.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build", "examples/swiftapi/postgres_query.z", "-o"])
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        Command::new(exe)
+            .current_dir(tmp.path())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut banner = String::new();
+    let mut errors = BufReader::new(server.0.stderr.take().unwrap());
+    errors.read_line(&mut banner).unwrap();
+    let addr = banner
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&banner);
+    for (stock, active) in [(1, true), (3, true), (2, true), (4, false), (0, true)] {
+        let body = serde_json::json!({"title":"O'Brien","stock":stock,"active":active});
+        request(addr, "POST", "/offers", &body.to_string(), 201);
+    }
+    let result: serde_json::Value =
+        serde_json::from_str(&request(addr, "GET", "/offers/O%27Brien", "", 200)).unwrap();
+    assert_eq!(
+        result,
+        serde_json::json!([
+            {"title":"O'Brien","stock":3,"active":true,"category":null},
+            {"title":"O'Brien","stock":2,"active":true,"category":null}
+        ])
+    );
+    assert_eq!(
+        request(addr, "GET", "/offers/%27%20OR%201%3D1", "", 200),
+        "[]"
+    );
 }

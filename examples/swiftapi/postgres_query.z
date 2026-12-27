@@ -1,0 +1,21 @@
+Use "std:SwiftAPI" as web.
+Structure Offer with title, stock, active, category.
+
+Function create using request.
+    Return call insert from web with field state of request, field body of request.
+End function.
+Function search using request.
+    Let title be new Compare from web with "title", "equal", (field title of field params of request).
+    Let available be new Compare from web with "stock", "greater", 0.
+    Let enabled be new Compare from web with "active", "equal", true.
+    Let filter be new Combine from web with "and", (list of title, available, enabled).
+    Let order be new Order from web with "stock", "descending".
+    Let selection be new Query from web with (list of "title", "stock", "active", "category"), filter, (list of order), 2, 0, nothing.
+    Return call query from web with field state of request, selection.
+End function.
+
+Let model be new Offer with "", 0, false, (new Optional from web with "").
+Let store be call openStore from web with "postgres:offers", model.
+Let post be call route from web with "POST", "/offers", create, model.
+Let get be call route from web with "GET", "/offers/{title}", search.
+Call serve from web with (list of post, get), 0, store.

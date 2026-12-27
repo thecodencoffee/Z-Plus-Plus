@@ -391,13 +391,14 @@ runtime error path. Operations wait up to five seconds for the handle and
 SQLite has a separate five-second busy timeout. Contention returns 503.
 A batch retains its connection for the entire transaction.
 
-### Structured SQLite queries
+### Structured queries
 
 The relations.z example serves GET /tasks/by-title/{title}. It uses
 `call query from web with store, search` where search is a Query record
 with columns, filter, order, limit, offset and join. The operation returns
 a Response containing projected Row records. It supports named SQLite
-tables. Document stores and PostgreSQL return 422 for this operation.
+tables and PostgreSQL collections with flat scalar record models.
+SQLite document stores return 422 for this operation.
 
 - Columns are a nonempty list of distinct names including id if needed.
 - Filter is nothing, a Compare with column, operation and value, or a
@@ -414,6 +415,12 @@ The runtime validates names against table metadata, binds values and
 pagination separately, and performs the join in one SELECT. Each list has
 at most 64 items. Predicates are limited to 128 nodes and depth 16. Input
 and result text each have an aggregate 16 MiB limit.
+
+PostgreSQL uses JSONB scalar extraction and typed comparisons within the
+selected collection. Its join argument must be nothing. The id name is
+reserved for the generated identifier. SQL null ordering and collation
+follow the backend. The [offers example](../examples/swiftapi/postgres_query.z)
+filters by title, stock and availability and projects an optional category.
 
 For local PostgreSQL build with the optional feature.
 

@@ -8,9 +8,13 @@ use std::{
     thread::JoinHandle,
 };
 
-type Rows = Vec<(i64, Json)>;
+enum Rows {
+    Documents(Vec<(i64, Json)>),
+    Projection(Arc<Value>),
+}
 type Job = (Query, SyncSender<Result<Rows, u16>>);
 enum Query {
+    Select(query::pg::Select),
     Add(Vec<Json>),
     Get(i64),
     Replace(i64, Json),
@@ -19,6 +23,7 @@ enum Query {
 }
 #[derive(Debug)]
 pub(super) struct Database {
+    schema: Json,
     sender: Option<SyncSender<Job>>,
     worker: Option<JoinHandle<()>>,
 }
@@ -74,6 +79,7 @@ fn connect(name: &str, schema: &Json) -> Result<Client, String> {
 fn run(db: &mut Client, name: &str, q: Query) -> Result<Rows, u16> {
     let err = |_: postgres::Error| 500u16;
     let rows=match q{
+        Query::Select(select) => return select.run(db,name).map(Rows::Projection),
         Query::Add(items)=>{
             let mut tx=db.transaction().map_err(err)?;
             let insert=tx.prepare("INSERT INTO swift_documents(collection,payload) VALUES($1,$2) RETURNING id,payload").map_err(err)?;
@@ -92,7 +98,8 @@ fn run(db: &mut Client, name: &str, q: Query) -> Result<Rows, u16> {
     };
     rows.iter()
         .map(|r| Ok((r.try_get(0).map_err(err)?, r.try_get(1).map_err(err)?)))
-        .collect()
+        .collect::<Result<Vec<_>, _>>()
+        .map(Rows::Documents)
 }
 // Opening stores inside a callback must not create unlimited driver threads.
 static CONNECTIONS: Semaphore = Semaphore::const_new(32);
@@ -112,6 +119,7 @@ impl Database {
         let capacity = CONNECTIONS
             .try_acquire()
             .map_err(|_| "PostgreSQL connection limit reached")?;
+        let saved_schema = schema.clone();
         let worker = std::thread::Builder::new()
             .name("swift-postgres".into())
             .spawn(move || {
@@ -130,6 +138,7 @@ impl Database {
             })
             .map_err(|e| e.to_string())?;
         let pg = Self {
+            schema: saved_schema,
             sender: Some(sender),
             worker: Some(worker),
         };
@@ -152,7 +161,7 @@ impl Database {
         };
         let payload = |v: &Value| store.validated(v);
         let q = match op {
-            StoreOp::Query => return Err(422),
+            StoreOp::Query => Query::Select(query::pg::compile(&self.schema, a)?),
             StoreOp::Open => return Err(500),
             StoreOp::Insert => Query::Add(vec![payload(a)?]),
             StoreOp::Batch => {
@@ -183,6 +192,10 @@ impl Database {
             .send((q, reply))
             .map_err(|_| 500u16)?;
         let rows = rx.recv().map_err(|_| 500u16)??;
+        let rows = match rows {
+            Rows::Projection(value) => return Ok((200, value)),
+            Rows::Documents(rows) => rows,
+        };
         let mut entries = rows
             .into_iter()
             .map(|(id, json)| store.entry_json(id, &json))

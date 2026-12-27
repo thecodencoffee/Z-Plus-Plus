@@ -178,6 +178,63 @@ fn read(row: &rusqlite::Row<'_>, index: usize, col: &Column) -> Result<Arc<Value
     Ok(make(value, 0))
 }
 
+fn build<'a>(
+    plan: &mut Plan,
+    args: &'a [(String, Arc<Value>)],
+    from: &str,
+    constrained: bool,
+) -> Result<(String, Vec<&'a str>)> {
+    let mut seen = HashSet::new();
+    let selected = list(&args[0].1)?
+        .iter()
+        .map(|item| {
+            let name = text(item)?;
+            if !seen.insert(name) {
+                return Err(INVALID);
+            }
+            Ok(name)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    if selected.is_empty() {
+        return Err(INVALID);
+    }
+    let projection = selected
+        .iter()
+        .map(|key| {
+            plan.columns
+                .get(*key)
+                .map(|c| c.expression.as_str())
+                .ok_or(INVALID)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut sql = format!("SELECT {}{from}", projection.join(","));
+    if !matches!(args[1].1.data, Data::Nothing) {
+        sql.push_str(if constrained { " AND " } else { " WHERE " });
+        sql.push_str(&plan.predicate(&args[1].1, 0)?);
+    }
+    let mut order = Vec::new();
+    for item in list(&args[2].1)? {
+        let f = fields(item, "!swift:Order")?;
+        let col = plan.column(&f[0].1)?;
+        let direction = match text(&f[1].1)? {
+            "ascending" => "ASC",
+            "descending" => "DESC",
+            _ => return Err(INVALID),
+        };
+        order.push(format!("{} {direction}", col.expression));
+    }
+    order.push("t.id ASC".into());
+    let limit = integer(&args[3].1)?;
+    let offset = integer(&args[4].1)?;
+    if !(1..=1000).contains(&limit) || !(0..=1_000_000).contains(&offset) {
+        return Err(INVALID);
+    }
+    sql.push_str(&format!(" ORDER BY {} LIMIT ? OFFSET ?", order.join(",")));
+    plan.parameters
+        .extend([Sql::Integer(limit), Sql::Integer(offset)]);
+    Ok((sql, selected))
+}
+
 pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(u16, Arc<Value>)> {
     let args = fields(query, "!swift:Query")?;
     let mut plan = Plan {
@@ -210,54 +267,7 @@ pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(
             " {kind} JOIN zpp_{parent} AS p ON t.\"{reference}\"=p.id"
         ));
     }
-    let mut seen = HashSet::new();
-    let selected = list(&args[0].1)?
-        .iter()
-        .map(|item| {
-            let name = text(item)?;
-            if !seen.insert(name) {
-                return Err(INVALID);
-            }
-            Ok(name)
-        })
-        .collect::<Result<Vec<_>>>()?;
-    if selected.is_empty() {
-        return Err(INVALID);
-    }
-    let projection = selected
-        .iter()
-        .map(|key| {
-            plan.columns
-                .get(*key)
-                .map(|c| c.expression.as_str())
-                .ok_or(INVALID)
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let mut sql = format!("SELECT {}{from}", projection.join(","));
-    if !matches!(args[1].1.data, Data::Nothing) {
-        sql.push_str(" WHERE ");
-        sql.push_str(&plan.predicate(&args[1].1, 0)?);
-    }
-    let mut order = Vec::new();
-    for item in list(&args[2].1)? {
-        let f = fields(item, "!swift:Order")?;
-        let col = plan.column(&f[0].1)?;
-        let direction = match text(&f[1].1)? {
-            "ascending" => "ASC",
-            "descending" => "DESC",
-            _ => return Err(INVALID),
-        };
-        order.push(format!("{} {direction}", col.expression));
-    }
-    order.push("t.id ASC".into());
-    let limit = integer(&args[3].1)?;
-    let offset = integer(&args[4].1)?;
-    if !(1..=1000).contains(&limit) || !(0..=1_000_000).contains(&offset) {
-        return Err(INVALID);
-    }
-    sql.push_str(&format!(" ORDER BY {} LIMIT ? OFFSET ?", order.join(",")));
-    plan.parameters
-        .extend([Sql::Integer(limit), Sql::Integer(offset)]);
+    let (sql, selected) = build(&mut plan, args, &from, false)?;
     let mut statement = db.prepare(&sql).map_err(|_| STORAGE)?;
     let mut rows = statement
         .query(params_from_iter(plan.parameters.iter()))
@@ -283,6 +293,121 @@ pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(
     Ok((200, make(Data::List(results), 0)))
 }
 
+#[cfg(feature = "postgres")]
+pub(super) mod pg {
+    use super::*;
+    use postgres::{Client, types::ToSql};
+
+    pub struct Select {
+        sql: String,
+        values: Vec<Sql>,
+        columns: Vec<(String, Column)>,
+    }
+
+    pub fn compile(schema: &Json, query: &Value) -> Result<Select> {
+        let args = fields(query, "!swift:Query")?;
+        if !matches!(args[5].1.data, Data::Nothing) {
+            return Err(INVALID);
+        }
+        let mut plan = Plan {
+            columns: HashMap::new(),
+            parameters: Vec::new(),
+            remaining: 128,
+            text_bytes: 0,
+        };
+        columns(schema, "t", "", &mut plan.columns).map_err(|_| INVALID)?;
+        for (name, col) in &mut plan.columns {
+            if name == "id" {
+                continue;
+            }
+            let cast = match col.kind.as_str() {
+                "integer" => "bigint",
+                "number" => "double precision",
+                "boolean" => "boolean::integer::bigint",
+                "string" => "text",
+                _ => return Err(INVALID),
+            };
+            col.expression = format!("(t.payload->>'{name}')::{cast}");
+        }
+        let (template, selected) = build(
+            &mut plan,
+            args,
+            " FROM swift_documents AS t WHERE t.collection = $1",
+            true,
+        )?;
+        // The shared builder emits placeholders only for operands. Column names
+        // are restricted to ASCII identifiers and cannot contain '?'.
+        let mut sql = String::with_capacity(template.len());
+        for (index, part) in template.split('?').enumerate() {
+            if index > 0 {
+                sql.push_str(&format!("${}", index + 1));
+            }
+            sql.push_str(part);
+        }
+        let columns = selected
+            .into_iter()
+            .map(|name| (name.to_owned(), plan.columns.remove(name).unwrap()))
+            .collect();
+        Ok(Select {
+            sql,
+            values: plan.parameters,
+            columns,
+        })
+    }
+
+    impl Select {
+        pub fn run(self, db: &mut Client, collection: &str) -> Result<Arc<Value>> {
+            let mut parameters: Vec<&(dyn ToSql + Sync)> = vec![&collection];
+            for value in &self.values {
+                parameters.push(match value {
+                    Sql::Integer(n) => n,
+                    Sql::Real(n) => n,
+                    Sql::Text(s) => s,
+                    _ => return Err(INVALID),
+                });
+            }
+            let mut results = Vec::new();
+            let mut bytes = 0usize;
+            let mut rows = db.query_raw(&self.sql, parameters).map_err(|_| STORAGE)?;
+            use postgres::fallible_iterator::FallibleIterator;
+            while let Some(row) = rows.next().map_err(|_| STORAGE)? {
+                let mut values = Vec::with_capacity(self.columns.len());
+                for (i, (name, col)) in self.columns.iter().enumerate() {
+                    let value = match col.kind.as_str() {
+                        "integer" => row
+                            .try_get::<_, Option<i64>>(i)
+                            .map_err(|_| STORAGE)?
+                            .map(|n| Data::Number(BigRational::from_integer(n.into()))),
+                        "boolean" => row
+                            .try_get::<_, Option<i64>>(i)
+                            .map_err(|_| STORAGE)?
+                            .map(|n| Data::Boolean(n != 0)),
+                        "number" => row
+                            .try_get::<_, Option<f64>>(i)
+                            .map_err(|_| STORAGE)?
+                            .map(|n| BigRational::from_float(n).map(Data::Number).ok_or(STORAGE))
+                            .transpose()?,
+                        "string" => {
+                            let text = row.try_get::<_, Option<String>>(i).map_err(|_| STORAGE)?;
+                            bytes += text.as_ref().map_or(0, String::len);
+                            if bytes > MAX_BYTES {
+                                return Err(413);
+                            }
+                            text.map(Data::Text)
+                        }
+                        _ => return Err(STORAGE),
+                    };
+                    if value.is_none() && !col.nullable {
+                        return Err(STORAGE);
+                    }
+                    values.push((name.clone(), make(value.unwrap_or(Data::Nothing), 0)));
+                }
+                results.push(make(Data::Record("Row".into(), values), 0));
+            }
+            Ok(make(Data::List(results), 0))
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
