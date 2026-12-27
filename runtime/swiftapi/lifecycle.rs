@@ -57,11 +57,23 @@ struct Service {
     factory: Callback,
     release: Option<Callback>,
 }
-#[derive(Default)]
+const MAX_RESOLUTIONS: usize = 1024;
+
 struct Cache {
+    remaining: usize,
     values: HashMap<String, Arc<Value>>,
     cleanup: Vec<(Option<Callback>, Arc<Value>)>,
 }
+impl Default for Cache {
+    fn default() -> Self {
+        Self {
+            remaining: MAX_RESOLUTIONS,
+            values: HashMap::new(),
+            cleanup: Vec::new(),
+        }
+    }
+}
+
 impl Cache {
     fn clear(&mut self) {
         self.values.clear();
@@ -140,30 +152,35 @@ impl Pipeline {
         &'a self,
         key: &'a str,
         stack: &mut Vec<&'a str>,
-        done: &mut HashSet<&'a str>,
-    ) -> Result<(), String> {
+        done: &mut HashMap<&'a str, usize>,
+    ) -> Result<usize, String> {
         if stack.contains(&key) {
             return Err(format!("circular dependency through '{key}'"));
         }
         if stack.len() >= 32 {
             return Err("dependency depth exceeds 32".into());
         }
-        if !done.insert(key) {
-            return Ok(());
+        if let Some(&depth) = done.get(key) {
+            if depth + stack.len() > 32 {
+                return Err("dependency depth exceeds 32".into());
+            }
+            return Ok(depth);
         }
         let service = self
             .services
             .get(key)
             .ok_or_else(|| format!("unknown service '{key}'"))?;
         stack.push(key);
+        let mut depth = 1;
         for dep in &service.needs {
-            self.check(dep, stack, done)?;
+            depth = depth.max(1 + self.check(dep, stack, done)?);
             if service.scope == "application" && self.services[dep].scope != "application" {
                 return Err(format!("application service '{key}' cannot retain '{dep}'"));
             }
         }
         stack.pop();
-        Ok(())
+        done.insert(key, depth);
+        Ok(depth)
     }
     fn resolve(
         &self,
@@ -171,6 +188,10 @@ impl Pipeline {
         context: &Arc<Value>,
         cache: &mut Cache,
     ) -> Result<Arc<Value>, String> {
+        cache.remaining = cache
+            .remaining
+            .checked_sub(1)
+            .ok_or("dependency resolution limit exceeded")?;
         if let Some(v) = self
             .application
             .values
@@ -212,7 +233,7 @@ impl Pipeline {
         Ok(make(Data::Record(name.clone(), fields), 0))
     }
     pub fn validate(&self, routes: &[Route]) -> Result<(), String> {
-        let mut done = HashSet::new();
+        let mut done = HashMap::new();
         for name in self
             .services
             .keys()
@@ -271,8 +292,8 @@ impl Pipeline {
         let mut cache = Cache::default();
         let input = match self.with_services(&contract.needs, &request, &mut cache) {
             Ok(input) => input,
-            Err(reason) => {
-                eprintln!("SwiftAPI request dependency failed: {reason}");
+            Err(_) => {
+                eprintln!("SwiftAPI request dependency failed");
                 cache.clear();
                 return StatusCode::SERVICE_UNAVAILABLE.into_response();
             }
@@ -343,6 +364,57 @@ mod tests {
     unsafe extern "C" fn rollback_factory(_: *const Value) -> *const Value {
         put(Data::Boolean(true), 0)
     }
+    #[test]
+    fn cached_dependencies_still_count_toward_depth_limit() {
+        let mut pipeline = Pipeline::default();
+        for index in 0..33 {
+            pipeline.services.insert(
+                format!("service{index:02}"),
+                Service {
+                    scope: "request".into(),
+                    needs: if index == 0 {
+                        vec![]
+                    } else {
+                        vec![format!("service{:02}", index - 1)]
+                    },
+                    factory: Callback(unused),
+                    release: None,
+                },
+            );
+        }
+        assert!(pipeline.validate(&[]).unwrap_err().contains("depth"));
+    }
+
+    #[test]
+    fn transient_expansion_is_bounded_even_for_a_shallow_graph() {
+        let mut pipeline = Pipeline::default();
+        for index in 0..12 {
+            pipeline.services.insert(
+                index.to_string(),
+                Service {
+                    scope: "transient".into(),
+                    needs: if index == 0 {
+                        vec![]
+                    } else {
+                        vec![(index - 1).to_string(); 2]
+                    },
+                    factory: Callback(unused),
+                    release: None,
+                },
+            );
+        }
+        let mut cache = Cache::default();
+        let request = make(Data::Record("Request".into(), vec![]), 0);
+        assert!(
+            pipeline
+                .resolve("11", &request, &mut cache)
+                .unwrap_err()
+                .contains("limit")
+        );
+        cache.clear();
+        assert!(cache.cleanup.is_empty());
+    }
+
     #[test]
     fn failed_start_releases_initialized_dependencies() {
         RELEASED.store(0, Ordering::Relaxed);

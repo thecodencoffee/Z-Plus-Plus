@@ -199,3 +199,13 @@ An all-feature run exposed a race between dequeuing the last input chunk
 and checking EOF. The reader now preserves that chunk when the producer
 publishes clean EOF in the interval. A deterministic regression waits for
 that ordering. The three stream tests passed 100 consecutive Linux runs.
+
+## Dependency expansion limits
+
+The compiler and runtime now memoize each validated service's remaining
+depth. Previously a 33-service chain could pass if its leaves were visited
+first. Request and startup resolution each allow 1,024 lookups. This prevents
+a short graph of repeated transient edges from expanding without bound.
+The native budget test checks HTTP 503, equal acquisition and release counts
+and that the handler never ran. Factory deadlines and native async cleanup
+remain pending.

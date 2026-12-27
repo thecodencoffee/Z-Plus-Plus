@@ -239,3 +239,26 @@ Call serve from web with (list of route, route), 0."#;
     let project = compile(SourceFile::new(0, "cycle.z", source.into()));
     assert_eq!(project.compilation.unwrap_err()[0].code, "Z2204");
 }
+
+#[test]
+fn service_depth_is_independent_of_registration_order() {
+    let mut source = String::from(
+        "Use \"std:SwiftAPI\" as web.\nFunction factory using context.\nReturn nothing.\nEnd function.\n",
+    );
+    let mut names = Vec::new();
+    for index in 0..33 {
+        let deps = if index == 0 {
+            "empty list".into()
+        } else {
+            format!("(list of \"s{}\")", index - 1)
+        };
+        source.push_str(&format!("Let service{index} be new Service from web with \"s{index}\", \"request\", {deps}, (call callback from web with factory), nothing.\n"));
+        names.push(format!("service{index}"));
+    }
+    source.push_str(&format!(
+        "Call serve from web with (list of {}), 0.",
+        names.join(", ")
+    ));
+    let result = compile(SourceFile::new(0, "depth.z", source));
+    assert_eq!(result.compilation.unwrap_err()[0].code, "Z2208");
+}

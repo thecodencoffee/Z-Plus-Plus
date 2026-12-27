@@ -121,11 +121,8 @@ impl<'a> Graph<'a> {
         &self,
         (key, span): (&'a str, Span),
         stack: &mut Vec<&'a str>,
-        done: &mut HashSet<&'a str>,
-    ) -> Result<(), Diagnostic> {
-        if done.contains(key) {
-            return Ok(());
-        }
+        done: &mut HashMap<&'a str, usize>,
+    ) -> Result<usize, Diagnostic> {
         let err = |msg: String| Diagnostic::new("Z2208", msg, span);
         if stack.contains(&key) {
             return Err(err(format!(
@@ -136,16 +133,23 @@ impl<'a> Graph<'a> {
         if stack.len() >= 32 {
             return Err(err("reduce service dependency depth to 32".into()));
         }
+        if let Some(&depth) = done.get(key) {
+            if depth + stack.len() > 32 {
+                return Err(err("reduce service dependency depth to 32".into()));
+            }
+            return Ok(depth);
+        }
         let Some(service) = self.services.get(key) else {
             return if self.dynamic {
-                Ok(())
+                Ok(0)
             } else {
                 Err(err(format!("register service '{key}' in this application")))
             };
         };
         stack.push(key);
+        let mut depth = 1;
         for &(dep, at) in &service.needs {
-            self.visit((dep, at), stack, done)?;
+            depth = depth.max(1 + self.visit((dep, at), stack, done)?);
             if service.scope == Some("application")
                 && matches!(
                     self.services.get(dep).and_then(|s| s.scope),
@@ -162,8 +166,8 @@ impl<'a> Graph<'a> {
             }
         }
         stack.pop();
-        done.insert(key);
-        Ok(())
+        done.insert(key, depth);
+        Ok(depth)
     }
 }
 // Check unconditional field reads only. A shared handler may branch on the
@@ -209,9 +213,9 @@ fn parameter(e: &Expr, request: &str, path: &str) -> Result<(), Diagnostic> {
 fn application(e: &Fact<'_>, p: &Program) -> Result<(), Diagnostic> {
     let mut g = Graph::default();
     g.collect(e, "", 0)?;
-    let mut done = HashSet::new();
+    let mut done = HashMap::new();
     for &root in &g.needs {
-        g.visit(root, &mut vec![], &mut done)?
+        g.visit(root, &mut vec![], &mut done)?;
     }
     for (id, path) in g.handlers {
         if let Some(handler) = p.functions.get(id - 1) {

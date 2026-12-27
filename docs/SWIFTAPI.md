@@ -290,7 +290,10 @@ function. Add the following records to the top-level application list.
   receive the result in reverse order and must return the resulting value.
   Streaming bodies are sent later. Extraction failures bypass these callbacks.
 
-The runtime checks the dependency graph before binding. Request resources
+The runtime checks the dependency graph before binding. Dependency paths
+may have at most 32 services. Each startup or request resolution allows
+1,024 lookups, including repeated transient dependencies and cache hits.
+Exceeding this limit triggers the ordinary failure and rollback path. Request resources
 release in reverse creation order after response construction. Disconnects
 can cancel input delivery. Independent requests may interleave. Each file
 read or write is synchronized within the process. A sequence of operations

@@ -1092,3 +1092,80 @@ fn multipart_network_fragmentation_and_binary_uploads() {
     assert_eq!(fs::read_dir(&work_parent).unwrap().count(), 1);
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 2);
 }
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn transient_budget_rolls_back_before_route_dispatch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("budget.z");
+    let exe = tmp.path().join("budget.exe");
+    let mut program = String::from(
+        r#"Use "std:SwiftAPI" as web.
+Function factory using context.
+    Print "acquired".
+    Return "resource".
+End function.
+Function release using resource.
+    Print "released".
+End function.
+Function handler using request.
+    Print "handler".
+    Return "ok".
+End function.
+Let build be call callback from web with factory.
+Let cleanup be call callback from web with release.
+"#,
+    );
+    let mut names = Vec::new();
+    for index in 0..12 {
+        let deps = if index == 0 {
+            "empty list".into()
+        } else {
+            format!("(list of \"s{}\", \"s{}\")", index - 1, index - 1)
+        };
+        program.push_str(&format!("Let service{index} be new Service from web with \"s{index}\", \"transient\", {deps}, build, cleanup.\n"));
+        names.push(format!("service{index}"));
+    }
+    program.push_str(&format!(
+        r#"Let route be call route from web with "GET", "/work", handler.
+Let work be new With from web with route, (list of "s11").
+Call serve from web with (list of {}, work), 0."#,
+        names.join(", ")
+    ));
+    fs::write(&source, program).unwrap();
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .arg("build")
+            .arg(source)
+            .arg("-o")
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let log = tmp.path().join("events");
+    let mut server = Server(
+        Command::new(exe)
+            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .stdout(fs::File::create(&log).unwrap())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut banner = String::new();
+    let mut errors = BufReader::new(server.0.stderr.take().unwrap());
+    errors.read_line(&mut banner).unwrap();
+    let addr = banner
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&banner);
+    request(addr, "GET", "/work", "", 503);
+    fs::write(tmp.path().join("stop"), "").unwrap();
+    assert!(server.0.wait().unwrap().success());
+    let output = fs::read_to_string(log).unwrap();
+    let acquired = output.lines().filter(|line| *line == "acquired").count();
+    let released = output.lines().filter(|line| *line == "released").count();
+    assert!(acquired > 0 && acquired <= 1024);
+    assert_eq!(released, acquired);
+    assert_eq!(output.lines().count(), acquired + released);
+}
