@@ -1270,3 +1270,66 @@ fn request_deadline_cancels_input_and_releases_admission() {
     );
     assert!(output.ends_with("released\n"), "{output}");
 }
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn admission_saturation_disconnect_and_buffered_shutdown() {
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("catalog.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build", "examples/swiftapi/catalog.z", "-o"])
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        Command::new(exe)
+            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("ZPP_SWIFT_PORT", "0")
+            .env("ZPP_SWIFT_DRAIN_SECONDS", "2")
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut banner = String::new();
+    let mut errors = BufReader::new(server.0.stderr.take().unwrap());
+    errors.read_line(&mut banner).unwrap();
+    let addr = banner
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&banner);
+    let mut clients = Vec::new();
+    for _ in 0..32 {
+        let mut conn = TcpStream::connect(addr).unwrap();
+        conn.write_all(b"POST /items HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 128\r\n\r\n{").unwrap();
+        clients.push(conn);
+    }
+    let wait_for = |status: &str| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            let mut conn = TcpStream::connect(addr).unwrap();
+            conn.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            conn.write_all(
+                b"GET /items/42 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            )
+            .unwrap();
+            let mut reply = String::new();
+            conn.read_to_string(&mut reply).unwrap();
+            if reply.starts_with(status) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{reply}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait_for("HTTP/1.1 503 ");
+    clients.truncate(16);
+    wait_for("HTTP/1.1 200 ");
+    fs::write(tmp.path().join("stop"), "").unwrap();
+    assert!(server.0.wait().unwrap().success());
+    let mut log = String::new();
+    errors.read_to_string(&mut log).unwrap();
+    assert!(!log.contains("network drain deadline reached"), "{log}");
+}

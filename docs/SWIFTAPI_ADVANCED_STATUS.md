@@ -249,3 +249,19 @@ contract as client. TypeScript 6.0.3 strict checking accepted the generated
 contracts.z module's JSON, query and binary calls. It rejected an omitted
 body, an invalid choice, a string in an integer query and an unknown route.
 Undeclared response shapes remain unknown.
+
+## Linux verification · 2026-12-27
+
+With 32 incomplete JSON requests to catalog.z the next GET received 503.
+After 16 clients disconnected, GET succeeded. Shutdown with the remaining
+requests completed without reaching the two-second network drain deadline.
+A separate debug run measured 8,616 KiB RSS at idle, 9,784 KiB at saturation
+and 10,004 KiB after recovery. These figures cover the whole process.
+The runtime still needs broader allocation, contention and shutdown testing.
+
+The latest native suite passed all 14 tests. The earlier workspace run
+passed 50 default and 67 all-feature tests, with 28 ignored tests executed
+separately before adding the admission regression. Both strict Clippy
+checks and formatting passed. Linux used Rust 1.98.1, LLVM 22 and the
+SQLite feature. The PostgreSQL run used a separate build. The VS Code
+extension host passed with vscode-languageclient 12.0.0.
