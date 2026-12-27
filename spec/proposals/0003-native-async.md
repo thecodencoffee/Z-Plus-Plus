@@ -1,7 +1,6 @@
 # Native asynchronous functions in Z++ · proposal for owner review
 
-Status pending. This proposal leaves the accepted grammar, ABI 2 and all
-existing imports unchanged. It requires explicit approval before implementation.
+Approved by the language owner on 2026-12-27. Existing ABI 2 imports remain supported.
 
 ## Syntax and checking
 

@@ -514,6 +514,8 @@ impl<'a> Resolver<'a> {
                     "!swift:byteLength" => Some((1, 1)),
                     "!swift:byteAt" => Some((2, 2)),
                     "!swift:cancelStream" => Some((3, 1)),
+                    "!swift:decodeUtf8" => Some((4, 1)),
+                    "!swift:readTextChunk" => Some((5, 1)),
                     _ => None,
                 } {
                     (Callee::InputStream(op), count)

@@ -9,9 +9,9 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Subsystem | Current implementation and source | Missing acceptance conditions | State |
 | --- | --- | --- | --- |
 | Compiler and routes | `compiler/swift/graph.rs` and `compiler/swift/graph/effects.rs` evaluate resolved calls and registration summaries. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Broader conditional proofs, data-dependent loops and dynamic route effects. Runtime validation remains required for dynamic paths. | Partial |
-| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Application-visible streaming multipart parts, explicit binary-to-text conversion, broader resource-pressure verification. | Partial |
+| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Application-visible streaming multipart parts, broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
-| Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
+| Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) was approved on 2026-12-27. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending implementation |
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migrations beyond additive nullable columns, reusable connection pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
@@ -130,8 +130,10 @@ multipart.z test sent one-byte fragments, empty parts, three simultaneous
 interrupted body. It compared the complete base64 payloads, checked size
 and verified that no upload files appeared in the working directory.
 Runtime tests split a binary message at every byte offset and check limits.
-The handler still receives materialized fields. A streaming part API and
-explicit text conversion need owner approval.
+The materialized contracts remain available. The owner approved streaming
+parts and explicit conversion on 2026-12-27. The native text_stream.z test
+checks one-byte reads, split scalars, embedded zero, a BOM, invalid input,
+mixed modes, repeated terminal reads and continued use of decoded bytes.
 
 ## Editor bindings
 

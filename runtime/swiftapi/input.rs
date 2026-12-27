@@ -11,10 +11,22 @@ type End = Result<(), &'static str>;
 
 #[derive(Debug)]
 pub(crate) struct Incoming {
-    receiver: Mutex<mpsc::Receiver<Bytes>>,
+    receiver: Mutex<Reader>,
     abort: tokio::task::AbortHandle,
     // Separate from the reader lock so cancellation can wake blocking_recv.
     terminal: Arc<Mutex<Option<End>>>,
+}
+
+#[derive(Debug)]
+struct Reader {
+    channel: mpsc::Receiver<Bytes>,
+    mode: Option<Mode>,
+}
+
+#[derive(Debug)]
+enum Mode {
+    Binary,
+    Text(Vec<u8>),
 }
 
 pub(super) struct CancelOnDrop(pub Arc<Value>);
@@ -47,8 +59,49 @@ impl Incoming {
 
     fn read(&self) -> Result<Option<Bytes>, &'static str> {
         let mut receiver = self.receiver.lock().map_err(|_| "stream unavailable")?;
-        let next = receiver.blocking_recv();
-        self.finish_read(next)
+        if !matches!(receiver.mode.get_or_insert(Mode::Binary), Mode::Binary) {
+            return Err("cannot mix text and binary stream reads");
+        }
+        self.finish_read(receiver.channel.blocking_recv())
+    }
+
+    fn read_text(&self) -> Result<Option<String>, &'static str> {
+        let mut reader = self.receiver.lock().map_err(|_| "stream unavailable")?;
+        let Reader { channel, mode } = &mut *reader;
+        let Mode::Text(pending) = mode.get_or_insert_with(|| Mode::Text(Vec::new())) else {
+            return Err("cannot mix text and binary stream reads");
+        };
+        loop {
+            let Some(bytes) = self.finish_read(channel.blocking_recv())? else {
+                return if pending.is_empty() {
+                    Ok(None)
+                } else {
+                    self.invalid_text()
+                };
+            };
+            pending.extend_from_slice(&bytes);
+            let valid = match std::str::from_utf8(pending) {
+                Ok(text) => text.len(),
+                Err(err) if err.error_len().is_none() => err.valid_up_to(),
+                Err(_) => return self.invalid_text(),
+            };
+            if valid > 0 {
+                let suffix = pending.split_off(valid);
+                let text = String::from_utf8(std::mem::replace(pending, suffix))
+                    .map_err(|_| "invalid UTF-8")?;
+                return Ok(Some(text));
+            }
+        }
+    }
+
+    fn invalid_text(&self) -> Result<Option<String>, &'static str> {
+        let mut terminal = self.terminal.lock().map_err(|_| "stream unavailable")?;
+        if let Some(Err(reason)) = *terminal {
+            return Err(reason);
+        }
+        *terminal = Some(Err("invalid UTF-8"));
+        self.abort.abort();
+        Err("invalid UTF-8")
     }
 
     fn finish_read(&self, next: Option<Bytes>) -> Result<Option<Bytes>, &'static str> {
@@ -171,7 +224,10 @@ pub(super) fn create(
     });
     make(
         Data::Incoming(Incoming {
-            receiver: Mutex::new(receiver),
+            receiver: Mutex::new(Reader {
+                channel: receiver,
+                mode: None,
+            }),
             abort: task.abort_handle(),
             terminal,
         }),
@@ -234,6 +290,29 @@ unsafe extern "C" fn z_swift_input_v1(
             success(make(Data::Nothing, 0))
         }
         _ => failure("unknown request stream operation"),
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn z_swift_input_v2(
+    op: u32,
+    a: *const Value,
+    _b: *const Value,
+    _line: u32,
+) -> *const Value {
+    match (op, &value(a).data) {
+        (4, Data::Bytes(bytes)) if bytes.len() <= MAX_BYTES => match std::str::from_utf8(bytes) {
+            Ok(text) => success(string(text)),
+            Err(_) => failure("invalid UTF-8"),
+        },
+        (4, Data::Bytes(_)) => failure("text size limit exceeded"),
+        (4, _) => failure("expected bytes"),
+        (5, Data::Incoming(stream)) => match stream.read_text() {
+            Ok(Some(text)) => success(make(Data::Text(text), 0)),
+            Ok(None) => success(make(Data::Nothing, 0)),
+            Err(reason) => failure(reason),
+        },
+        _ => failure("expected request stream"),
     }
 }
 
@@ -328,7 +407,7 @@ mod tests {
             let Data::Incoming(stream) = &reader.data else {
                 unreachable!()
             };
-            stream.receiver.lock().unwrap().blocking_recv()
+            stream.receiver.lock().unwrap().channel.blocking_recv()
         })
         .await
         .unwrap();

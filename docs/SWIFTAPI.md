@@ -231,8 +231,15 @@ with bytes, index` also return results. Byte indexes start at zero and return
 integers from 0 to 255. `call cancelStream from web with stream` aborts the
 producer and returns success. Check results with `succeeded` before `unwrap`.
 No implicit UTF-8 conversion occurs. Bytes have value equality and are
-released through ordinary Z++ value ownership, but slicing and explicit
-binary-to-text conversion are not yet available.
+released through ordinary Z++ value ownership.
+
+`call decodeUtf8 from web with bytes` returns a result containing strict UTF-8
+text and leaves the bytes usable. `call readTextChunk from web with stream`
+returns nonempty text, `nothing` at clean EOF or a `STREAM` error. It carries
+up to three bytes across reads to complete a scalar. Both preserve a leading
+BOM and embedded zero. Malformed or incomplete UTF-8 fails. The first read
+selects binary or text mode for the handle. Mixing modes fails without consuming
+input. These operations use `z_swift_input_v2`.
 
 The additive `z_swift_input_v1` native symbol borrows its arguments and returns
 one owned runtime value. The stream handle retains a one-slot channel and its

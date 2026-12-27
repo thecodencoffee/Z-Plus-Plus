@@ -93,6 +93,12 @@ uses ordinary Return, and recovery uses If. `readResult`, `writeResult`, and
 `numberResult` provide recoverable standard-library operations. `errorCode` and
 `errorMessage` inspect errors. This is result-based handling, not exceptions.
 
+SwiftAPI input operations approved on 2026-12-27 use ordinary qualified calls.
+`decodeUtf8` strictly decodes bytes and `readTextChunk` selects incremental
+text consumption for an IncomingStream. The first read fixes the mode.
+`MultipartStream` and `nextPart` expose bounded request-local part handles.
+See [input contracts](../proposals/0004-stream-operations.md).
+
 Compatibility: `Find inequalities of expression.` remains supported for the
 original single-variable exact affine subset. It uses the same expression AST
 and parser, with numeric coefficient adjacency only in that specialized context.

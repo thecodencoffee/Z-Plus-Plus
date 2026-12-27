@@ -1,6 +1,6 @@
 # SwiftAPI input operations · proposal for owner review
 
-Pending approval. Use existing qualified calls and records. These proposed
+Approved by the language owner on 2026-12-27. Use existing qualified calls and records. These proposed
 operations would require new versioned runtime symbols. Keep existing
 IncomingStream, Form, Upload and z_swift_input_v1 behavior.
 

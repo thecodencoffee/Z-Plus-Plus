@@ -52,14 +52,12 @@ fn emit_native(module: &Module, windows: bool) -> String {
     {
         text.push_str("declare dllimport ptr @z_swift_store_v1(i32, ptr, ptr, ptr, i32)\n");
     }
-    if module
-        .functions
-        .iter()
-        .flat_map(|f| &f.blocks)
-        .flat_map(|b| &b.instructions)
-        .any(|i| matches!(i, Instruction::Call(_, Callee::InputStream(_), _, _)))
-    {
-        text.push_str("declare dllimport ptr @z_swift_input_v1(i32, ptr, ptr, i32)\n");
+    for version in [1, 2] {
+        if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|i| matches!(i, Instruction::Call(_, Callee::InputStream(op), _, _) if input_version(*op) == version))
+        {
+            text.push_str(&format!("declare dllimport ptr @z_swift_input_v{version}(i32, ptr, ptr, i32)\n"));
+        }
     }
     if !windows {
         text = text.replace("dllimport ", "");
@@ -138,7 +136,8 @@ fn emit_native(module: &Module, windows: bool) -> String {
                 },
                 Instruction::Call(r,Callee::InputStream(op),args,line)=>{
                     let arg=|i:usize|args.get(i).map_or("null".to_owned(),|a|format!("%r{a}"));
-                    text.push_str(&format!("  %r{r} = call ptr @z_swift_input_v1(i32 {op}, ptr {}, ptr {}, i32 {line})\n",arg(0),arg(1)))
+                    let version = input_version(*op);
+                    text.push_str(&format!("  %r{r} = call ptr @z_swift_input_v{version}(i32 {op}, ptr {}, ptr {}, i32 {line})\n",arg(0),arg(1)))
                 },
                 Instruction::Call(r,Callee::Callback(id),_,_)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_callback_v1(ptr @function{id})\n")),
                 Instruction::Call(r,Callee::Route(id),args,line)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_route_v1(ptr %r{}, ptr %r{}, ptr @function{id}, ptr {}, i32 {line})\n",args[0],args[1],args.get(2).map_or("null".to_owned(),|a|format!("%r{a}")))),
@@ -186,4 +185,8 @@ fn emit_native(module: &Module, windows: bool) -> String {
     });
     text.push_str("() noreturn {\nentry:\n  %result = call ptr @function0()\n  call void @z_drop(ptr %result)\n  call void @z_exit(i32 0)\n  unreachable\n}\n");
     text
+}
+
+fn input_version(op: u32) -> u32 {
+    if op < 4 { 1 } else { 2 }
 }

@@ -103,6 +103,8 @@ pub const FUNCTIONS: &[(&str, &str)] = &[
     ("serve", "application, port [, state]"),
     ("lookup", "record, key, fallback"),
     ("readChunk", "stream"),
+    ("decodeUtf8", "bytes"),
+    ("readTextChunk", "stream"),
     ("byteLength", "bytes"),
     ("byteAt", "bytes, index"),
     ("cancelStream", "stream"),

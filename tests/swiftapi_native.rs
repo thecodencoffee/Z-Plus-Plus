@@ -1394,3 +1394,71 @@ Call insert from web with store, (new OldTask with "Second").
     assert!(reopened.status.success());
     assert_eq!(String::from_utf8(reopened.stdout).unwrap(), output);
 }
+
+fn stream_server(tmp: &tempfile::TempDir, example: &str) -> (Server, String) {
+    let exe = tmp.path().join("streams.exe");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            .args(["build", example, "-o"])
+            .arg(&exe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut server = Server(
+        Command::new(exe)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut ready = String::new();
+    BufReader::new(server.0.stderr.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    let addr = ready
+        .trim()
+        .strip_prefix("SwiftAPI listening on http://")
+        .expect(&ready)
+        .to_owned();
+    (server, addr)
+}
+
+fn binary_request(addr: &str, path: &str, body: &[u8]) -> serde_json::Value {
+    let mut conn = TcpStream::connect(addr).unwrap();
+    conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(conn,"POST {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n",body.len()).unwrap();
+    conn.write_all(body).unwrap();
+    let mut result = String::new();
+    conn.read_to_string(&mut result).unwrap();
+    assert!(result.starts_with("HTTP/1.1 200 "), "{result}");
+    serde_json::from_str(result.split_once("\r\n\r\n").unwrap().1).expect(&result)
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn strict_utf8_streams_preserve_scalars_and_latch_errors() {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().unwrap();
+    let (_server, addr) = stream_server(&tmp, "examples/swiftapi/text_stream.z");
+    let text = "\u{feff}a\0é中😀";
+    assert_eq!(
+        binary_request(&addr, "/text", text.as_bytes()),
+        json!([text, true])
+    );
+    assert_eq!(binary_request(&addr, "/text", b""), json!(["", true]));
+    assert_eq!(
+        binary_request(&addr, "/decode", text.as_bytes()),
+        json!([true, text, text.len(), false, false])
+    );
+    for invalid in [&b"\xc0\x80"[..], b"\xed\xa0\x80", b"\xf0\x9f", b"\xff"] {
+        assert_eq!(
+            binary_request(&addr, "/text", invalid),
+            json!(["invalid UTF-8", true])
+        );
+        let decoded = binary_request(&addr, "/decode", invalid);
+        assert_eq!(decoded[0], false);
+        assert_eq!(decoded[1], "invalid UTF-8");
+        assert_eq!(decoded[2], invalid.len());
+    }
+}
