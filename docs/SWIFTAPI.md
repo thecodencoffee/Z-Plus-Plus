@@ -136,6 +136,7 @@ projects and disposable databases when testing. Only check is compile-only.
 | `z++ run` | Run the entry point |
 | `z++ dev` | Watch .z file timestamps under the entry directory. Rebuild before replacing the current server |
 | `z++ test` | Start on an ephemeral loopback port and check GET paths, status and optional text in tests.json next to the source |
+| `z++ client-types` | Print TypeScript declarations for the generated ES module |
 | `z++ client` | Print a JavaScript module generated from the running server contract |
 | `z++ docs` | Print the server's OpenAPI document as JSON |
 | `z++ export` | Print HTML from GET /. Live collections, forms and event endpoints are excluded. Linked pages and backend routes are separate |
@@ -168,6 +169,10 @@ decoded detail. Other error kinds include validation, cancelled, timeout,
 decode and transport. Server-only predicates still run on the server.
 Where an output prototype is absent, decoding follows the response media
 type. The client buffers responses. Regenerate after contract changes.
+Run `z++ client-types examples/swiftapi/contracts.z > client.d.mts` next to
+client.mjs for TypeScript overloads. The declarations describe methods,
+path and query parameters, required bodies, media types and known outputs.
+Dynamic responses are typed as unknown.
 
 ## Contracts and grouping
 
@@ -237,7 +242,10 @@ callback worker; the Tokio network thread stays available. The producer waits
 when the channel is full. The declared total limit may be up to 1 GiB. A 15
 second interval waiting for body data fails the stream. A separate 60 second
 deadline covers the entire body pump, including backpressure. These limits
-apply to input delivery. They cannot interrupt arbitrary native computation.
+apply to input delivery. The separate request deadline also covers waiting
+for a worker and constructing the response. It wakes blocked input readers
+and cancels pending jobs. Running synchronous computation retains capacity
+until it returns. The deadline does not cover subsequent response streaming.
 Dropping or cancelling the
 handle aborts the producer. HTTP framing and transport may temporarily hold
 an additional frame; no process-wide constant-memory claim is made.
@@ -310,6 +318,7 @@ general exception mechanism.
 | Variable | Effect |
 | --- | --- |
 | ZPP_SWIFT_PORT | Override the declared port, including zero for an ephemeral port |
+| ZPP_SWIFT_REQUEST_SECONDS | Admission through response construction, 1–3600 seconds, default 90. A queued or running request can return 504. Buffered extraction deadlines return 408 |
 | ZPP_SWIFT_DRAIN_SECONDS | Network drain deadline from 1 to 3600 seconds. Native workers still join before cleanup |
 | ZPP_SWIFT_BODY_BYTES | Body limit from 1 byte to 16 MiB |
 | ZPP_SWIFT_ORIGIN | Allow a single HTTP or HTTPS browser origin |

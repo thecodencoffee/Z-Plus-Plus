@@ -9,13 +9,13 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Subsystem | Current implementation and source | Missing acceptance conditions | State |
 | --- | --- | --- | --- |
 | Compiler and routes | `compiler/swift/graph.rs` and `compiler/swift/graph/effects.rs` evaluate resolved calls and registration summaries. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Broader conditional proofs, data-dependent loops and dynamic route effects. Runtime validation remains required for dynamic paths. | Partial |
-| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Application-visible streaming multipart parts, explicit binary-to-text conversion, broader deadline and resource-pressure verification. | Partial |
+| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. | Application-visible streaming multipart parts, explicit binary-to-text conversion, broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
 | Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) awaits owner approval. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending; grammar approval required |
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migration operations beyond the initial history entry, reusable connection pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
-| Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, static client types and broader client error and encoding coverage. | Partial |
+| Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
 | Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Complete workspace coverage, richer type-directed completion and indexing during syntax errors. | Partial |
 | Distribution | `scripts/acceptance.ps1` is the Windows gate; Linux native and bundle tests exist. | Actual Windows MSVC execution, clean-machine package test and installation-path coverage. PowerShell is unavailable in this Linux environment. | Externally unverified |
 
@@ -163,7 +163,7 @@ passed on Linux with Node 24. It exercised contracts.z, renamed the search
 route in a temporary copy and regenerated the client, then tested the new
 route against the recompiled server. It also tested catalog.z typed paths.
 The script covers JSON, multipart, binary uploads, local validation, server
-422 responses and pre-aborted calls. Static type declarations and broader
+422 responses and pre-aborted calls. Broader
 deadline and transport failure tests remain open.
 
 ## Browser state and nested forms
@@ -220,3 +220,32 @@ the existing persistent_products native test with ZPP_TEST_POSTGRES=1.
 The test also compiled postgres_query.z and checked typed filters, sorting,
 a two-row limit, nullable output and SQL-like text. PostgreSQL joins and
 nested document queries remain open.
+
+## Request deadlines
+
+ZPP_SWIFT_REQUEST_SECONDS controls time from admission through response
+construction. Pending jobs are aborted on timeout or future destruction.
+Running native work holds its permits until it finishes. Shutdown also
+interrupts buffered extraction. The native deadline regression sets one
+second, pauses a two-byte request after one byte, checks HTTP 504 and the
+compiled handler's deadline error, then verifies a fresh upload, readiness
+and service release. A paused Tokio clock verifies 15-second network
+inactivity and the separate 60-second pump deadline under backpressure.
+Response streaming and arbitrary synchronous computation have no forced
+interruption guarantee.
+
+## Finite registration loops
+
+Resolved HIR analysis now evaluates literal scalar comparisons, Boolean
+short-circuiting, known list indexing and up to 64 iterations of a known
+list with a non-escaping loop body. A regression builds groups through
+append and verifies that a duplicate path is diagnosed only on the known
+conflicting branch. Dynamic or escaping loops still require startup checks.
+
+## TypeScript client declarations
+
+The client-types command emits declarations from the same native OpenAPI
+contract as client. TypeScript 6.0.3 strict checking accepted the generated
+contracts.z module's JSON, query and binary calls. It rejected an omitted
+body, an invalid choice, a string in an integer query and an unknown route.
+Undeclared response shapes remain unknown.
