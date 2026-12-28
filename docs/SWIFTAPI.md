@@ -497,8 +497,12 @@ Use a database you control. In products.z replace "products.db" with
 supported. This driver uses no TLS. It creates swift_models, swift_documents
 and a lookup index. Each named JSONB collection stores one schema and uses
 the same operations as SQLite document stores. IDs share one sequence.
-Use the PostgreSQL feature for these collections. The runtime limits PostgreSQL
-collection workers to 32 per process. The SQLite feature alone
+Each PostgreSQL collection starts with one worker and can grow to four.
+The process limit is 32 workers. Each worker owns its connection and runs
+one operation at a time. Pool waits are bounded to five seconds. Connections
+are checked before dispatch and replaced after a disconnect. Reconnection
+checks the stored schema. A failed operation is never replayed automatically.
+The SQLite feature alone
 does not link the PostgreSQL driver. Table and Migration are SQLite-specific.
 
 ## Responsive styles and static sites

@@ -399,7 +399,10 @@ fn initialize(
     }
     tx.commit().map_err(err)?;
     Ok(Store {
-        backend: Backend::Sqlite(Box::new((pool::Pool::new(path, db, true), target.sql))),
+        backend: Backend::Sqlite(Box::new((
+            pool::SqlitePool::new(path, db, true),
+            target.sql,
+        ))),
         prototype: target.prototype,
     })
 }

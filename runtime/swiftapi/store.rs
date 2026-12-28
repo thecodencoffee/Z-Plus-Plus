@@ -10,9 +10,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 #[derive(Debug)]
 enum Backend {
-    Sqlite(Box<(pool::Pool, table::Statements)>),
+    Sqlite(Box<(pool::SqlitePool, table::Statements)>),
     #[cfg(feature = "postgres")]
-    Postgres(pg::Database),
+    Postgres(Box<pg::Database>),
 }
 #[derive(Debug)]
 pub(crate) struct Store {
@@ -166,7 +166,7 @@ impl Store {
         tx.commit().map_err(|e| e.to_string())?;
         Ok(Self {
             backend: Backend::Sqlite(Box::new((
-                pool::Pool::new(path, db, false),
+                pool::SqlitePool::new(path, db, false),
                 table::Statements::default(),
             ))),
             prototype,
@@ -204,7 +204,21 @@ impl Store {
             Backend::Postgres(pg) => return pg.execute(self, op, a, b),
         };
         let mut lease = db.acquire(std::time::Duration::from_secs(5))?;
-        let conn = &mut lease.db;
+        let result = self.execute_sqlite(&mut lease.db, sql, op, a, b);
+        if !lease.db.is_autocommit() {
+            lease.discard();
+        }
+        result
+    }
+
+    fn execute_sqlite(
+        &self,
+        conn: &mut Connection,
+        sql: &table::Statements,
+        op: StoreOp,
+        a: &Value,
+        b: &Value,
+    ) -> Result<(u16, Arc<Value>), u16> {
         let id = || match &a.data {
             Data::Number(n) if n.is_integer() => n.to_integer().to_i64().ok_or(422u16),
             _ => Err(422u16),

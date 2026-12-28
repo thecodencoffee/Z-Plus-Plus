@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
-| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migrations beyond additive nullable columns, PostgreSQL pooling, SQLite failure recovery and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
@@ -111,9 +111,9 @@ The new regression also checks a dropped table and an added unique index.
 This uses exact generated SQL, so externally reformatted definitions can
 also fail. No destructive correction runs.
 
-The SQLite feature limits open handles to 32 and uses a timed connection
-lock. This is a per-handle connection with a process cap. Reusable pooling
-and user-controlled transaction scopes remain open. The Linux SQLite store
+At this checkpoint SQLite used one connection per handle and a process
+cap of 32. Later updates introduced the pools described below. User-controlled
+transaction scopes remain open. The Linux SQLite store
 tests passed, including concurrent initialization and rollback. The native
 relations.z test checked eight concurrent inserts, distinct IDs and foreign
 key enforcement after reopening. The Chromium browser script passed for
@@ -333,3 +333,17 @@ cargo build --locked --workspace --features zpp-runtime/sqlite
 ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features zpp-runtime/sqlite --test swiftapi_native -- --ignored --test-threads=1
 ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features zpp-runtime/sqlite -- --ignored --test-threads=1
 ```
+
+## PostgreSQL connection recovery
+
+The two backends now share bounded lease management. PostgreSQL retains
+separate worker threads because the synchronous driver owns an executor.
+Each collection can lease four workers within its process limit of 32.
+A checkout checks connectivity and reconnects before dispatch if needed.
+Reconnection validates the existing collection schema. A failed operation
+is never replayed. The native products.z and postgres_query.z tests used a
+private PostgreSQL 17.12 Unix socket. The restart exercise verified 80
+distinct inserts from eight clients, then read back their IDs and payloads
+on the first query after a database restart with the application still
+running. The original persistence test assumed ID one. It now uses the
+inserted ID because PostgreSQL shares a sequence across collections.

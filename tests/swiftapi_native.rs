@@ -174,6 +174,7 @@ fn persistent_products() {
             .unwrap()
             .success()
     );
+    let mut item_path = String::new();
     for first in [true, false] {
         let mut child = Server(
             Command::new(&exe)
@@ -200,17 +201,19 @@ fn persistent_products() {
             );
             let posted = request(addr, "POST", "/products", item, 201);
             assert!(posted.contains(item), "{posted}");
+            let entry: serde_json::Value = serde_json::from_str(&posted).unwrap();
+            item_path = format!("/products/{}", entry["id"].as_i64().unwrap());
         } else {
             assert!(request(addr, "GET", "/products", "", 200).contains(item));
-            assert!(request(addr, "GET", "/products/1", "", 200).contains(item));
+            assert!(request(addr, "GET", &item_path, "", 200).contains(item));
             if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
-                bench(addr, "GET", "/products/1", "", 1)
+                bench(addr, "GET", &item_path, "", 1)
             }
             let replacement = r#"{"name":"Lamp","quantity":1}"#;
-            assert!(request(addr, "PUT", "/products/1", replacement, 200).contains(replacement));
-            assert!(request(addr, "GET", "/products/1", "", 200).contains(replacement));
-            request(addr, "DELETE", "/products/1", "", 204);
-            request(addr, "GET", "/products/1", "", 404);
+            assert!(request(addr, "PUT", &item_path, replacement, 200).contains(replacement));
+            assert!(request(addr, "GET", &item_path, "", 200).contains(replacement));
+            request(addr, "DELETE", &item_path, "", 204);
+            request(addr, "GET", &item_path, "", 404);
             assert_eq!(request(addr, "GET", "/products", "", 200), "[]");
         }
     }
@@ -1176,9 +1179,25 @@ Call serve from web with (list of {}, work), 0."#,
 fn postgres_query() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("offers.exe");
+    let src = tmp.path().join("offers.z");
+    let collection = format!(
+        "postgres:offers_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    fs::write(
+        &src,
+        include_str!("../examples/swiftapi/postgres_query.z")
+            .replace("postgres:offers", &collection),
+    )
+    .unwrap();
     assert!(
         Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
-            .args(["build", "examples/swiftapi/postgres_query.z", "-o"])
+            .arg("build")
+            .arg(&src)
+            .arg("-o")
             .arg(&exe)
             .status()
             .unwrap()
@@ -1202,6 +1221,22 @@ fn postgres_query() {
         let body = serde_json::json!({"title":"O'Brien","stock":stock,"active":active});
         request(addr, "POST", "/offers", &body.to_string(), 201);
     }
+    std::thread::scope(|scope| {
+        for client in 0..8 {
+            scope.spawn(move || {
+                for index in 0..10 {
+                    let title = format!("item{client}_{index}");
+                    let body = serde_json::json!({"title":title,"stock":1,"active":true});
+                    let posted = request(addr, "POST", "/offers", &body.to_string(), 201);
+                    let entry: serde_json::Value = serde_json::from_str(&posted).unwrap();
+                    assert_eq!(entry["value"]["title"], title);
+                    let rows = request(addr, "GET", &format!("/offers/{title}"), "", 200);
+                    let rows: serde_json::Value = serde_json::from_str(&rows).unwrap();
+                    assert_eq!(rows[0]["title"], title);
+                }
+            });
+        }
+    });
     let result: serde_json::Value =
         serde_json::from_str(&request(addr, "GET", "/offers/O%27Brien", "", 200)).unwrap();
     assert_eq!(

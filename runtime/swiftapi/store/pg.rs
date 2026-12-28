@@ -1,4 +1,4 @@
-//! One PostgreSQL connection per open collection. Keep the synchronous
+//! One PostgreSQL connection per leased worker. Keep the synchronous
 //! driver's internal executor outside Tokio and send only validated JSON.
 use super::*;
 use postgres::{Client, NoTls};
@@ -6,13 +6,14 @@ use serde_json::Value as Json;
 use std::{
     sync::mpsc::{SyncSender, sync_channel},
     thread::JoinHandle,
+    time::Duration,
 };
 
 enum Rows {
     Documents(Vec<(i64, Json)>),
     Projection(Arc<Value>),
 }
-type Job = (Query, SyncSender<Result<Rows, u16>>);
+type Job = (Query, SyncSender<(Result<Rows, u16>, bool)>);
 enum Query {
     Select(query::pg::Select),
     Add(Vec<Json>),
@@ -24,10 +25,16 @@ enum Query {
 #[derive(Debug)]
 pub(super) struct Database {
     schema: Json,
+    name: String,
+    workers: pool::Pool<Worker>,
+    config: postgres::Config,
+}
+#[derive(Debug)]
+struct Worker {
     sender: Option<SyncSender<Job>>,
     worker: Option<JoinHandle<()>>,
 }
-impl Drop for Database {
+impl Drop for Worker {
     fn drop(&mut self) {
         drop(self.sender.take());
         if let Some(thread) = self.worker.take() {
@@ -35,7 +42,7 @@ impl Drop for Database {
         }
     }
 }
-fn connect(name: &str, schema: &Json) -> Result<Client, String> {
+fn configuration() -> Result<postgres::Config, String> {
     let settings = std::env::var("ZPP_SWIFT_POSTGRES")
         .map_err(|_| "set ZPP_SWIFT_POSTGRES to a local connection configuration")?;
     let mut config = settings
@@ -50,20 +57,33 @@ fn connect(name: &str, schema: &Json) -> Result<Client, String> {
         return Err("this driver supports local PostgreSQL only".into());
     }
     config.connect_timeout(std::time::Duration::from_secs(5));
+    Ok(config)
+}
+
+fn connect(
+    config: postgres::Config,
+    name: &str,
+    schema: &Json,
+    initialize: bool,
+) -> Result<Client, String> {
     let mut db = config
         .connect(NoTls)
         .map_err(|_| "PostgreSQL connection failed")?;
     let err = |_: postgres::Error| "PostgreSQL schema initialization failed";
     let mut tx = db.transaction().map_err(err)?;
-    tx.batch_execute("SET statement_timeout='10s';
+    tx.batch_execute("SET statement_timeout='10s'")
+        .map_err(err)?;
+    if initialize {
+        tx.batch_execute("
     CREATE TABLE IF NOT EXISTS swift_models(name TEXT PRIMARY KEY, model JSONB NOT NULL);
     CREATE TABLE IF NOT EXISTS swift_documents(id BIGSERIAL PRIMARY KEY, collection TEXT NOT NULL REFERENCES swift_models(name), payload JSONB NOT NULL);
     CREATE INDEX IF NOT EXISTS swift_documents_lookup ON swift_documents(collection,id)").map_err(err)?;
-    tx.execute(
-        "INSERT INTO swift_models(name,model) VALUES($1,$2) ON CONFLICT(name) DO NOTHING",
-        &[&name, schema],
-    )
-    .map_err(err)?;
+        tx.execute(
+            "INSERT INTO swift_models(name,model) VALUES($1,$2) ON CONFLICT(name) DO NOTHING",
+            &[&name, schema],
+        )
+        .map_err(err)?;
+    }
     let row = tx
         .query_one(
             "SELECT model=$2 FROM swift_models WHERE name=$1",
@@ -114,37 +134,19 @@ impl Database {
             return Err("invalid PostgreSQL collection name".into());
         }
         let name = name.to_owned();
-        let (sender, rx) = sync_channel::<Job>(1);
-        let (startup, ready) = sync_channel(1);
+        let config = configuration()?;
         let capacity = CONNECTIONS
             .try_acquire()
             .map_err(|_| "PostgreSQL connection limit reached")?;
-        let saved_schema = schema.clone();
-        let worker = std::thread::Builder::new()
-            .name("swift-postgres".into())
-            .spawn(move || {
-                let _capacity = capacity;
-                let mut db = match connect(&name, &schema) {
-                    Ok(db) => db,
-                    Err(e) => {
-                        let _ = startup.send(Err(e));
-                        return;
-                    }
-                };
-                let _ = startup.send(Ok(()));
-                while let Ok((q, reply)) = rx.recv() {
-                    let _ = reply.send(run(&mut db, &name, q));
-                }
-            })
-            .map_err(|e| e.to_string())?;
+        let first = Worker::open(config.clone(), name.clone(), schema.clone(), capacity, true)?;
         let pg = Self {
-            schema: saved_schema,
-            sender: Some(sender),
-            worker: Some(worker),
+            schema,
+            name,
+            workers: pool::Pool::new(first, pool::MAX_PER_STORE),
+            config,
         };
-        ready.recv().map_err(|_| "database worker exited")??;
         Ok(Store {
-            backend: Backend::Postgres(pg),
+            backend: Backend::Postgres(Box::new(pg)),
             prototype,
         })
     }
@@ -186,12 +188,38 @@ impl Database {
             }
         };
         let (reply, rx) = sync_channel(1);
-        self.sender
+        let mut worker =
+            self.workers
+                .acquire(Duration::from_secs(5), &CONNECTIONS, |capacity| {
+                    Worker::open(
+                        self.config.clone(),
+                        self.name.clone(),
+                        self.schema.clone(),
+                        capacity,
+                        false,
+                    )
+                    .map_err(|_| 503u16)
+                })?;
+        let result = worker
+            .sender
             .as_ref()
             .ok_or(500u16)?
             .send((q, reply))
-            .map_err(|_| 500u16)?;
-        let rows = rx.recv().map_err(|_| 500u16)??;
+            .map_err(|_| 500u16)
+            .and_then(|_| rx.recv().map_err(|_| 500u16));
+        let rows = match result {
+            Ok((value, closed)) => {
+                if closed {
+                    worker.discard();
+                }
+                value?
+            }
+            Err(status) => {
+                worker.discard();
+                return Err(status);
+            }
+        };
+        drop(worker);
         let rows = match rows {
             Rows::Projection(value) => return Ok((200, value)),
             Rows::Documents(rows) => rows,
@@ -212,5 +240,59 @@ impl Database {
             }
             _ => Ok((status, entries.pop().ok_or(404u16)?)),
         }
+    }
+}
+
+impl Worker {
+    fn open(
+        config: postgres::Config,
+        name: String,
+        schema: Json,
+        capacity: tokio::sync::SemaphorePermit<'static>,
+        initialize: bool,
+    ) -> Result<Self, String> {
+        let (sender, rx) = sync_channel::<Job>(1);
+        let (startup, ready) = sync_channel(1);
+
+        let worker = std::thread::Builder::new()
+            .name("swift-postgres".into())
+            .spawn(move || {
+                let _capacity = capacity;
+                let mut db = match connect(config.clone(), &name, &schema, initialize) {
+                    Ok(db) => db,
+                    Err(e) => {
+                        let _ = startup.send(Err(e));
+                        return;
+                    }
+                };
+                let _ = startup.send(Ok(()));
+                while let Ok((q, reply)) = rx.recv() {
+                    // Check the connection before submitting the operation. A
+                    // failed write may already have committed and must never
+                    // be replayed on a replacement connection.
+                    if db.is_closed() || db.simple_query("SELECT 1").is_err() {
+                        match connect(config.clone(), &name, &schema, false) {
+                            Ok(replacement) => db = replacement,
+                            Err(_) => {
+                                let _ = reply.send((Err(503), true));
+                                break;
+                            }
+                        }
+                    }
+                    let result = run(&mut db, &name, q);
+                    let closed = db.is_closed();
+                    let _ = reply.send((result, closed));
+                    if closed {
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        let worker = Self {
+            sender: Some(sender),
+            worker: Some(worker),
+        };
+        ready.recv().map_err(|_| "database worker exited")??;
+        Ok(worker)
     }
 }

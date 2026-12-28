@@ -117,7 +117,7 @@ termination. ABI 2 errors such as missing fields can exit the whole program.
 Callbacks cannot be forcibly interrupted safely. The network deadline does
 not bound a nonterminating native handler. Document migrations operate one version at a time. SQLite named tables
 share a file and enforce foreign keys. Their schema must match on reopen.
-PostgreSQL uses a local connection per collection without TLS or pooling.
+PostgreSQL uses a local pool of up to four connections per collection without TLS.
 The upload record buffers a single file and exposes base64. MultipartStream
 delivers bounded parts. Only text streams
 support arbitrary producer callbacks. Producer cancellation hooks are best
