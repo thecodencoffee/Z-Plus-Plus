@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
-| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, named-table migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
@@ -317,7 +317,7 @@ to 503 and retains the connection for reuse after the lock clears.
 ## Linux verification on 2026-12-28
 
 Rust 1.98.1 and LLVM 22.1.8 on x86-64 Linux. The default run passed 52
-tests and the all-feature run passed 74. The separate ignored run passed
+tests and the all-feature run passed 75. The separate ignored run passed
 33 tests, including all 18 native SwiftAPI tests. The native suite runs
 separately to ensure that the installed SQLite runtime is linked. The
 counts overlap. The Windows PowerShell acceptance script remains unverified.
@@ -347,3 +347,19 @@ distinct inserts from eight clients, then read back their IDs and payloads
 on the first query after a database restart with the application still
 running. The original persistence test assumed ID one. It now uses the
 inserted ID because PostgreSQL shares a sequence across collections.
+
+## SQLite relationship paths
+
+The existing Join record supports forward fields and reverse table.field
+references. Query accepts a list of up to eight edges. The compiler of SQL
+checks declared names and physical foreign keys, creates a distinct alias
+for each edge and orders ties by joined IDs. The native relations.z test
+checks an empty project, a reverse join, a two-edge path through a project
+and nine tasks ordered by ID after concurrent inserts.
+
+## Stream error ordering
+
+A malformed frame could race with the previous dequeue. The reader now
+delivers valid bytes already received before reporting the later transport
+failure. Explicit cancellation still interrupts delivery. The regression
+waits for the producer to record the error between dequeue and inspection.

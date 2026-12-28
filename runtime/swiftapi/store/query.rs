@@ -46,6 +46,7 @@ fn columns(
     schema: &Json,
     alias: &str,
     prefix: &str,
+    nullable: bool,
     out: &mut HashMap<String, Column>,
 ) -> Result<()> {
     let props = schema["properties"].as_object().ok_or(STORAGE)?;
@@ -64,7 +65,7 @@ fn columns(
         let column = Column {
             expression: format!("{alias}.\"{name}\""),
             kind: kind.to_owned(),
-            nullable: optional || alias == "p",
+            nullable: optional || nullable,
         };
         if out.insert(key, column).is_some() {
             return Err(INVALID);
@@ -76,7 +77,7 @@ fn columns(
             Column {
                 expression: format!("{alias}.id"),
                 kind: "integer".into(),
-                nullable: alias == "p",
+                nullable,
             },
         )
         .is_some()
@@ -183,6 +184,7 @@ fn build<'a>(
     args: &'a [(String, Arc<Value>)],
     from: &str,
     constrained: bool,
+    joined: usize,
 ) -> Result<(String, Vec<&'a str>)> {
     let mut seen = HashSet::new();
     let selected = list(&args[0].1)?
@@ -224,6 +226,9 @@ fn build<'a>(
         order.push(format!("{} {direction}", col.expression));
     }
     order.push("t.id ASC".into());
+    for index in 1..=joined {
+        order.push(format!("j{index}.id ASC"));
+    }
     let limit = integer(&args[3].1)?;
     let offset = integer(&args[4].1)?;
     if !(1..=1000).contains(&limit) || !(0..=1_000_000).contains(&offset) {
@@ -243,31 +248,86 @@ pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(
         remaining: 128,
         text_bytes: 0,
     };
-    columns(&table.schema, "t", "", &mut plan.columns)?;
+    columns(&table.schema, "t", "", false, &mut plan.columns)?;
     let mut from = format!(" FROM {} AS t", table.name);
-    if !matches!(args[5].1.data, Data::Nothing) {
-        let join = fields(&args[5].1, "!swift:Join")?;
+    let joins = match &args[5].1.data {
+        Data::Nothing => &[][..],
+        Data::List(items) if (1..=8).contains(&items.len()) => items.as_slice(),
+        Data::List(_) => return Err(INVALID),
+        _ => std::slice::from_ref(&args[5].1),
+    };
+    let mut current = table.name.strip_prefix("zpp_").ok_or(STORAGE)?.to_owned();
+    let mut references = table.references.clone();
+    let mut alias = "t".to_owned();
+    let mut prefix = String::new();
+    let mut nullable = false;
+    for (index, edge) in joins.iter().enumerate() {
+        let join = fields(edge, "!swift:Join")?;
         let reference = text(&join[0].1)?;
-        let parent = table.references.get(reference).ok_or(INVALID)?;
         let kind = match text(&join[1].1)? {
-            "left" => "LEFT",
+            "left" => {
+                nullable = true;
+                "LEFT"
+            }
             "inner" => "INNER",
             _ => return Err(INVALID),
         };
+        let reverse = reference.split_once('.');
+        let (target, field) = match reverse {
+            Some((child, field)) => (child.to_ascii_lowercase(), field),
+            None => (references.get(reference).ok_or(INVALID)?.clone(), reference),
+        };
+        super::table::identifier(&target).map_err(|_| INVALID)?;
+        super::table::identifier(field).map_err(|_| INVALID)?;
         let metadata: String = db
             .query_row(
                 "SELECT model FROM swift_tables WHERE name=?1",
-                [parent],
+                [&target],
                 |r| r.get(0),
             )
-            .map_err(|_| STORAGE)?;
+            .optional()
+            .map_err(|_| STORAGE)?
+            .ok_or(INVALID)?;
         let model: Json = serde_json::from_str(&metadata).map_err(|_| STORAGE)?;
-        columns(&model["model"], "p", "parent_", &mut plan.columns)?;
+        let (child, parent) = if reverse.is_some() {
+            (&target, &current)
+        } else {
+            (&current, &target)
+        };
+        let foreign_key = db
+            .query_row(
+                r#"SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list(?1)
+                WHERE "from"=?2 AND "table"=?3 AND "to"='id')"#,
+                rusqlite::params![format!("zpp_{child}"), field, format!("zpp_{parent}")],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(|_| STORAGE)?;
+        if !foreign_key {
+            return Err(INVALID);
+        }
+        let next = format!("j{}", index + 1);
+        let condition = if reverse.is_some() {
+            if model["references"][field].as_str() != Some(current.as_str()) {
+                return Err(INVALID);
+            }
+            prefix.push_str("child_");
+            format!("{alias}.id={next}.\"{field}\"")
+        } else {
+            prefix.push_str("parent_");
+            format!("{alias}.\"{field}\"={next}.id")
+        };
+        columns(&model["model"], &next, &prefix, nullable, &mut plan.columns)?;
         from.push_str(&format!(
-            " {kind} JOIN zpp_{parent} AS p ON t.\"{reference}\"=p.id"
+            " {kind} JOIN zpp_{target} AS {next} ON {condition}"
         ));
+        references = match model.get("references") {
+            Some(refs) => serde_json::from_value(refs.clone()).map_err(|_| STORAGE)?,
+            None => HashMap::new(),
+        };
+        current = target;
+        alias = next;
     }
-    let (sql, selected) = build(&mut plan, args, &from, false)?;
+    let (sql, selected) = build(&mut plan, args, &from, false, joins.len())?;
     let mut statement = db.prepare(&sql).map_err(|_| STORAGE)?;
     let mut rows = statement
         .query(params_from_iter(plan.parameters.iter()))
@@ -315,7 +375,7 @@ pub(super) mod pg {
             remaining: 128,
             text_bytes: 0,
         };
-        columns(schema, "t", "", &mut plan.columns).map_err(|_| INVALID)?;
+        columns(schema, "t", "", false, &mut plan.columns).map_err(|_| INVALID)?;
         for (name, col) in &mut plan.columns {
             if name == "id" {
                 continue;
@@ -334,6 +394,7 @@ pub(super) mod pg {
             args,
             " FROM swift_documents AS t WHERE t.collection = $1",
             true,
+            0,
         )?;
         // The shared builder emits placeholders only for operands. Column names
         // are restricted to ASCII identifiers and cannot contain '?'.
@@ -432,11 +493,11 @@ mod tests {
     fn nullable_join_and_rejected_identifiers() {
         let db = Connection::open(":memory:").unwrap();
         db.execute_batch(
-            "CREATE TABLE zpp_items(id INTEGER PRIMARY KEY, parentId INTEGER);
+            "CREATE TABLE zpp_items(id INTEGER PRIMARY KEY, parentId INTEGER REFERENCES zpp_parent(id));
             CREATE TABLE zpp_parent(id INTEGER PRIMARY KEY, title TEXT);
             CREATE TABLE swift_tables(name TEXT,model TEXT);
-            INSERT INTO zpp_items VALUES(1,NULL),(2,1);
-            INSERT INTO zpp_parent VALUES(1,'Title');",
+            INSERT INTO zpp_parent VALUES(1,'Title');
+            INSERT INTO zpp_items VALUES(1,NULL),(2,1);",
         )
         .unwrap();
         let schema = serde_json::json!({"properties":{"title":{"type":"string"}}});

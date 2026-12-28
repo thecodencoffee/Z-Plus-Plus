@@ -18,6 +18,7 @@ pub(crate) struct Incoming {
 #[derive(Debug)]
 pub(super) struct Pipe {
     abort: tokio::task::AbortHandle,
+    interrupted: std::sync::atomic::AtomicBool,
     // Separate from the reader lock so cancellation can wake blocking_recv.
     terminal: Arc<Mutex<Option<End>>>,
 }
@@ -58,7 +59,9 @@ impl Drop for CancelOnDrop {
 
 impl Pipe {
     pub fn interrupt(&self, reason: &'static str) {
-        self.terminal.lock().unwrap().get_or_insert(Err(reason));
+        let mut terminal = self.terminal.lock().unwrap();
+        self.interrupted.store(true, Ordering::Release);
+        terminal.get_or_insert(Err(reason));
         self.abort.abort();
     }
 }
@@ -107,6 +110,7 @@ impl Incoming {
             .terminal
             .lock()
             .map_err(|_| "stream unavailable")?;
+        self.pipe.interrupted.store(true, Ordering::Release);
         if let Some(Err(reason)) = *terminal {
             return Err(reason);
         }
@@ -127,9 +131,11 @@ impl Pipe {
     pub fn finish_read<T>(&self, next: Option<T>) -> Result<Option<T>, &'static str> {
         let mut terminal = self.terminal.lock().map_err(|_| "stream unavailable")?;
         match *terminal {
+            // A producer can report a later frame error before the reader
+            // checks the terminal state. Preserve delivery order unless the
+            // consumer explicitly interrupted the stream.
+            Some(Err(_)) if next.is_some() && !self.interrupted.load(Ordering::Acquire) => Ok(next),
             Some(Err(reason)) => Err(reason),
-            // Dequeuing the final chunk frees the producer to poll EOF
-            // before this thread acquires the terminal lock.
             Some(Ok(())) => Ok(next),
             None if next.is_some() => Ok(next),
             None => {
@@ -286,6 +292,7 @@ impl Pipe {
         (
             Self {
                 abort: task.abort_handle(),
+                interrupted: std::sync::atomic::AtomicBool::new(false),
                 terminal,
             },
             receiver,
@@ -523,6 +530,43 @@ mod tests {
             Ok(Some(Bytes::from_static(b"last")))
         );
         assert_eq!(stream.pipe.finish_read::<Bytes>(None), Ok(None));
+    }
+
+    #[tokio::test]
+    async fn transport_error_after_dequeue_preserves_preceding_bytes() {
+        let (_stop, closing) = watch::channel(false);
+        let body = Body::from_stream(futures_util::stream::iter([
+            Ok(Bytes::from_static(b"a")),
+            Err(io::Error::from(io::ErrorKind::InvalidData)),
+        ]));
+        let value = create(body, 1, 4, closing);
+        let Data::Incoming(stream) = &value.data else {
+            unreachable!()
+        };
+        let reader = value.clone();
+        let chunk = tokio::task::spawn_blocking(move || {
+            let Data::Incoming(stream) = &reader.data else {
+                unreachable!()
+            };
+            stream.receiver.lock().unwrap().channel.blocking_recv()
+        })
+        .await
+        .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while stream.pipe.terminal.lock().unwrap().is_none() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            stream.pipe.finish_read(chunk),
+            Ok(Some(Bytes::from_static(b"a")))
+        );
+        assert_eq!(
+            stream.pipe.finish_read::<Bytes>(None),
+            Err("malformed request framing")
+        );
     }
 
     #[tokio::test]

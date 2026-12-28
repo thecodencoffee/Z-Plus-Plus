@@ -24,7 +24,7 @@ impl Default for Statements {
         }
     }
 }
-fn identifier(key: &str) -> Result<&str, String> {
+pub(super) fn identifier(key: &str) -> Result<&str, String> {
     if key.len() > 63
         || !key.starts_with(|c: char| c.is_ascii_alphabetic())
         || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')

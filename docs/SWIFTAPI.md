@@ -470,12 +470,18 @@ SQLite document stores return 422 for this operation.
   use equality only. Comparing with nothing uses SQL null checks.
 - Order is a list of Order records with column and ascending or descending.
   The primary ID breaks ties. Limit is 1–1000 and offset is 0–1,000,000.
-- Join is nothing or a Join with a declared reference field and left or
-  inner. Project parent columns using the parent_ prefix. A missing parent
-  in a left join yields nothing. Ambiguous names fail validation.
+- SQLite accepts nothing, one Join or a list of up to eight Join records.
+  Each step follows a declared reference from the preceding table. Use
+  the field name for a parent and table.field for a reverse relationship.
+  Each step takes left or inner. Prefix projected fields with parent_ or
+  child_ for each step. A left join preserves missing rows as nothing.
+  Reverse joins return one row per match. Ambiguous names fail validation.
+  The relations.z example includes /projects/tasks and /tasks/1/siblings.
 
 The runtime validates names against table metadata, binds values and
-pagination separately, and performs the join in one SELECT. Each list has
+pagination separately, checks physical foreign keys and performs all
+relationship loading in one SELECT. Metadata checks scale with the number
+of edges. Joined IDs break ties after the base ID. Each list has
 at most 64 items. Predicates are limited to 128 nodes and depth 16. Input
 and result text each have an aggregate 16 MiB limit.
 

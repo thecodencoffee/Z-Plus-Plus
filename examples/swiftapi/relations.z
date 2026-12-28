@@ -22,6 +22,20 @@ Function findTasks using request.
     Let search be new Query from web with fields, filter, (list of sorting), 5, 0, parent.
     Return call query from web with field tasks of field state of request, search.
 End function.
+Function projectTasks using request.
+    Let child be new Join from web with "tasks.projectId", "left".
+    Let query be new Query from web with (list of "title", "child_title"), nothing, empty list, 100, 0, child.
+    Return call query from web with field projects of field state of request, query.
+End function.
+
+Function siblings using request.
+    Let parent be new Join from web with "projectId", "inner".
+    Let child be new Join from web with "tasks.projectId", "inner".
+    Let filter be new Compare from web with "id", "equal", (field id of field params of request).
+    Let query be new Query from web with (list of "parent_title", "parent_child_id"), filter, empty list, 100, 0, (list of parent, child).
+    Return call query from web with field tasks of field state of request, query.
+End function.
+
 Function deleteProject using request.
     Return call remove from web with field projects of field state of request, field id of field params of request.
 End function.
@@ -38,5 +52,7 @@ Let createTask be call route from web with "POST", "/tasks", addTask, task.
 Let readTasks be call route from web with "GET", "/tasks", listTasks.
 Let removeProject be call route from web with "DELETE", "/projects/{id:int}", deleteProject.
 Let searchTasks be call route from web with "GET", "/tasks/by-title/{title}", findTasks.
-Let app be list of createProject, createTask, readTasks, removeProject, searchTasks.
+Let children be call route from web with "GET", "/projects/tasks", projectTasks.
+Let peers be call route from web with "GET", "/tasks/{id:int}/siblings", siblings.
+Let app be list of createProject, createTask, readTasks, removeProject, searchTasks, children, peers.
 Call serve from web with app, 8000, database.

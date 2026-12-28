@@ -857,6 +857,7 @@ fn relational_storage() {
             let task = r#"{"projectId":1,"title":"O'Brien"}"#;
             request(addr, "POST", "/tasks", task, 409);
             request(addr, "POST", "/projects", r#"{"title":"Release"}"#, 201);
+            request(addr, "POST", "/projects", r#"{"title":"Empty"}"#, 201);
             request(addr, "POST", "/tasks", task, 201);
         }
         let rows: serde_json::Value =
@@ -866,6 +867,12 @@ fn relational_storage() {
             serde_json::json!([{"id":1,"value":{"projectId":1,"title":"O'Brien","done":false}}])
         );
         request(addr, "DELETE", "/projects/1", "", 409);
+        let children: serde_json::Value =
+            serde_json::from_str(&request(addr, "GET", "/projects/tasks", "", 200)).unwrap();
+        assert_eq!(
+            children,
+            serde_json::json!([{"title":"Release","child_title":"O'Brien"},{"title":"Empty","child_title":null}])
+        );
         let joined: serde_json::Value =
             serde_json::from_str(&request(addr, "GET", "/tasks/by-title/O%27Brien", "", 200))
                 .unwrap();
@@ -890,6 +897,13 @@ fn relational_storage() {
                 serde_json::from_str(&request(addr, "GET", "/tasks", "", 200)).unwrap();
             let tasks = rows.as_array().unwrap();
             assert_eq!(tasks.len(), 9);
+            let peers: serde_json::Value =
+                serde_json::from_str(&request(addr, "GET", "/tasks/1/siblings", "", 200)).unwrap();
+            assert_eq!(peers.as_array().unwrap().len(), 9);
+            for (index, row) in peers.as_array().unwrap().iter().enumerate() {
+                assert_eq!(row["parent_title"], "Release");
+                assert_eq!(row["parent_child_id"], index + 1);
+            }
             for (index, task) in tasks.iter().enumerate() {
                 assert_eq!(task["id"], index + 1);
             }
