@@ -20,12 +20,19 @@ Function home using request.
     Let label be new Signal from ui with "label", "Guest".
     Let enabled be new Signal from ui with "enabled", false.
     Let profile be new Signal from ui with "profile", (new Profile with "Guest", false).
+    Let aliases be new Signal from ui with "aliases", (list of "First", "Second").
+    Let fallback be new Signal from ui with "fallback", (new Profile with "Default", false).
+    Let choice be new Derived from ui with "choice", "enabled", "choose", (list of "profile", "fallback").
+    Let alias be new Edit from ui with "aliases.1", "Second alias".
+    Let nameEdit be new Edit from ui with "profile.name", "Profile name".
+    Let selected be new Read from ui with "choice.name", "Selected name".
+    Let aliasOutput be new Read from ui with "aliases.1", "Alias preview".
     Let edit be new Edit from ui with "label", "Display name".
     Let check be new Edit from ui with "enabled", "Enabled".
     Let state be new Read from ui with "enabled", "Current state".
     Let output be new Read from ui with "profile", "Preview".
     Let send be new Event from ui with "label", "Preview name", "click", "/preview", "profile".
-    Let panel be new Reactive from ui with (list of label, enabled, profile), (list of edit, check, state, send, output).
+    Let panel be new Reactive from ui with (list of label, enabled, profile, aliases, fallback, choice), (list of edit, check, state, send, output, alias, aliasOutput, nameEdit, selected).
     Return new Page from ui with "Registration", (list of form, panel).
 End function.
 Function register using request.

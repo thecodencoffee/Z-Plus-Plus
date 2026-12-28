@@ -573,6 +573,14 @@ Read renders a labeled output. Both take signal name followed by label.
 The server renders initial values. Browser changes recompute dependent
 expressions using signed 64-bit range checks.
 
+Read and Edit accept dotted paths such as profile.name and aliases.1.
+List indices start at zero. Nested edits copy the containing value and
+validate its shape before updating dependent outputs. Derived also accepts
+choose with a Boolean left signal and a two-element list of signal names
+for true and false. Both choices must have the same value shape. The
+selected value follows the active branch. A graph accepts up to 256
+definitions. The nested.z example demonstrates both operations.
+
 Event takes source signal, button label, event, local POST path and target
 signal. Click creates a button. Use lowercase click, enter, load, input,
 change, focus or blur. Input waits 200 ms after editing. The browser sends

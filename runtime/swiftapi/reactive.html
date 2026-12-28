@@ -26,7 +26,7 @@ for (const root of document.querySelectorAll('[data-graph]')) {
   observer.observe(document,{childList:true,subtree:true});
   const dependents = new Map();
   expressions.forEach(([,left,,right],index) => {
-    for (const key of new Set([left,right])) {
+    for (const key of new Set([left,...(Array.isArray(right)?right:[right])])) {
       if (!dependents.has(key)) dependents.set(key,[]);
       dependents.get(key).push(index);
     }
@@ -46,22 +46,39 @@ for (const root of document.querySelectorAll('[data-graph]')) {
       Object.keys(initial).length === Object.keys(value).length &&
       Object.keys(initial).every(k=>Object.hasOwn(value,k) && compatible(initial[k],value[k]));
   }
+  const path = key => key.split('.');
+  function read(key) {
+    return path(key).reduce((item,field)=>item[field],values);
+  }
+  function edit(key,value) {
+    const [root,...fields]=path(key);
+    if (!fields.length) return update(root,value);
+    const copy=structuredClone(values[root]);
+    const leaf=fields.pop();
+    const parent=fields.reduce((item,field)=>item[field],copy);
+    if (!Object.hasOwn(parent,leaf)) throw Error('Unknown signal field.');
+    parent[leaf]=typeof parent[leaf]==='number' ? Number(value) : value;
+    update(root,copy);
+  }
   function update(key,value) {
     if (!numeric.has(key) && !compatible(values[key],value)) throw Error('Unexpected signal value.');
     const next = new Map([[key,numeric.has(key) ? limit(BigInt(value)) : value]]);
-    const affected = new Set();
-    const queue = [key];
-    for (const source of queue) {
-      for (const index of dependents.get(source) ?? []) {
-        if (affected.has(index)) continue;
-        affected.add(index);
-        queue.push(expressions[index][0]);
-      }
-    }
-    for (const index of [...affected].sort((a,b)=>a-b)) {
+    const affected = new Set(dependents.get(key) ?? []);
+    const get = name => next.has(name) ? next.get(name) : values[name];
+    // Earlier definitions own all dependencies. A conditional only follows
+    // its selected branch, even when the inactive branch has changed.
+    for (let index=0;index<expressions.length;index++) {
+      if (!affected.has(index)) continue;
       const [name,left,op,right] = expressions[index];
-      const a=BigInt(next.get(left)??values[left]), b=BigInt(next.get(right)??values[right]);
-      next.set(name,limit(op==='plus'?a+b:op==='minus'?a-b:a*b));
+      if (op==='choose') {
+        const active=right[get(left)?0:1];
+        if (!next.has(left) && !next.has(active)) continue;
+        next.set(name,get(active));
+      } else {
+        const a=BigInt(get(left)), b=BigInt(get(right));
+        next.set(name,limit(op==='plus'?a+b:op==='minus'?a-b:a*b));
+      }
+      for (const dependent of dependents.get(name) ?? []) affected.add(dependent);
     }
     for (const [name,val] of next) {
       for (const [target,req] of requests) {
@@ -69,11 +86,15 @@ for (const root of document.querySelectorAll('[data-graph]')) {
       }
       versions.set(name,(versions.get(name) ?? 0)+1);
       values[name]=val;
-      const display = typeof val === 'string' ? val : JSON.stringify(val);
-      for(const output of outputs) if(output.dataset.read===name && output.value!==display) output.value=display;
-      for(const input of edits) if(input.dataset.edit===name) {
-        if (input.type==='checkbox') input.checked=val;
-        else if(input.value!==display) input.value=display;
+      for(const output of outputs) if(path(output.dataset.read)[0]===name) {
+        const item=read(output.dataset.read);
+        const display=typeof item==='string'?item:JSON.stringify(item);
+        if(output.value!==display) output.value=display;
+      }
+      for(const input of edits) if(path(input.dataset.edit)[0]===name) {
+        const item=read(input.dataset.edit);
+        if (input.type==='checkbox') input.checked=item;
+        else if(input.value!==String(item)) input.value=String(item);
       }
     }
     status.textContent='';
@@ -82,7 +103,8 @@ for (const root of document.querySelectorAll('[data-graph]')) {
     el.setCustomValidity('');
     try {
       if(numeric.has(el.dataset.edit) && !/^-?\d+$/.test(el.value)) throw Error('Enter a whole number.');
-      update(el.dataset.edit,el.type === "checkbox" ? el.checked : el.value);
+      if(el.type==='number' && !el.validity.valid) throw Error('Enter a valid number.');
+      edit(el.dataset.edit,el.type === "checkbox" ? el.checked : el.value);
     } catch(e) {
       el.setCustomValidity(e.message);
       status.textContent=e.message;

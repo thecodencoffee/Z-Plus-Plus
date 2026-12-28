@@ -71,6 +71,10 @@ fn invalid_contracts_have_source_diagnostics() {
             "Z2206",
         ),
         ("new Bounds from web with 0, 10, 1", "Z2206"),
+        (
+            "new Derived from ui with \"value\", \"flag\", \"choose\", (list of \"one\")",
+            "Z2206",
+        ),
         ("new Response from web with 700, nothing", "Z2206"),
         (
             "new Card from ui with (list of (new Page from ui with \"Nested\", empty list))",

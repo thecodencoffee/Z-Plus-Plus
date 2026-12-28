@@ -1,4 +1,4 @@
-//! Scoped signals and topologically ordered integer expressions.
+//! Scoped signals and topologically ordered derived values.
 //! SSR uses the same signed 64-bit checked operations as browser hydration.
 use super::*;
 use serde_json::json;
@@ -21,6 +21,22 @@ fn safe_numbers(value: &serde_json::Value) -> bool {
     }
 }
 
+fn same_shape(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    use serde_json::Value as Json;
+    match (a, b) {
+        (Json::Object(a), Json::Object(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(key, value)| b.get(key).is_some_and(|other| same_shape(value, other)))
+        }
+        (Json::Array(a), Json::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_shape(a, b))
+        }
+        (Json::Number(a), Json::Number(b)) => a.is_f64() == b.is_f64(),
+        _ => std::mem::discriminant(a) == std::mem::discriminant(b),
+    }
+}
+
 fn key(v: &Value) -> Option<&str> {
     let s = as_text(v).ok()?;
     (!s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then_some(s)
@@ -30,8 +46,12 @@ impl Graph {
         let Data::List(items) = &definitions.data else {
             return None;
         };
+        if items.len() > 256 {
+            return None;
+        }
         let mut graph = Self::default();
         let mut metadata = vec![];
+        let mut remaining = MAX_BYTES;
         for item in items {
             let Data::Record(n, f) = &item.data else {
                 return None;
@@ -56,6 +76,38 @@ impl Graph {
                     let name = key(&f[0].1)?;
                     let left = key(&f[1].1)?;
                     let op = as_text(&f[2].1).ok()?;
+                    if op == "choose" {
+                        let condition = graph.values.get(left)?.as_bool()?;
+                        let Data::List(options) = &f[3].1.data else {
+                            return None;
+                        };
+                        let [yes, no] = options.as_slice() else {
+                            return None;
+                        };
+                        let yes = key(yes)?;
+                        let no = key(no)?;
+                        let first = graph.values.get(yes)?;
+                        let second = graph.values.get(no)?;
+                        if graph.integers.contains(yes) != graph.integers.contains(no)
+                            || !same_shape(first, second)
+                        {
+                            return None;
+                        }
+                        if graph.integers.contains(yes) {
+                            graph.integers.insert(name.into());
+                        }
+                        metadata.push(json!([name, left, op, [yes, no]]));
+                        let selected = if condition { first } else { second };
+                        remaining = remaining.checked_sub(selected.to_string().len())?;
+                        if graph
+                            .values
+                            .insert(name.to_owned(), selected.clone())
+                            .is_some()
+                        {
+                            return None;
+                        }
+                        continue;
+                    }
                     let right = key(&f[3].1)?;
                     if !graph.integers.contains(left) || !graph.integers.contains(right) {
                         return None;
@@ -74,15 +126,20 @@ impl Graph {
                 }
                 _ => return None,
             };
+            remaining = remaining.checked_sub(initial.to_string().len())?;
             if graph.values.insert(name.to_string(), initial).is_some() {
                 return None;
             }
         }
         let data = json!({"values":graph.values,"expressions":metadata,"integers":graph.integers});
+        let data = data.to_string();
+        if data.len() > MAX_BYTES {
+            return None;
+        }
         write!(
             out,
             "<section class=column data-graph='{}'>",
-            ui::escaped(&string(&data.to_string()))?
+            ui::escaped(&string(&data))?
         )
         .ok()?;
         Some(graph)
@@ -93,8 +150,32 @@ impl Graph {
         kind: &str,
         f: &[(String, Arc<Value>)],
     ) -> Option<()> {
-        let name = key(&f[0].1)?;
-        let value = self.values.get(name)?;
+        let name = as_text(&f[0].1).ok()?;
+        let mut path = name.split('.');
+        let root = path.next()?;
+        let mut value = self.values.get(root)?;
+        for field in path {
+            if field.is_empty()
+                || !field
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            {
+                return None;
+            }
+            value = if value.is_array() {
+                let index = field.parse::<usize>().ok()?;
+                if index.to_string() != field {
+                    return None;
+                }
+                value.get(index)?
+            } else {
+                value.get(field)?
+            };
+        }
+        let nested = root != name;
+        if nested && !matches!(kind, "!ui:Edit" | "!ui:Read") {
+            return None;
+        }
         let label = ui::escaped(&f[1].1)?;
         let rendered = value
             .as_str()
@@ -104,12 +185,19 @@ impl Graph {
         if kind == "!ui:Read" {
             return write!(out,"<label>{label} <output aria-live=polite data-read='{name}'>{rendered}</output></label>").ok();
         }
-        if !self.writable.contains(name) {
+        if !self.writable.contains(root) {
             return None;
         }
         if kind == "!ui:Edit" {
             let attrs = if self.integers.contains(name) {
                 format!("type=number required step=1 value='{rendered}'")
+            } else if nested && value.is_number() {
+                let step = if value.is_i64() || value.is_u64() {
+                    "1"
+                } else {
+                    "any"
+                };
+                format!("type=number required step={step} value='{rendered}'")
             } else if value.is_boolean() {
                 format!(
                     "type=checkbox {}",

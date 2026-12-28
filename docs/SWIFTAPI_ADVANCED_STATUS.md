@@ -14,7 +14,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
 | Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL migrations, SQLite migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
-| Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
+| Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Authoritative multi-client ordering, server-owned state and broader dynamic dependencies. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
 | Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Complete workspace coverage, richer type-directed completion and indexing during syntax errors. | Partial |
 | Distribution | `scripts/acceptance.ps1` is the Windows gate; Linux native and bundle tests exist. | Actual Windows MSVC execution, clean-machine package test and installation-path coverage. PowerShell is unavailable in this Linux environment. | Externally unverified |
@@ -381,3 +381,13 @@ cargo build --locked --workspace --features zpp-runtime/postgres
 ZPP_TEST_POSTGRES=1 ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native persistent_products -- --ignored
 ZPP_TEST_POSTGRES=1 ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native relational_storage -- --ignored
 ```
+
+## Conditional signals and nested edits
+
+The Reactive graph supports dotted fields and list indices. A choose
+expression selects between two compatible values using a Boolean signal.
+The renderer rejects unknown or forward dependencies and mismatched branch
+shapes. Browser updates copy the edited value, validate its shape and
+propagate only through affected expressions. The nested.z Chromium test
+checks inactive branch edits, switching both directions and local list
+updates. The estimate, tasks, dashboard and contact browser flows also ran.

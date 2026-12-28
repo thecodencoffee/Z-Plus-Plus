@@ -196,9 +196,15 @@ pub(crate) fn check_record(
         "!swift:Response" if literal(0).is_some_and(|s| !(200..600).contains(&s)) => {
             return Err(error(0, "response status must be between 200 and 599"));
         }
-        "!ui:Derived" if matches!(&args[2].kind,ExprKind::Text(op) if !matches!(op.as_str(),"plus"|"minus"|"times")) =>
+        "!ui:Derived" if matches!(&args[2].kind,ExprKind::Text(op) if !matches!(op.as_str(),"plus"|"minus"|"times"|"choose")) =>
         {
-            return Err(error(2, "choose plus, minus or times"));
+            return Err(error(2, "choose plus, minus, times or choose"));
+        }
+        "!ui:Derived"
+            if matches!(&args[2].kind,ExprKind::Text(op) if op=="choose")
+                && matches!(&args[3].kind,ExprKind::List(items) if items.len()!=2) =>
+        {
+            return Err(error(3, "choose requires two alternative signal names"));
         }
         "!ui:Event" if matches!(&args[2].kind,ExprKind::Text(op) if !matches!(op.as_str(),"load"|"input"|"change"|"focus"|"blur"|"enter"|"click")) =>
         {
