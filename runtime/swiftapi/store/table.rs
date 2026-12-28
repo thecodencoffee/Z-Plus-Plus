@@ -34,7 +34,7 @@ pub(super) fn identifier(key: &str) -> Result<&str, String> {
     Ok(key)
 }
 
-fn layout(f: &[(String, Arc<Value>)]) -> Result<Layout, String> {
+pub(super) fn layout(f: &[(String, Arc<Value>)]) -> Result<Layout, String> {
     let name = identifier(as_text(&f[0].1)?)?.to_ascii_lowercase();
     let table = format!("zpp_{name}");
     let schema = model::schema(&f[1].1)?;
@@ -142,14 +142,14 @@ fn layout(f: &[(String, Arc<Value>)]) -> Result<Layout, String> {
     })
 }
 
-struct Layout {
+pub(super) struct Layout {
     name: String,
     table: String,
     metadata: String,
     definition: String,
     definitions: Vec<String>,
-    sql: Statements,
-    prototype: Arc<Value>,
+    pub sql: Statements,
+    pub prototype: Arc<Value>,
 }
 
 impl Layout {

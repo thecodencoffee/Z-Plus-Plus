@@ -828,14 +828,36 @@ fn incoming_stream_processes_before_body_completes() {
 fn relational_storage() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("relations.exe");
+    let src = tmp.path().join("relations.z");
+    let mut source = include_str!("../examples/swiftapi/relations.z").to_owned();
+    if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+        let suffix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        for name in ["projects", "tasks"] {
+            let table = format!("{name}_{suffix}");
+            source = source
+                .replace(&format!("\"{name}\""), &format!("\"{table}\""))
+                .replace(&format!("\"{name}."), &format!("\"{table}."))
+                .replace(
+                    &format!("\"board.db\", (new Table from web with \"{table}\""),
+                    &format!("\"postgres:{table}\", (new Table from web with \"{table}\""),
+                );
+        }
+    }
+    fs::write(&src, source).unwrap();
     assert!(
         Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
-            .args(["build", "examples/swiftapi/relations.z", "-o"])
+            .arg("build")
+            .arg(&src)
+            .arg("-o")
             .arg(&exe)
             .status()
             .unwrap()
             .success()
     );
+    let mut task_id = 1;
     for first in [true, false] {
         let mut server = Server(
             Command::new(&exe)
@@ -858,13 +880,18 @@ fn relational_storage() {
             request(addr, "POST", "/tasks", task, 409);
             request(addr, "POST", "/projects", r#"{"title":"Release"}"#, 201);
             request(addr, "POST", "/projects", r#"{"title":"Empty"}"#, 201);
-            request(addr, "POST", "/tasks", task, 201);
+            let created: serde_json::Value =
+                serde_json::from_str(&request(addr, "POST", "/tasks", task, 201)).unwrap();
+            task_id = created["id"].as_u64().unwrap() as usize;
+            if std::env::var_os("ZPP_TEST_POSTGRES").is_none() {
+                assert_eq!(task_id, 1);
+            }
         }
         let rows: serde_json::Value =
             serde_json::from_str(&request(addr, "GET", "/tasks", "", 200)).unwrap();
         assert_eq!(
             rows,
-            serde_json::json!([{"id":1,"value":{"projectId":1,"title":"O'Brien","done":false}}])
+            serde_json::json!([{"id":task_id,"value":{"projectId":1,"title":"O'Brien","done":false}}])
         );
         request(addr, "DELETE", "/projects/1", "", 409);
         let children: serde_json::Value =
@@ -878,7 +905,7 @@ fn relational_storage() {
                 .unwrap();
         assert_eq!(
             joined,
-            serde_json::json!([{"id":1,"title":"O'Brien","parent_title":"Release"}])
+            serde_json::json!([{"id":task_id,"title":"O'Brien","parent_title":"Release"}])
         );
         assert_eq!(
             request(addr, "GET", "/tasks/by-title/%27%20OR%201%3D1", "", 200),
@@ -897,15 +924,21 @@ fn relational_storage() {
                 serde_json::from_str(&request(addr, "GET", "/tasks", "", 200)).unwrap();
             let tasks = rows.as_array().unwrap();
             assert_eq!(tasks.len(), 9);
-            let peers: serde_json::Value =
-                serde_json::from_str(&request(addr, "GET", "/tasks/1/siblings", "", 200)).unwrap();
+            let peers: serde_json::Value = serde_json::from_str(&request(
+                addr,
+                "GET",
+                &format!("/tasks/{task_id}/siblings"),
+                "",
+                200,
+            ))
+            .unwrap();
             assert_eq!(peers.as_array().unwrap().len(), 9);
             for (index, row) in peers.as_array().unwrap().iter().enumerate() {
                 assert_eq!(row["parent_title"], "Release");
-                assert_eq!(row["parent_child_id"], index + 1);
+                assert_eq!(row["parent_child_id"], tasks[index]["id"]);
             }
             for (index, task) in tasks.iter().enumerate() {
-                assert_eq!(task["id"], index + 1);
+                assert_eq!(task["id"], index + task_id);
             }
         }
     }

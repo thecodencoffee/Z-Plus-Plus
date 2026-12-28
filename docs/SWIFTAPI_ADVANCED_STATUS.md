@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
-| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, named-table migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL migrations, SQLite migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
@@ -363,3 +363,21 @@ A malformed frame could race with the previous dequeue. The reader now
 delivers valid bytes already received before reporting the later transport
 failure. Explicit cancellation still interrupts delivery. The regression
 waits for the producer to record the error between dequeue and inspection.
+
+## PostgreSQL named tables
+
+The PostgreSQL feature supports Table through a matching postgres: path.
+It shares the validated relationship plan with SQLite and checks the table
+metadata, column types, nullability, primary key and foreign keys on open.
+The native relational_storage test used PostgreSQL 17.12 to verify referenced
+row rejection, reopen, nullable reverse joins and a two-step query after
+concurrent inserts. PostgreSQL sequences can advance on rejected inserts.
+The test follows the returned ID and retains its exact SQLite ID check.
+The PostgreSQL checks use the following commands with ZPP_SWIFT_POSTGRES
+set to the private Unix socket configuration.
+
+```text
+cargo build --locked --workspace --features zpp-runtime/postgres
+ZPP_TEST_POSTGRES=1 ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native persistent_products -- --ignored
+ZPP_TEST_POSTGRES=1 ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native relational_storage -- --ignored
+```

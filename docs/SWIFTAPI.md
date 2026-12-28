@@ -459,8 +459,8 @@ a replaced database. Reopen the store after replacing a database file.
 The relations.z example serves GET /tasks/by-title/{title}. It uses
 `call query from web with store, search` where search is a Query record
 with columns, filter, order, limit, offset and join. The operation returns
-a Response containing projected Row records. It supports named SQLite
-tables and PostgreSQL collections with flat scalar record models.
+a Response containing projected Row records. It supports named tables on
+both backends and PostgreSQL collections with flat scalar record models.
 SQLite document stores return 422 for this operation.
 
 - Columns are a nonempty list of distinct names including id if needed.
@@ -470,7 +470,7 @@ SQLite document stores return 422 for this operation.
   use equality only. Comparing with nothing uses SQL null checks.
 - Order is a list of Order records with column and ascending or descending.
   The primary ID breaks ties. Limit is 1–1000 and offset is 0–1,000,000.
-- SQLite accepts nothing, one Join or a list of up to eight Join records.
+- Named tables accept nothing, one Join or a list of up to eight Join records.
   Each step follows a declared reference from the preceding table. Use
   the field name for a parent and table.field for a reverse relationship.
   Each step takes left or inner. Prefix projected fields with parent_ or
@@ -485,8 +485,8 @@ of edges. Joined IDs break ties after the base ID. Each list has
 at most 64 items. Predicates are limited to 128 nodes and depth 16. Input
 and result text each have an aggregate 16 MiB limit.
 
-PostgreSQL uses JSONB scalar extraction and typed comparisons within the
-selected collection. Its join argument must be nothing. The id name is
+PostgreSQL JSONB collections use scalar extraction and typed comparisons
+within the selected collection. Their join argument must be nothing. The id name is
 reserved for the generated identifier. SQL null ordering and collation
 follow the backend. The [offers example](../examples/swiftapi/postgres_query.z)
 filters by title, stock and availability and projects an optional category.
@@ -509,7 +509,15 @@ one operation at a time. Pool waits are bounded to five seconds. Connections
 are checked before dispatch and replaced after a disconnect. Reconnection
 checks the stored schema. A failed operation is never replayed automatically.
 The SQLite feature alone
-does not link the PostgreSQL driver. Table and Migration are SQLite-specific.
+does not link the PostgreSQL driver. Migration remains SQLite-specific.
+
+For PostgreSQL named tables, pass a Table to openStore with a matching path
+such as "postgres:projects" for "projects". Use lowercase table names up to
+59 bytes and open references first. The runtime creates typed columns and
+foreign keys, records the model in swift_relations and checks column types,
+nullability and keys on reopen. Each table has its own ID sequence. Failed
+inserts can consume IDs. Named tables use the same relationship paths as
+SQLite. The PostgreSQL feature supports both storage models.
 
 ## Responsive styles and static sites
 

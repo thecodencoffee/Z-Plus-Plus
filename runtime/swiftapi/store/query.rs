@@ -1,4 +1,4 @@
-//! Compile only declared SQLite table columns and relationship edges.
+//! Compile only declared table columns and relationship edges.
 //! All operand data, including pagination, is bound separately.
 use super::*;
 use rusqlite::{params_from_iter, types::Value as Sql};
@@ -8,7 +8,7 @@ type Result<T> = std::result::Result<T, u16>;
 const INVALID: u16 = 422;
 const STORAGE: u16 = 500;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Table {
     pub name: String,
     pub schema: Json,
@@ -240,7 +240,12 @@ fn build<'a>(
     Ok((sql, selected))
 }
 
-pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(u16, Arc<Value>)> {
+fn table_query<'a>(
+    table: &Table,
+    query: &'a Value,
+    mut metadata: impl FnMut(&str, &str, &str, &str) -> Result<Json>,
+    postgres: bool,
+) -> Result<(Plan, String, Vec<&'a str>)> {
     let args = fields(query, "!swift:Query")?;
     let mut plan = Plan {
         columns: HashMap::new(),
@@ -279,32 +284,12 @@ pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(
         };
         super::table::identifier(&target).map_err(|_| INVALID)?;
         super::table::identifier(field).map_err(|_| INVALID)?;
-        let metadata: String = db
-            .query_row(
-                "SELECT model FROM swift_tables WHERE name=?1",
-                [&target],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|_| STORAGE)?
-            .ok_or(INVALID)?;
-        let model: Json = serde_json::from_str(&metadata).map_err(|_| STORAGE)?;
         let (child, parent) = if reverse.is_some() {
             (&target, &current)
         } else {
             (&current, &target)
         };
-        let foreign_key = db
-            .query_row(
-                r#"SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list(?1)
-                WHERE "from"=?2 AND "table"=?3 AND "to"='id')"#,
-                rusqlite::params![format!("zpp_{child}"), field, format!("zpp_{parent}")],
-                |row| row.get::<_, bool>(0),
-            )
-            .map_err(|_| STORAGE)?;
-        if !foreign_key {
-            return Err(INVALID);
-        }
+        let model = metadata(&target, child, parent, field)?;
         let next = format!("j{}", index + 1);
         let condition = if reverse.is_some() {
             if model["references"][field].as_str() != Some(current.as_str()) {
@@ -327,7 +312,46 @@ pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(
         current = target;
         alias = next;
     }
+    if postgres {
+        for column in plan.columns.values_mut() {
+            if column.kind == "boolean" {
+                column.expression.push_str("::integer::bigint");
+            }
+        }
+    }
     let (sql, selected) = build(&mut plan, args, &from, false, joins.len())?;
+    Ok((plan, sql, selected))
+}
+
+pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(u16, Arc<Value>)> {
+    let (plan, sql, selected) = table_query(
+        table,
+        query,
+        |target, child, parent, field| {
+            let metadata: String = db
+                .query_row(
+                    "SELECT model FROM swift_tables WHERE name=?1",
+                    [target],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|_| STORAGE)?
+                .ok_or(INVALID)?;
+            let foreign_key = db
+                .query_row(
+                    r#"SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list(?1)
+                WHERE "from"=?2 AND "table"=?3 AND "to"='id')"#,
+                    rusqlite::params![format!("zpp_{child}"), field, format!("zpp_{parent}")],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(|_| STORAGE)?;
+            if !foreign_key {
+                return Err(INVALID);
+            }
+            serde_json::from_str(&metadata).map_err(|_| STORAGE)
+        },
+        false,
+    )?;
     let mut statement = db.prepare(&sql).map_err(|_| STORAGE)?;
     let mut rows = statement
         .query(params_from_iter(plan.parameters.iter()))
@@ -360,6 +384,7 @@ pub(super) mod pg {
 
     pub struct Select {
         sql: String,
+        collection: bool,
         values: Vec<Sql>,
         columns: Vec<(String, Column)>,
     }
@@ -396,12 +421,44 @@ pub(super) mod pg {
             true,
             0,
         )?;
+        Ok(select(plan, template, selected, true))
+    }
+
+    pub fn relational(db: &mut Client, table: &Table, query: &Value) -> Result<Select> {
+        let (plan, template, selected) = table_query(
+            table,
+            query,
+            |target, child, parent, field| {
+                let row = db
+                    .query_opt(
+                        "SELECT model FROM swift_relations WHERE name=$1",
+                        &[&target],
+                    )
+                    .map_err(|_| STORAGE)?
+                    .ok_or(INVALID)?;
+                let model: Json = row.try_get(0).map_err(|_| STORAGE)?;
+                let key=db.query_one("SELECT EXISTS(SELECT 1 FROM information_schema.referential_constraints r
+                JOIN information_schema.key_column_usage k ON k.constraint_catalog=r.constraint_catalog AND k.constraint_schema=r.constraint_schema AND k.constraint_name=r.constraint_name
+                JOIN information_schema.constraint_column_usage p ON p.constraint_catalog=r.constraint_catalog AND p.constraint_schema=r.constraint_schema AND p.constraint_name=r.constraint_name
+                WHERE k.table_schema=current_schema() AND p.table_schema=current_schema() AND k.table_name=$1 AND k.column_name=$2 AND p.table_name=$3 AND p.column_name='id')",
+                &[&format!("zpp_{child}"),&field,&format!("zpp_{parent}")]).map_err(|_|STORAGE)?;
+                if !key.try_get::<_, bool>(0).map_err(|_| STORAGE)? {
+                    return Err(INVALID);
+                }
+                Ok(model)
+            },
+            true,
+        )?;
+        Ok(select(plan, template, selected, false))
+    }
+
+    fn select(mut plan: Plan, template: String, selected: Vec<&str>, collection: bool) -> Select {
         // The shared builder emits placeholders only for operands. Column names
         // are restricted to ASCII identifiers and cannot contain '?'.
         let mut sql = String::with_capacity(template.len());
         for (index, part) in template.split('?').enumerate() {
             if index > 0 {
-                sql.push_str(&format!("${}", index + 1));
+                sql.push_str(&format!("${}", index + usize::from(collection)));
             }
             sql.push_str(part);
         }
@@ -409,16 +466,20 @@ pub(super) mod pg {
             .into_iter()
             .map(|name| (name.to_owned(), plan.columns.remove(name).unwrap()))
             .collect();
-        Ok(Select {
+        Select {
             sql,
+            collection,
             values: plan.parameters,
             columns,
-        })
+        }
     }
 
     impl Select {
         pub fn run(self, db: &mut Client, collection: &str) -> Result<Arc<Value>> {
-            let mut parameters: Vec<&(dyn ToSql + Sync)> = vec![&collection];
+            let mut parameters: Vec<&(dyn ToSql + Sync)> = vec![];
+            if self.collection {
+                parameters.push(&collection);
+            }
             for value in &self.values {
                 parameters.push(match value {
                     Sql::Integer(n) => n,
