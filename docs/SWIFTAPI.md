@@ -443,11 +443,16 @@ exist and the version must advance by one. A successful replay verifies
 both history entries and skips the callback. SQLite commits the schema,
 rows and history together. See table_migration.z.
 
-The runtime allows 32 live SQLite connections per process. Each handle owns
-one connection. Opening beyond the limit fails through the existing openStore
-runtime error path. Operations wait up to five seconds for the handle and
-SQLite has a separate five-second busy timeout. Contention returns 503.
-A batch retains its connection for the entire transaction.
+SQLite allows 32 live connections per process, including idle connections.
+Each file-backed handle starts with one and can lease up to four under
+contention. Private memory, temporary and URI databases keep a single
+connection. Opening beyond the process limit fails through openStore.
+Acquisition waits up to five seconds. SQLite has a separate five-second
+busy timeout. Contention returns 503. A transaction retains its connection
+through commit or rollback. The pool checks idle connections on checkout,
+retires surplus connections idle for 30 seconds on the next acquisition,
+and closes them when the store drops. Unix checks file identity and rejects
+a replaced database. Reopen the store after replacing a database file.
 
 ### Structured queries
 

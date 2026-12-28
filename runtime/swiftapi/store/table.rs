@@ -220,6 +220,9 @@ pub(super) fn migrate(
         Data::Record(n, f) if n == "!swift:Table" => layout(f),
         _ => Err("table migration requires two Table records".into()),
     };
+    if !matches!(upgrade, Callback::Sync(_)) {
+        return Err("table migration requires a synchronous callback".into());
+    }
     let old = table(previous)?;
     let new = table(next)?;
     if old.name != new.name
@@ -396,7 +399,7 @@ fn initialize(
     }
     tx.commit().map_err(err)?;
     Ok(Store {
-        backend: Backend::Sqlite(Box::new((parking_lot::Mutex::new(db), target.sql))),
+        backend: Backend::Sqlite(Box::new((pool::Pool::new(path, db, true), target.sql))),
         prototype: target.prototype,
     })
 }

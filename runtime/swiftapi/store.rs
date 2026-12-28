@@ -1,6 +1,7 @@
-//! SQLite document collections and relational tables. Each SQLite handle serializes access to its connection.
+//! SQLite document collections and relational tables. SQLite operations lease one connection for their full lifetime.
 #[cfg(feature = "postgres")]
 mod pg;
+mod pool;
 mod query;
 mod table;
 use super::*;
@@ -9,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 #[derive(Debug)]
 enum Backend {
-    Sqlite(Box<(parking_lot::Mutex<SqliteConnection>, table::Statements)>),
+    Sqlite(Box<(pool::Pool, table::Statements)>),
     #[cfg(feature = "postgres")]
     Postgres(pg::Database),
 }
@@ -24,7 +25,7 @@ impl PartialEq for Store {
     }
 }
 
-// Every open handle owns its connection permit until the connection drops.
+// Every physical connection, including idle ones, holds a process permit.
 static CONNECTIONS: Semaphore = Semaphore::const_new(32);
 
 #[derive(Debug)]
@@ -44,6 +45,14 @@ fn connect(path: &str) -> Result<SqliteConnection, String> {
         db,
         _capacity: capacity,
     })
+}
+
+fn db_error(e: rusqlite::Error) -> u16 {
+    match e.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::ConstraintViolation) => 409u16,
+        Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => 503u16,
+        _ => 500u16,
+    }
 }
 
 impl Store {
@@ -157,7 +166,7 @@ impl Store {
         tx.commit().map_err(|e| e.to_string())?;
         Ok(Self {
             backend: Backend::Sqlite(Box::new((
-                parking_lot::Mutex::new(db),
+                pool::Pool::new(path, db, false),
                 table::Statements::default(),
             ))),
             prototype,
@@ -194,15 +203,8 @@ impl Store {
             #[cfg(feature = "postgres")]
             Backend::Postgres(pg) => return pg.execute(self, op, a, b),
         };
-        let mut lease = db
-            .try_lock_for(std::time::Duration::from_secs(5))
-            .ok_or(503u16)?;
+        let mut lease = db.acquire(std::time::Duration::from_secs(5))?;
         let conn = &mut lease.db;
-        let db_error = |e: rusqlite::Error| match e.sqlite_error_code() {
-            Some(rusqlite::ErrorCode::ConstraintViolation) => 409u16,
-            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => 503u16,
-            _ => 500u16,
-        };
         let id = || match &a.data {
             Data::Number(n) if n.is_integer() => n.to_integer().to_i64().ok_or(422u16),
             _ => Err(422u16),
@@ -228,8 +230,11 @@ impl Store {
             }
             StoreOp::Insert => {
                 let raw = payload(a)?;
-                conn.execute(&sql.insert, [&raw]).map_err(db_error)?;
-                Ok((201, self.entry(conn.last_insert_rowid(), &raw)?))
+                let tx = conn.transaction().map_err(db_error)?;
+                tx.execute(&sql.insert, [&raw]).map_err(db_error)?;
+                let entry = self.entry(tx.last_insert_rowid(), &raw)?;
+                tx.commit().map_err(db_error)?;
+                Ok((201, entry))
             }
             StoreOp::Get => {
                 let id = id()?;
@@ -243,14 +248,17 @@ impl Store {
             StoreOp::Replace => {
                 let id = id()?;
                 let raw = payload(b)?;
-                if conn
+                let tx = conn.transaction().map_err(db_error)?;
+                if tx
                     .execute(&sql.replace, params![raw, id])
                     .map_err(db_error)?
                     == 0
                 {
                     return Err(404);
                 }
-                Ok((200, self.entry(id, &raw)?))
+                let entry = self.entry(id, &raw)?;
+                tx.commit().map_err(db_error)?;
+                Ok((200, entry))
             }
             StoreOp::Delete => {
                 if conn.execute(&sql.delete, [id()?]).map_err(db_error)? == 0 {
@@ -369,6 +377,33 @@ mod tests {
             0,
         )
     }
+    #[test]
+    fn concurrent_inserts_keep_each_generated_id_with_its_own_payload() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("shared.db");
+        let db = Store::open(file.to_str().unwrap(), string("")).unwrap();
+        std::thread::scope(|scope| {
+            for worker in 0..8 {
+                let db = &db;
+                scope.spawn(move || {
+                    for index in 0..20 {
+                        let text = format!("{worker}-{index}");
+                        let (_, entry) = db
+                            .execute(StoreOp::Insert, &string(&text), &NOTHING)
+                            .unwrap();
+                        let Data::Record(_, fields) = &entry.data else {
+                            panic!("missing record")
+                        };
+                        let (_, saved) = db.execute(StoreOp::Get, &fields[0].1, &NOTHING).unwrap();
+                        assert_eq!(saved, entry);
+                    }
+                });
+            }
+        });
+        let (_, rows) = db.execute(StoreOp::Page, &num(0), &num(200)).unwrap();
+        assert_eq!(model::encode(&rows).unwrap().as_array().unwrap().len(), 160);
+    }
+
     #[test]
     fn atomic_batches_and_cursor() {
         let db = Store::open(":memory:", string("")).unwrap();

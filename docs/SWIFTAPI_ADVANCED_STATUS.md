@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
-| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migrations beyond additive nullable columns, reusable connection pooling and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migrations beyond additive nullable columns, PostgreSQL pooling, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
@@ -265,7 +265,7 @@ A separate debug run measured 8,616 KiB RSS at idle, 9,784 KiB at saturation
 and 10,004 KiB after recovery. These figures cover the whole process.
 The runtime still needs broader allocation, contention and shutdown testing.
 
-The latest native suite passed all 14 tests. The earlier workspace run
+The native suite at that checkpoint passed all 14 tests. The earlier workspace run
 passed 50 default and 67 all-feature tests, with 28 ignored tests executed
 separately before adding the admission regression. Both strict Clippy
 checks and formatting passed. Linux used Rust 1.98.1, LLVM 22 and the
@@ -300,3 +300,36 @@ request, disconnects one client, then resumes seven uploads across module
 calls, loop exits and exact rational arithmetic. It checks that the skipped
 Boolean branch never runs, that each request releases its service once and
 that shutdown cancels a suspended read. The example uses one-byte chunks.
+
+## SQLite connection ownership
+
+File-backed stores now lease up to four connections under a process limit of
+32. The lease spans the transaction, including result validation. The pool
+checks idle connections and rejects Unix file replacement. Private memory
+stores keep one connection. Tests cover lease exhaustion, reuse, abandoned
+writes, foreign-key configuration, file replacement and 160 inserts from
+eight threads with a readback by generated ID after each insert.
+A separate Linux products.z run used eight HTTP clients and verified 160
+unique IDs against the SQLite file. An exclusive lock exposed a checkout
+error incorrectly mapped to 500. The pool now maps busy and locked errors
+to 503 and retains the connection for reuse after the lock clears.
+
+## Linux verification on 2026-12-28
+
+Rust 1.98.1 and LLVM 22.1.8 on x86-64 Linux. The default run passed 52
+tests and the all-feature run passed 74. The separate ignored run passed
+33 tests, including all 18 native SwiftAPI tests. The native suite runs
+separately to ensure that the installed SQLite runtime is linked. The
+counts overlap. The Windows PowerShell acceptance script remains unverified.
+
+```text
+cargo fmt --check
+git diff --check origin/main
+cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace
+cargo test --locked --workspace --all-features
+cargo build --locked --workspace --features zpp-runtime/sqlite
+ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features zpp-runtime/sqlite --test swiftapi_native -- --ignored --test-threads=1
+ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features zpp-runtime/sqlite -- --ignored --test-threads=1
+```
