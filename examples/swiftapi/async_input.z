@@ -1,0 +1,53 @@
+Use "std:SwiftAPI" as web.
+Use "async_helpers.z" as helpers.
+
+Async function receive using request.
+    Let stream be field body of request.
+    Let result be list of 0.
+    For each index in (call range with 0, 4).
+        If index is equal to 1.
+            Continue.
+        End if.
+        If index is equal to 3.
+            Break.
+        End if.
+        Let chunk be await (call readNext from helpers with stream).
+        If not (call succeeded with chunk).
+            Return call errorMessage with (call unwrap with chunk).
+        End if.
+        If (call unwrap with chunk) is equal to nothing.
+            Return "early end".
+        End if.
+        If index is equal to 0.
+            Print "paused".
+        End if.
+        Set item 0 of result to (item 0 of result) + (1 / 3) * (await (call numberOfBytes from helpers with (call unwrap with chunk))).
+    End for.
+    If false and (await (call forbidden from helpers)).
+        Return "unexpected".
+    End if.
+    Let last be await (call readNext from helpers with stream).
+    If not (call succeeded with last).
+        Return call errorMessage with (call unwrap with last).
+    End if.
+    Print "done".
+    Return call text with (item 0 of result).
+End function.
+
+Async function factory using context.
+    Return "ready".
+End function.
+
+Async function release using resource.
+    Print "released".
+End function.
+
+Function ready using request.
+    Return "ready".
+End function.
+
+Let service be new Service from web with "shared", "request", empty list, (call callback from web with factory), (call callback from web with release).
+Let upload be call route from web with "POST", "/upload", receive, (new IncomingStream from web with 1, 1024).
+Let probe be call route from web with "GET", "/ready", ready.
+Let check be new With from web with upload, (list of "shared").
+Call serve from web with (list of service, check, probe), 0.

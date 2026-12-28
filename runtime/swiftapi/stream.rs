@@ -59,92 +59,91 @@ pub(super) fn headers(mut res: Response, values: &Value) -> Option<Response> {
 struct Guard {
     slot: Option<tokio::sync::OwnedSemaphorePermit>,
     notify: Option<Callback>,
-    worker: Arc<Semaphore>,
+    scheduler: scheduler::Scheduler,
+    cache: lifecycle::Cache,
 }
 impl Drop for Guard {
     fn drop(&mut self) {
-        if let Some(cb) = self.notify.take()
-            && let Ok(rt) = tokio::runtime::Handle::try_current()
-        {
-            let slot = self.slot.take();
-            let worker = self.worker.clone();
+        let slot = self.slot.take();
+        let mut cache = std::mem::take(&mut self.cache);
+        let cleanup = self.scheduler.cleanup.clone();
+        let notify = self.notify.take();
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
             rt.spawn(async move {
-                if let Ok(permit) = worker.acquire_owned().await {
-                    let _ = tokio::task::spawn_blocking(move || {
-                        let _guards = (slot, permit);
-                        cb.call(&string("cancelled"));
-                    })
-                    .await;
+                let _slot = slot;
+                if let Some(cb) = notify {
+                    let _ = cleanup.invoke(cb, string("cancelled")).await;
                 }
+                cache.clear(&cleanup).await;
             });
         }
     }
 }
-pub(super) fn attach(
+pub(super) async fn attach(
     mut res: Response,
-    worker: Arc<Semaphore>,
+    scheduler: scheduler::Scheduler,
     slot: tokio::sync::OwnedSemaphorePermit,
     notify: Option<Callback>,
+    mut cache: lifecycle::Cache,
 ) -> Response {
     let Some(Producer(next)) = res.extensions_mut().remove::<Producer>() else {
+        cache.clear(&scheduler.cleanup).await;
         return res;
     };
     let guard = Guard {
         slot: Some(slot),
         notify,
-        worker,
+        scheduler,
+        cache,
     };
-    let chunks =
-        futures_util::stream::try_unfold((0u64, guard), move |(i, mut guard)| async move {
-            let permit = guard
-                .worker
-                .clone()
-                .acquire_owned()
-                .await
-                .map_err(io::Error::other)?;
-            tokio::task::spawn_blocking(move || {
-                let _permit = permit;
-                let index = make(Data::Number(BigRational::from_integer(i.into())), 0);
-                let data = next.call(&index);
-                match &data.data {
-                    Data::Nothing => {
-                        if let Some(cb) = guard.notify.take() {
-                            cb.call(&string("complete"));
-                        }
-                        Ok(None)
-                    }
-                    Data::Text(s) if !s.is_empty() && s.len() <= MAX_BYTES => Ok(Some((
-                        axum::body::Bytes::copy_from_slice(s.as_bytes()),
-                        (i + 1, guard),
-                    ))),
-                    Data::Record(kind, fields) if kind == "!swift:BinaryChunk" => {
-                        let Data::Text(encoded) = &fields[0].1.data else {
-                            return Err(io::Error::other("expected base64 text"));
-                        };
-                        if encoded.len() > (MAX_BYTES / 3 + 1) * 4 {
-                            return Err(io::Error::other("binary chunk exceeds limit"));
-                        }
-                        let bytes = STANDARD
-                            .decode(encoded)
-                            .map_err(|_| io::Error::other("invalid base64 chunk"))?;
-                        if bytes.is_empty() || bytes.len() > MAX_BYTES {
-                            return Err(io::Error::other(
-                                "expected nonempty binary chunk within limit",
-                            ));
-                        }
-                        Ok(Some((axum::body::Bytes::from(bytes), (i + 1, guard))))
-                    }
-                    _ => {
-                        if let Some(cb) = guard.notify.take() {
-                            cb.call(&string("error"));
-                        }
-                        Err(io::Error::other("expected nonempty text chunk or nothing"))
-                    }
-                }
-            })
-            .await
-            .map_err(io::Error::other)?
+    let chunks = futures_util::stream::try_unfold((0u64, guard), move |(i, guard)| async move {
+        let index = make(Data::Number(BigRational::from_integer(i.into())), 0);
+        // The job owns the guard until the native poll returns. Dropping
+        // the body signals the job without releasing its services early.
+        let (_sender, rx) = tokio::sync::watch::channel(false);
+        let exec = scheduler::Execution::request(&guard.scheduler, rx);
+        let job = tokio::spawn(async move {
+            let data = exec.invoke(next, index).await;
+            (guard, data)
         });
+        let (mut guard, data) = job.await.map_err(io::Error::other)?;
+        let data = data.map_err(io::Error::other)?;
+        match &data.data {
+            Data::Nothing => {
+                if let Some(cb) = guard.notify.take() {
+                    let _ = guard.scheduler.cleanup.invoke(cb, string("complete")).await;
+                }
+                Ok(None)
+            }
+            Data::Text(s) if !s.is_empty() && s.len() <= MAX_BYTES => Ok(Some((
+                axum::body::Bytes::copy_from_slice(s.as_bytes()),
+                (i + 1, guard),
+            ))),
+            Data::Record(kind, fields) if kind == "!swift:BinaryChunk" => {
+                let Data::Text(encoded) = &fields[0].1.data else {
+                    return Err(io::Error::other("expected base64 text"));
+                };
+                if encoded.len() > (MAX_BYTES / 3 + 1) * 4 {
+                    return Err(io::Error::other("binary chunk exceeds limit"));
+                }
+                let bytes = STANDARD
+                    .decode(encoded)
+                    .map_err(|_| io::Error::other("invalid base64 chunk"))?;
+                if bytes.is_empty() || bytes.len() > MAX_BYTES {
+                    return Err(io::Error::other(
+                        "expected nonempty binary chunk within limit",
+                    ));
+                }
+                Ok(Some((axum::body::Bytes::from(bytes), (i + 1, guard))))
+            }
+            _ => {
+                if let Some(cb) = guard.notify.take() {
+                    let _ = guard.scheduler.cleanup.invoke(cb, string("error")).await;
+                }
+                Err(io::Error::other("expected nonempty text chunk or nothing"))
+            }
+        }
+    });
     *res.body_mut() = axum::body::Body::from_stream(chunks);
     res
 }

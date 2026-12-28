@@ -113,13 +113,15 @@ a function that constructs a route to one of its local handlers.
   A form submission updates the affected row after the server confirms it.
 - X-Request-Id and Server-Timing are generated per response. Set ZPP_SWIFT_LOG
   to enable JSON request summaries on stderr. Across one server or cluster, up to 32 requests enter
-  extraction and dispatch. Four synchronous callbacks can run concurrently
-  on Tokio blocking workers. At most three incoming stream handlers can
-  occupy these slots. Excess admission or stream demand receives 503.
+  extraction and dispatch. Four callbacks or native polls can run concurrently
+  on Tokio blocking workers. At most three synchronous incoming stream handlers
+  can occupy these slots. Pending asynchronous reads retain admission and
+  release their workers. Excess admission or synchronous stream demand receives 503.
   The server budgets 256 socket permits including pending accepts. Dropping
   queued work releases capacity. Running native code retains admission until
   it returns and cannot be preempted.
-  Network shutdown drains for up to 30 seconds by default. Runtime type errors can still
+  Network shutdown drains for up to 30 seconds by default, then closes
+  remaining connections. Runtime type errors can still
   terminate the whole process.
 
 See [architecture](SWIFTAPI_ARCHITECTURE.md) and [progress](SWIFTAPI_PROGRESS.md).
@@ -263,7 +265,25 @@ error message distinguishes recognized disconnects, malformed framing, size
 violations, transport failures, inactivity, deadline and shutdown. If the
 transport does not supply a specific cause, the runtime reports a generic
 transport failure. Shutdown closes admission and wakes blocked readers.
-This remains a synchronous API. Native async/await is pending.
+
+## Native asynchronous functions
+
+[async_input.z](../examples/swiftapi/async_input.z) uses `Async function`
+handlers and services. `await (call readChunkAsync from web with stream)`
+returns the same result as readChunk for IncomingStream. An awaited call to
+an async function returns its ordinary value, preserving result wrappers.
+Await requires an immediate async call in an async body. The compiler rejects
+unawaited calls and awaiting synchronous expressions. Ordinary functions
+can still be called from async bodies and can block their current worker.
+
+The compiler emits an entry, poll and destruction routine for each async
+function. A suspension saves its continuation, owned operands and live
+locals. The runtime polls one child at a time. A pending read registers the
+channel waker. A notification schedules a new poll on a bounded worker.
+Cancellation drops the child before its parent and releases initialized
+slots in reverse order. Running native code cooperates at poll boundaries.
+The callback and route integrations use separate versioned imports.
+Validators and migration callbacks require synchronous functions.
 
 ## Multipart extraction
 
@@ -324,7 +344,8 @@ The runtime checks the dependency graph before binding. Dependency paths
 may have at most 32 services. Each startup or request resolution allows
 1,024 lookups, including repeated transient dependencies and cache hits.
 Exceeding this limit triggers the ordinary failure and rollback path. Request resources
-release in reverse creation order after response construction. Disconnects
+release in reverse creation order after response construction or after the
+response producer and its notification finish. Disconnects
 can cancel input delivery. Independent requests may interleave. Each file
 read or write is synchronized within the process. A sequence of operations
 on a shared file is not atomic. Use database transactions for related writes.
@@ -350,9 +371,9 @@ general exception mechanism.
 
 The server buffers binary data up to the smaller of the route and application
 limits. Base64 expands its size. Treat upload metadata as untrusted. The
-stream producer receives only its index. It cannot retain released request
-dependencies. A dropped stream stops future polls. Cancellation notification
-is best effort during process shutdown. Keep predicates deterministic and
+stream producer receives only its index. The request cache stays alive while
+the producer runs. A dropped stream stops future polls. Cleanup uses two
+separate worker permits and reports release failures. Keep predicates deterministic and
 side-effect free because they can also run on defaults and stored values.
 
 ## SQLite changes

@@ -73,3 +73,34 @@ fn invalid_function_programs() {
         assert!(zpp::compile(&source).is_err());
     }
 }
+
+#[test]
+fn async_context_and_future_ownership_are_checked() {
+    let header = "Async function work using value.\n Return value.\nEnd function.\n";
+    for body in [
+        "Call work with 1.",
+        "Print await (call work with 1).",
+        "Let pending be call work with 1.",
+        "Print list of (call work with 1).",
+        "Async function bad.\n Return await 1.\nEnd function.",
+        "Async function bad.\n Return await (call length with \"text\").\nEnd function.",
+        "Async function bad.\n Return await (call work).\nEnd function.",
+        "Async function bad.\n Return call work with 1.\nEnd function.",
+    ] {
+        let source = zpp::source::SourceFile::new(0, "bad.z", format!("{header}{body}"));
+        assert!(zpp::compile(&source).is_err(), "{body}");
+    }
+    let source = zpp::source::SourceFile::new(
+        0,
+        "valid.z",
+        format!(
+            "{header}Function await using x.\n Return x.\nEnd function.\nPrint call await with 1.\nAsync function run using x.\n Let dead be 11.\n Return x + (await (call work with x)) + x.\nEnd function."
+        ),
+    );
+    let program = zpp::compile(&source).unwrap();
+    let block = &program.ir.functions[3].blocks[0];
+    let zpp::ir::Terminator::Suspend { live, .. } = &block.terminator else {
+        panic!("missing suspension")
+    };
+    assert_eq!(live, &[0]);
+}

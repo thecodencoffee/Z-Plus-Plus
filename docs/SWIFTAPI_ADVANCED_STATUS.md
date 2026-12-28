@@ -1,4 +1,4 @@
-# SwiftAPI advanced implementation status · 2026-12-27
+# SwiftAPI advanced implementation status · 2026-12-28
 
 This records observable implementation boundaries for the advanced directive. A
 working basic feature does not satisfy the corresponding advanced definition of
@@ -10,8 +10,8 @@ No advanced subsystem below is marked complete. The existing checklist's
 | --- | --- | --- | --- |
 | Compiler and routes | `compiler/swift/graph.rs` and `compiler/swift/graph/effects.rs` evaluate resolved calls and registration summaries. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Broader conditional proofs, data-dependent loops and dynamic route effects. Runtime validation remains required for dynamic paths. | Partial |
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Broader resource-pressure verification. | Partial |
-| Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, asynchronous factories, broader failure/cancellation verification. | Partial |
-| Native async/await | The server uses Tokio and bounded synchronous Z++ callbacks. [Async proposal](../spec/proposals/0003-native-async.md) was approved on 2026-12-27. | Approved language semantics, lexer through LLVM continuation lowering, future ABI, scheduling and cancellation. Existing synchronous callbacks are not native async Z++. | Pending implementation |
+| Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
+| Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
 | Database | `runtime/swiftapi/store/table.rs` supports named SQLite tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL joins, multi-hop and reverse relationship loading, named-table migrations beyond additive nullable columns, reusable connection pooling and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Dynamic dependencies, nested mutation and authoritative multi-client ordering. | Partial |
@@ -213,7 +213,7 @@ depth. Previously a 33-service chain could pass if its leaves were visited
 first. Request and startup resolution each allow 1,024 lookups. This prevents
 a short graph of repeated transient edges from expanding without bound.
 The native budget test checks HTTP 503, equal acquisition and release counts
-and that the handler never ran. Factory deadlines and native async cleanup
+and that the handler never ran. Factory deadlines and broader native async cleanup tests
 remain pending.
 
 ## PostgreSQL projections
@@ -283,3 +283,20 @@ second row, reopens the original schema, upgrades both rows and confirms
 that replay skips the failing callback. The drift check accounts for
 SQLite's comma spacing when it appends columns. Destructive changes and
 changes to existing columns remain unsupported.
+
+## Native continuation and request ownership
+
+The approved async syntax resolves immediate calls in compiler/semantic.rs.
+The IR splits at await and computes live lexical slots backwards across
+branches and loops. compiler/codegen/future.rs emits a continuation switch.
+runtime/future.rs owns the frame, child and temporary values. The scheduler
+joins each blocking poll before another poll or cleanup. A pending channel
+read returns its worker permit and waits for a coalesced notification.
+Request admission spans the entire job and response producer. Cleanup has
+two separate permits. Synchronous work can still block a worker.
+
+The Linux async_input.z test pauses eight uploads, checks an independent
+request, disconnects one client, then resumes seven uploads across module
+calls, loop exits and exact rational arithmetic. It checks that the skipped
+Boolean branch never runs, that each request releases its service once and
+that shutdown cancels a suspended read. The example uses one-byte chunks.

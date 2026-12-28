@@ -26,6 +26,7 @@ pub enum BindingKind {
 }
 #[derive(Debug)]
 pub struct Function {
+    pub asynchronous: bool,
     pub name: String,
     pub parameters: usize,
     pub slots: usize,
@@ -59,12 +60,19 @@ pub enum StatementKind {
 pub enum Callee {
     User(usize),
     Route(usize),
+    AsyncRoute(usize),
+    AsyncCallback(usize),
     Callback(usize),
     Serve,
     Lookup,
     Store(crate::abi::StoreOp),
     InputStream(u32),
     Builtin(Builtin),
+}
+#[derive(Debug, Clone, Copy)]
+pub enum AsyncCallee {
+    User(usize),
+    ReadChunk,
 }
 #[derive(Debug)]
 pub struct Expr {
@@ -80,6 +88,7 @@ pub enum ExprKind {
     Local(usize),
     Unary(ast::UnaryOp, Box<Expr>),
     Binary(ast::BinaryOp, Box<Expr>, Box<Expr>),
+    Await(AsyncCallee, Vec<Expr>),
     Call(Callee, Vec<Expr>),
     List(Vec<Expr>),
     Item(Box<Expr>, Box<Expr>),
@@ -119,7 +128,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
         if structures.contains_key(&f.name)
             || Builtin::from_name(&f.name).is_some()
             || names
-                .insert(f.name.clone(), (i + 1, f.parameters.len()))
+                .insert(f.name.clone(), (i + 1, f.parameters.len(), f.asynchronous))
                 .is_some()
         {
             errors.push(Diagnostic::new(
@@ -144,6 +153,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
     let mut resolve = Resolver::new(&names, &structures, false);
     match resolve.block(&program.statements, false) {
         Ok(body) => functions.push(Function {
+            asynchronous: false,
             name: "main".into(),
             parameters: 0,
             slots: resolve.slots,
@@ -155,6 +165,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
     bindings.extend(resolve.bindings.into_inner());
     for function in &program.functions {
         let mut r = Resolver::new(&names, &structures, true);
+        r.asynchronous = function.asynchronous;
         for parameter in &function.parameters {
             if let Err(e) = r.declare(parameter, function.span, BindingKind::Parameter) {
                 errors.push(e);
@@ -164,6 +175,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
         }
         match r.block(&function.body, false) {
             Ok(body) => functions.push(Function {
+                asynchronous: function.asynchronous,
                 name: function.name.clone(),
                 parameters: function.parameters.len(),
                 slots: r.slots,
@@ -211,16 +223,17 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
 }
 struct Resolver<'a> {
     structures: &'a HashMap<String, Vec<String>>,
-    functions: &'a HashMap<String, (usize, usize)>,
+    functions: &'a HashMap<String, (usize, usize, bool)>,
     scopes: Vec<HashMap<String, (usize, Span, BindingKind)>>,
     bindings: std::cell::RefCell<Vec<Binding>>,
     slots: usize,
     in_function: bool,
+    asynchronous: bool,
     loops: usize,
 }
 impl<'a> Resolver<'a> {
     fn new(
-        functions: &'a HashMap<String, (usize, usize)>,
+        functions: &'a HashMap<String, (usize, usize, bool)>,
         structures: &'a HashMap<String, Vec<String>>,
         in_function: bool,
     ) -> Self {
@@ -231,6 +244,7 @@ impl<'a> Resolver<'a> {
             bindings: Default::default(),
             slots: 0,
             in_function,
+            asynchronous: false,
             loops: 0,
         }
     }
@@ -479,7 +493,8 @@ impl<'a> Resolver<'a> {
                 let mut values = Vec::new();
                 for item in items {
                     let value = self.expr(item)?;
-                    if let ExprKind::Call(Callee::Route(_), args) = &value.kind
+                    if let ExprKind::Call(Callee::Route(_) | Callee::AsyncRoute(_), args) =
+                        &value.kind
                         && let (ExprKind::Text(method), ExprKind::Text(path)) =
                             (&args[0].kind, &args[1].kind)
                     {
@@ -503,7 +518,59 @@ impl<'a> Resolver<'a> {
             ast::ExprKind::Item(c, i) => {
                 ExprKind::Item(Box::new(self.expr(c)?), Box::new(self.expr(i)?))
             }
+            ast::ExprKind::Await(operand) => {
+                if !self.asynchronous {
+                    return Err(Diagnostic::new(
+                        "Z2300",
+                        "await requires an async function",
+                        e.span,
+                    ));
+                }
+                let invalid = || {
+                    Diagnostic::new(
+                        "Z2301",
+                        "await requires an immediate async call",
+                        operand.span,
+                    )
+                };
+                let ast::ExprKind::Call(name, args) = &operand.kind else {
+                    return Err(invalid());
+                };
+                let (callee, count) = if name == "!swift:readChunkAsync" {
+                    (AsyncCallee::ReadChunk, 1)
+                } else if let Some(&(id, count, true)) = self.functions.get(name) {
+                    self.reference(name, operand.span, BindingKind::Function);
+                    (AsyncCallee::User(id), count)
+                } else {
+                    return Err(invalid());
+                };
+                if args.len() != count {
+                    return Err(Diagnostic::new(
+                        "Z2003",
+                        format!(
+                            "'{name}' expects {count} arguments, received {}",
+                            args.len()
+                        ),
+                        operand.span,
+                    ));
+                }
+                ExprKind::Await(
+                    callee,
+                    args.iter()
+                        .map(|arg| self.expr(arg))
+                        .collect::<Result<_, _>>()?,
+                )
+            }
             ast::ExprKind::Call(name, args) => {
+                if name == "!swift:readChunkAsync"
+                    || self.functions.get(name).is_some_and(|(_, _, a)| *a)
+                {
+                    return Err(Diagnostic::new(
+                        "Z2302",
+                        "async calls must be immediately awaited",
+                        e.span,
+                    ));
+                }
                 let (callee, arity) = if let Some((op, arity)) = name
                     .strip_prefix("!store:")
                     .and_then(crate::abi::StoreOp::resolve)
@@ -531,11 +598,18 @@ impl<'a> Resolver<'a> {
                             ..
                         },
                     ] = args.as_slice()
-                        && let Some(&(id, 1)) = self.functions.get(n)
+                        && let Some(&(id, 1, asynchronous)) = self.functions.get(n)
                     {
                         self.reference(n, args[0].span, BindingKind::Function);
                         return Ok(Expr {
-                            kind: ExprKind::Call(Callee::Callback(id), vec![]),
+                            kind: ExprKind::Call(
+                                if asynchronous {
+                                    Callee::AsyncCallback(id)
+                                } else {
+                                    Callee::Callback(id)
+                                },
+                                vec![],
+                            ),
                             span: e.span,
                         });
                     }
@@ -575,7 +649,7 @@ impl<'a> Resolver<'a> {
                             handler.span,
                         ));
                     };
-                    let Some(&(id, 1)) = self.functions.get(n) else {
+                    let Some(&(id, 1, asynchronous)) = self.functions.get(n) else {
                         return Err(Diagnostic::new(
                             "Z2203",
                             format!("define handler '{n}' with one request parameter"),
@@ -584,18 +658,25 @@ impl<'a> Resolver<'a> {
                     };
                     self.reference(n, handler.span, BindingKind::Function);
                     return Ok(Expr {
-                        kind: ExprKind::Call(Callee::Route(id), {
-                            let mut v = vec![self.expr(method)?, self.expr(path)?];
-                            if let Some(model) = args.get(3) {
-                                v.push(self.expr(model)?)
-                            }
-                            v
-                        }),
+                        kind: ExprKind::Call(
+                            if asynchronous {
+                                Callee::AsyncRoute(id)
+                            } else {
+                                Callee::Route(id)
+                            },
+                            {
+                                let mut v = vec![self.expr(method)?, self.expr(path)?];
+                                if let Some(model) = args.get(3) {
+                                    v.push(self.expr(model)?)
+                                }
+                                v
+                            },
+                        ),
                         span: e.span,
                     });
                 } else if let Some(b) = Builtin::from_name(name) {
                     (Callee::Builtin(b), b.arity())
-                } else if let Some((id, count)) = self.functions.get(name) {
+                } else if let Some((id, count, _)) = self.functions.get(name) {
                     self.reference(name, e.span, BindingKind::Function);
                     (Callee::User(*id), *count)
                 } else {

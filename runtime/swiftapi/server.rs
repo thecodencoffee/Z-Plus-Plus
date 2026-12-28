@@ -133,6 +133,8 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
         .unwrap_or_else(|e| fail(line, e));
     let drain = seconds("ZPP_SWIFT_DRAIN_SECONDS", 30);
 
+    let cleanup = scheduler.cleanup.clone();
+    let shutdown = cleanup.clone();
     let active = rt.block_on(async move {
         let mut bound = vec![];
         let sockets = Arc::new(Semaphore::new(256));
@@ -143,11 +145,12 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
             bound.push((site, listener));
         }
         let (stop, _) = tokio::sync::watch::channel(false);
+        let (force, _) = tokio::sync::watch::channel(false);
         let mut active: Vec<(Active, Arc<Value>, live::Live)> = vec![];
         let mut servers = vec![];
         let mut addresses = vec![];
         for (mut site, listener) in bound {
-            let context = match site.pipeline.start(site.state) {
+            let context = match site.pipeline.start(site.state, &cleanup).await {
                 Ok(context) => context,
                 Err(reason) => {
                     drop(servers);
@@ -156,7 +159,7 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
                             .expect("router dropped")
                             .into_inner()
                             .expect("started");
-                        pipeline.stop(context);
+                        pipeline.stop(context, &cleanup).await;
                     }
                     fail(line, reason)
                 }
@@ -167,7 +170,7 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
             let mut closing = stop.subscribe();
             servers.push(
                 axum::serve(
-                    super::scheduler::Listener(listener, sockets.clone()),
+                    super::scheduler::Listener(listener, sockets.clone(), force.subscribe()),
                     site.router,
                 )
                 .with_graceful_shutdown(async move {
@@ -210,18 +213,27 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
                 stop.send_replace(true);
                 match tokio::time::timeout(std::time::Duration::from_secs(drain),servers).await{
                     Ok(result)=>{result.unwrap_or_else(|e|fail(line,e));},
-                    Err(_)=>eprintln!("SwiftAPI network drain deadline reached")
+                    Err(_)=>{
+                        eprintln!("SwiftAPI network drain deadline reached");
+                        force.send_replace(true);
+                    }
                 }
             }
         }
+        scheduler.drain().await;
         active
     });
     drop(rt);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(2)
+        .enable_all()
+        .build()
+        .unwrap_or_else(|e| fail(line, e));
     for (active, context, _) in active.into_iter().rev() {
         let mut pipeline = Arc::into_inner(active)
             .expect("router dropped")
             .into_inner()
             .expect("started");
-        pipeline.stop(context);
+        rt.block_on(pipeline.stop(context, &shutdown));
     }
 }

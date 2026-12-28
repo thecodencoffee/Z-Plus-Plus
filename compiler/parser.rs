@@ -31,7 +31,7 @@ pub fn parse(source: &SourceFile, tokens: &[Token]) -> (Program, Vec<Diagnostic>
             p.import().map(|i| program.imports.push(i))
         } else if p.word("Export") {
             p.export().map(|e| program.exports.push(e))
-        } else if p.word("Function") {
+        } else if p.word("Function") || p.word("Async") {
             p.function().map(|f| program.functions.push(f))
         } else {
             p.statement(0).map(|s| program.statements.push(s))
@@ -194,7 +194,14 @@ impl Parser<'_> {
         Ok(t.span)
     }
     fn function(&mut self) -> Result<Function, Diagnostic> {
-        let start = self.keyword("Function")?.span;
+        let asynchronous = self.word("Async");
+        let start = if asynchronous {
+            let start = self.take().span;
+            self.keyword("function")?;
+            start
+        } else {
+            self.keyword("Function")?.span
+        };
         let name = self.name()?;
         let mut parameters = Vec::new();
         if self.word("using") {
@@ -214,6 +221,7 @@ impl Parser<'_> {
         self.keyword("function")?;
         let end = self.period()?;
         Ok(Function {
+            asynchronous,
             name,
             parameters,
             body,
@@ -438,6 +446,22 @@ impl Parser<'_> {
                     Expr {
                         kind: ExprKind::Unary(UnaryOp::Not, Box::new(value)),
                         span,
+                    }
+                }
+                "await"
+                    if matches!(
+                        self.peek().kind,
+                        Kind::LeftParen | Kind::Number | Kind::Text
+                    ) || (self.peek().kind == Kind::Word
+                        && !matches!(
+                            self.text(self.peek()),
+                            "is" | "and" | "or" | "of" | "to"
+                        )) =>
+                {
+                    let value = self.expression(70, depth + 1)?;
+                    Expr {
+                        span: token.span.join(value.span),
+                        kind: ExprKind::Await(Box::new(value)),
                     }
                 }
                 "call" => self.call(token.span, depth + 1)?,

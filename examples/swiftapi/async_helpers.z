@@ -1,0 +1,17 @@
+Use "std:SwiftAPI" as web.
+Export readNext.
+Export numberOfBytes.
+Export forbidden.
+
+Async function readNext using stream.
+    Return await (call readChunkAsync from web with stream).
+End function.
+
+Async function numberOfBytes using bytes.
+    Return call unwrap with (call byteLength from web with bytes).
+End function.
+
+Async function forbidden.
+    Print "unexpected".
+    Return true.
+End function.

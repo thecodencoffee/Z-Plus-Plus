@@ -61,7 +61,7 @@ fn rule_schema(kind: &str, f: &[(String, Arc<Value>)]) -> Result<Json, String> {
     let mut s = schema(&f[0].1)?;
     match kind {
         "!swift:Validate" => {
-            if !matches!(f[1].1.data, Data::Callback(_)) {
+            if !matches!(f[1].1.data, Data::Callback(Callback::Sync(_))) {
                 return Err("Validate requires a predicate callback".into());
             }
             s["description"] = json!(as_text(&f[2].1)?);

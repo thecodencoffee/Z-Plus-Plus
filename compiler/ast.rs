@@ -21,6 +21,7 @@ pub struct Import {
 }
 #[derive(Clone, Debug)]
 pub struct Function {
+    pub asynchronous: bool,
     pub name: String,
     pub parameters: Vec<String>,
     pub body: Vec<Statement>,
@@ -62,6 +63,7 @@ pub enum ExprKind {
     Name(String),
     Unary(UnaryOp, Box<Expr>),
     Binary(BinaryOp, Box<Expr>, Box<Expr>),
+    Await(Box<Expr>),
     Call(String, Vec<Expr>),
     New(String, Vec<Expr>),
     Field(Box<Expr>, String),

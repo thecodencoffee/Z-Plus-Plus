@@ -61,7 +61,8 @@ impl Store {
         }
         let (prototype, migration) = match &prototype.data {
             Data::Record(kind, f) if kind == "!swift:Migration" => {
-                let (Data::Number(n), Data::Callback(upgrade)) = (&f[0].1.data, &f[3].1.data)
+                let (Data::Number(n), Data::Callback(upgrade @ Callback::Sync(_))) =
+                    (&f[0].1.data, &f[3].1.data)
                 else {
                     return Err("migration requires version and upgrade callback".into());
                 };
@@ -362,7 +363,7 @@ mod tests {
                     ("version".into(), num(2)),
                     ("previous".into(), string("")),
                     ("model".into(), num(0)),
-                    ("upgrade".into(), make(Data::Callback(Callback(f)), 0)),
+                    ("upgrade".into(), make(Data::Callback(Callback::Sync(f)), 0)),
                 ],
             ),
             0,

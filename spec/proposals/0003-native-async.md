@@ -80,9 +80,9 @@ failure without replacing the original cause.
 
 Use bounded runnable queues and a per-server cap on admitted and suspended
 tasks. A pending read releases its execution slot while retaining admission.
-The proposed asynchronous input operation would await the existing bounded
-body channel without blocking a worker. Preserve failure versus end of input.
-The operation's public name and signature need separate approval. Ordinary
+The owner separately approved `await (call readChunkAsync from web with stream)`
+on 2026-12-27. It awaits the existing bounded body channel without blocking a
+worker and preserves the bytes, nothing and STREAM failure contract of readChunk. Ordinary
 synchronous calls may block and must stay on bounded native workers.
 
 ## Acceptance

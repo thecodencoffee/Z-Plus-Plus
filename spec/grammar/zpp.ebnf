@@ -1,5 +1,5 @@
 (* English core 0.2; each statement is a physical period-terminated line. *)
-program = { title | statement | function | structure | import | export | blank } ;
+program = { title | statement | function | async_function | structure | import | export | blank } ;
 statement = declaration | assignment | field_assignment | print | conditional
           | loop | for_loop | return | break | continue | call_statement | compatibility ;
 body = { title | statement | blank } ;
@@ -23,6 +23,8 @@ conditional = "If", expression, ".", body, ["Else", ".", body], "End", "if", "."
 loop = "While", expression, ".", body, "End", "while", "." ;
 for_loop = "For", "each", name, "in", expression, ".", body, "End", "for", "." ;
 function = "Function", name, ["using", names], ".", body, "End", "function", "." ;
+async_function = "Async", "function", name, ["using", names], ".", body, "End", "function", "." ;
+await_expression = "await", primary ;
 names = name, {",", name} ;
 return = "Return", [expression], "." ;
 break = "Break", "." ;
@@ -33,7 +35,7 @@ arguments = expression, {",", expression} ;
 list = "empty", "list" | "list", "of", arguments ;
 item = "item", expression, "of", primary ;
 primary = number | quoted_text | name | "true" | "false" | "nothing"
-        | "(", expression, ")" | call_expression | constructor | field | list | item ;
+        | "(", expression, ")" | await_expression | call_expression | constructor | field | list | item ;
 unary = ("+" | "-"), unary | primary ;
 product = unary, {("*" | "/" | "%"), unary} ;
 sum = product, {("+" | "-"), product} ;

@@ -293,6 +293,45 @@ impl Pipe {
     }
 }
 
+fn binary_result(result: Result<Option<Bytes>, &'static str>) -> *const Value {
+    match result {
+        Ok(Some(bytes)) => success(make(Data::Bytes(bytes.to_vec()), 0)),
+        Ok(None) => success(make(Data::Nothing, 0)),
+        Err(reason) => failure(reason),
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn z_swift_read_async_v1(input: *const Value) -> *mut future::Frame {
+    let frame = future::z_future_new_v1(poll_read, future::z_future_free_v1, 1);
+    unsafe { future::z_future_set_v1(frame, 0, z_retain(input)) };
+    frame
+}
+
+unsafe extern "C" fn poll_read(
+    frame: *mut future::Frame,
+    cx: *mut std::task::Context<'_>,
+    out: *mut *const Value,
+) -> i32 {
+    let input = value(unsafe { future::z_future_borrow_v1(frame, 0) });
+    let result = match &input.data {
+        Data::Incoming(stream) => match stream.receiver.try_lock() {
+            Ok(mut reader) if !matches!(reader.mode, Some(Mode::Text(_))) => {
+                reader.mode = Some(Mode::Binary);
+                match reader.channel.poll_recv(unsafe { &mut *cx }) {
+                    std::task::Poll::Pending => return 0,
+                    std::task::Poll::Ready(next) => stream.pipe.finish_read(next),
+                }
+            }
+            Ok(_) => Err("cannot mix text and binary stream reads"),
+            Err(_) => Err("stream already in use"),
+        },
+        _ => Err("expected request stream"),
+    };
+    unsafe { *out = binary_result(result) };
+    1
+}
+
 fn success(v: Arc<Value>) -> *const Value {
     Arc::into_raw(make(Data::Outcome(true, v), 0))
 }
@@ -317,11 +356,7 @@ unsafe extern "C" fn z_swift_input_v1(
                 Data::Multipart(handle) => handle.read(),
                 _ => return failure("expected request stream"),
             };
-            match result {
-                Ok(Some(bytes)) => success(make(Data::Bytes(bytes.to_vec()), 0)),
-                Ok(None) => success(make(Data::Nothing, 0)),
-                Err(reason) => failure(reason),
-            }
+            binary_result(result)
         }
         1 => match &value(a).data {
             Data::Bytes(bytes) => success(make(

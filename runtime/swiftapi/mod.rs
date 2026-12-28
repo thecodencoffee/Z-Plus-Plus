@@ -37,13 +37,14 @@ use axum::{
 use std::collections::{HashMap, HashSet};
 use tokio::sync::Semaphore;
 
+type AsyncHandler = unsafe extern "C" fn(*const Value) -> *mut future::Frame;
 type Handler = unsafe extern "C" fn(*const Value) -> *const Value;
 #[derive(Debug, Clone)]
 pub(super) struct Route {
     contract: Contract,
     method: Method,
     path: String,
-    handler: Handler,
+    handler: Callback,
     integers: Vec<String>,
     model: Option<Arc<Value>>,
 }
@@ -53,7 +54,7 @@ impl PartialEq for Route {
             && self.path == r.path
             && self.model == r.model
             && self.integers == r.integers
-            && std::ptr::fn_addr_eq(self.handler, r.handler)
+            && self.handler == r.handler
     }
 }
 
@@ -64,6 +65,27 @@ unsafe extern "C" fn z_swift_route_v1(
     method: *const Value,
     path: *const Value,
     handler: Handler,
+    prototype: *const Value,
+    line: u32,
+) -> *const Value {
+    route(method, path, Callback::Sync(handler), prototype, line)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn z_swift_route_async_v1(
+    method: *const Value,
+    path: *const Value,
+    handler: AsyncHandler,
+    prototype: *const Value,
+    line: u32,
+) -> *const Value {
+    route(method, path, Callback::Async(handler), prototype, line)
+}
+
+fn route(
+    method: *const Value,
+    path: *const Value,
+    handler: Callback,
     prototype: *const Value,
     line: u32,
 ) -> *const Value {

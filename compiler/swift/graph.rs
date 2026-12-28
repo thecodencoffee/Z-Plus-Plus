@@ -190,7 +190,7 @@ fn parameter(e: &Expr, request: &str, path: &str) -> Result<(), Diagnostic> {
         ));
     }
     match &e.kind {
-        E::Field(x, _) | E::Unary(_, x) => parameter(x, request, path)?,
+        E::Await(x) | E::Field(x, _) | E::Unary(_, x) => parameter(x, request, path)?,
         E::Item(a, b) | E::Binary(_, a, b) => {
             parameter(a, request, path)?;
             if !matches!(

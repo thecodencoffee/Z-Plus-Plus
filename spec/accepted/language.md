@@ -93,9 +93,20 @@ uses ordinary Return, and recovery uses If. `readResult`, `writeResult`, and
 `numberResult` provide recoverable standard-library operations. `errorCode` and
 `errorMessage` inspect errors. This is result-based handling, not exceptions.
 
+Asynchronous functions approved on 2026-12-27 use `Async function name using
+parameters.` and `End function.`. They can call ordinary functions and must
+immediately await any asynchronous call. `await` binds to the next primary.
+Use `await (call work from helpers with value)` to delimit arguments.
+The result is the returned value, including any success or failure wrapper.
+Await is legal only in an async body. Futures cannot escape into other values.
+Ordinary names such as `call await` retain their meaning. See the
+[execution contract](../proposals/0003-native-async.md).
+
 SwiftAPI input operations approved on 2026-12-27 use ordinary qualified calls.
 `decodeUtf8` strictly decodes bytes and `readTextChunk` selects incremental
 text consumption for an IncomingStream. The first read fixes the mode.
+`await (call readChunkAsync from web with stream)` uses the binary contract
+and releases the worker while awaiting input.
 `MultipartStream` and `nextPart` expose bounded request-local part handles.
 See [input contracts](../proposals/0004-stream-operations.md).
 

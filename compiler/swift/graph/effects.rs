@@ -173,7 +173,7 @@ impl<'a> Analysis<'a> {
                         self.waiting = true;
                         Value::Unknown
                     }
-                    Callee::Route(id) => Value::Route(*id, args.into()),
+                    Callee::Route(id) | Callee::AsyncRoute(id) => Value::Route(*id, args.into()),
                     Callee::Serve => {
                         self.applications.push(args[0].clone());
                         Value::Unknown

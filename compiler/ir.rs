@@ -11,6 +11,8 @@ pub struct Module {
 }
 #[derive(Debug)]
 pub struct Function {
+    pub asynchronous: bool,
+    pub registers: usize,
     pub name: String,
     pub parameters: usize,
     pub slots: usize,
@@ -52,6 +54,13 @@ pub enum Instruction {
 pub enum Terminator {
     Jump(usize),
     Branch(Register, usize, usize, u32),
+    Suspend {
+        callee: h::AsyncCallee,
+        args: Vec<Register>,
+        result: Register,
+        resume: usize,
+        live: Vec<usize>,
+    },
     Return(Register),
     Unreachable,
 }
@@ -66,6 +75,7 @@ pub fn lower_sources(module: &h::Module, sources: &[&SourceFile]) -> Module {
             .map(|f| {
                 let mut b = Builder {
                     sources,
+                    async_slots: f.asynchronous.then_some(f.slots),
                     blocks: vec![empty_block()],
                     current: Some(0),
                     next_register: 0,
@@ -77,10 +87,15 @@ pub fn lower_sources(module: &h::Module, sources: &[&SourceFile]) -> Module {
                     let r = b.constant(Constant::Nothing, 1);
                     b.end(Terminator::Return(r));
                 }
+                if f.asynchronous {
+                    suspension_liveness(&mut b.blocks);
+                }
                 Function {
+                    asynchronous: f.asynchronous,
+                    registers: b.next_register,
                     name: f.name.clone(),
                     parameters: f.parameters,
-                    slots: f.slots,
+                    slots: b.async_slots.unwrap_or(f.slots),
                     line: b.line(f.span),
                     blocks: b.blocks,
                 }
@@ -95,6 +110,7 @@ fn empty_block() -> Block {
     }
 }
 struct Builder<'a> {
+    async_slots: Option<usize>,
     sources: &'a [&'a SourceFile],
     blocks: Vec<Block>,
     current: Option<usize>,
@@ -274,19 +290,35 @@ impl Builder<'_> {
             } else {
                 Terminator::Branch(left, short, evaluate, line)
             });
+            let slot = self.async_slots.as_mut().map(|next| {
+                let slot = *next;
+                *next += 1;
+                slot
+            });
             self.current = Some(short);
             let a = self.constant(Constant::Boolean(*op == BinaryOp::Or), line);
+            if let Some(slot) = slot {
+                self.emit(Instruction::Store(slot, a));
+            }
             self.end(Terminator::Jump(merge));
             self.current = Some(evaluate);
             let value = self.expr(r);
             let b = self.register();
             self.emit(Instruction::Boolean(b, value, line));
             self.emit(Instruction::Drop(value));
+            if let Some(slot) = slot {
+                self.emit(Instruction::Store(slot, b));
+            }
             let predecessor = self.current.unwrap();
             self.end(Terminator::Jump(merge));
             self.current = Some(merge);
             let result = self.register();
-            self.emit(Instruction::Phi(result, vec![(a, short), (b, predecessor)]));
+            if let Some(slot) = slot {
+                self.emit(Instruction::Load(result, slot));
+                self.emit(Instruction::Clear(slot));
+            } else {
+                self.emit(Instruction::Phi(result, vec![(a, short), (b, predecessor)]));
+            }
             return result;
         }
         let result = self.register();
@@ -320,6 +352,18 @@ impl Builder<'_> {
                 self.emit(Instruction::Drop(a));
                 self.emit(Instruction::Drop(b));
             }
+            h::ExprKind::Await(callee, args) => {
+                let args = args.iter().map(|a| self.expr(a)).collect();
+                let resume = self.block();
+                self.end(Terminator::Suspend {
+                    callee: *callee,
+                    args,
+                    result,
+                    resume,
+                    live: vec![],
+                });
+                self.current = Some(resume);
+            }
             h::ExprKind::Call(c, args) => {
                 let values: Vec<_> = args.iter().map(|a| self.expr(a)).collect();
                 self.emit(Instruction::Call(result, *c, values.clone(), line));
@@ -343,5 +387,54 @@ impl Builder<'_> {
             }
         }
         result
+    }
+}
+
+// A suspension owns its argument transfers and the preceding expression's
+// still-live registers. Only slots loaded before their next definition
+// need to survive. Iterator advancement reads the cursor and defines the item.
+fn suspension_liveness(blocks: &mut [Block]) {
+    use std::collections::BTreeSet;
+    let mut before = vec![BTreeSet::new(); blocks.len()];
+    loop {
+        let mut changed = false;
+        for (index, block) in blocks.iter().enumerate().rev() {
+            let mut live = match block.terminator {
+                Terminator::Jump(target) | Terminator::Suspend { resume: target, .. } => {
+                    before[target].clone()
+                }
+                Terminator::Branch(_, yes, no, _) => {
+                    before[yes].union(&before[no]).copied().collect()
+                }
+                _ => BTreeSet::new(),
+            };
+            for inst in block.instructions.iter().rev() {
+                match inst {
+                    Instruction::Load(_, slot) => {
+                        live.insert(*slot);
+                    }
+                    Instruction::Store(slot, _) | Instruction::Clear(slot) => {
+                        live.remove(slot);
+                    }
+                    Instruction::Next(_, iterator, item, _) => {
+                        live.remove(item);
+                        live.insert(*iterator);
+                    }
+                    _ => {}
+                }
+            }
+            if live != before[index] {
+                before[index] = live;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    for block in blocks {
+        if let Terminator::Suspend { resume, live, .. } = &mut block.terminator {
+            live.extend(before[*resume].iter().copied());
+        }
     }
 }

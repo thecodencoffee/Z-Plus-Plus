@@ -1407,6 +1407,7 @@ fn stream_server(tmp: &tempfile::TempDir, example: &str) -> (Server, String) {
     );
     let mut server = Server(
         Command::new(exe)
+            .env("ZPP_SWIFT_CONTROL", tmp.path())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -1543,4 +1544,54 @@ fn streaming_parts_are_incremental_bounded_and_cancelled_together() {
             ["x-partBytes"],
         64
     );
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn async_input_suspends_and_resumes_without_occupying_workers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/async_input.z");
+    let output = server.0.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let event = || receive.recv_timeout(Duration::from_secs(5)).unwrap();
+    let mut clients = Vec::new();
+    for _ in 0..8 {
+        let mut conn = TcpStream::connect(&addr).unwrap();
+        conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        conn.write_all(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n\r\na").unwrap();
+        clients.push(conn);
+    }
+    for _ in 0..8 {
+        assert_eq!(event(), "paused");
+    }
+    assert_eq!(request(&addr, "GET", "/ready", "", 200), "ready");
+    drop(clients.pop());
+    assert_eq!(event(), "released");
+    for mut conn in clients {
+        conn.write_all(b"b").unwrap();
+        let mut raw = String::new();
+        conn.read_to_string(&mut raw).unwrap();
+        assert!(raw.starts_with("HTTP/1.1 200 "), "{raw}");
+        assert_eq!(raw.split_once("\r\n\r\n").unwrap().1, "2/3");
+        assert_eq!(event(), "done");
+        assert_eq!(event(), "released");
+    }
+    assert_eq!(request(&addr, "POST", "/upload", "a", 200), "early end");
+    assert_eq!(event(), "paused");
+    assert_eq!(event(), "released");
+
+    let mut paused = TcpStream::connect(&addr).unwrap();
+    paused.write_all(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n\r\na").unwrap();
+    assert_eq!(event(), "paused");
+    fs::write(tmp.path().join("stop"), "").unwrap();
+    assert_eq!(event(), "released");
+    assert!(server.0.wait().unwrap().success());
+    assert!(receive.try_recv().is_err());
 }

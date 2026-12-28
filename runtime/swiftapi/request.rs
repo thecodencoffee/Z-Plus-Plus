@@ -13,7 +13,7 @@ use std::{
 pub(super) struct Dispatch {
     pub contract: Contract,
     pub pipeline: Arc<std::sync::OnceLock<lifecycle::Pipeline>>,
-    pub handler: Handler,
+    pub handler: Callback,
     pub state: Arc<Value>,
     pub integers: Arc<Vec<String>>,
     pub model: Option<Arc<Value>>,
@@ -150,10 +150,10 @@ fn record(values: impl Iterator<Item = (String, String)>) -> Arc<Value> {
     )
 }
 
-struct AbortPending(tokio::task::AbortHandle);
-impl Drop for AbortPending {
+struct Cancel(tokio::sync::watch::Sender<bool>);
+impl Drop for Cancel {
     fn drop(&mut self) {
-        self.0.abort();
+        self.0.send_replace(true);
     }
 }
 
@@ -219,96 +219,105 @@ impl Dispatch {
         } else {
             Payload::Empty
         };
-        let reader = if matches!(payload, Payload::Stream(_)) {
-            let Some(reader) = self.scheduler.reader() else {
-                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        let reader =
+            if matches!(payload, Payload::Stream(_)) && matches!(self.handler, Callback::Sync(_)) {
+                let Some(reader) = self.scheduler.reader() else {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                };
+                Some(reader)
+            } else {
+                None
             };
-            Some(reader)
-        } else {
-            None
-        };
-        let permit =
-            match tokio::time::timeout_at(deadline, self.scheduler.worker.clone().acquire_owned())
-                .await
-            {
-                Ok(Ok(permit)) => permit,
-                Ok(Err(_)) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
-                Err(_) => return StatusCode::GATEWAY_TIMEOUT.into_response(),
-            };
-        // Dropping the HTTP future must wake a blocked reader, but must not
-        // release native capacity while the blocking closure still owns it.
         let cancel = match &payload {
             Payload::Stream(value) => Some(input::CancelOnDrop(value.clone())),
             _ => None,
         };
-        let mut job = tokio::task::spawn_blocking(move || {
-            let _guards = (permit, reader);
-            if self.scheduler.worker.is_closed() {
-                return StatusCode::SERVICE_UNAVAILABLE.into_response();
-            }
-            let query = if let Some(q) = &self.contract.query {
-                match model::decode(q, &model::fields_json(q, query), vec!["query".into()]) {
-                    Ok(v) => v,
-                    Err(e) => return *e,
-                }
-            } else {
-                record(query.into_iter())
-            };
-            let payload = match payload {
-                Payload::Empty => make(Data::Nothing, 0),
-                Payload::Stream(v) => v,
-                Payload::File(v) => v,
-                other => {
-                    let prototype = self.model.as_ref().expect("body prototype");
-                    let json = match other {
-                        Payload::Json(j) => j,
-                        Payload::Form(values) => model::fields_json(prototype, values),
-                        _ => unreachable!(),
+        let (signal, rx) = tokio::sync::watch::channel(false);
+        let _stop = Cancel(signal);
+        let exec = scheduler::Execution::request(&self.scheduler, rx);
+        let job = tokio::spawn(async move {
+            let _reader = reader;
+            let query_model = self.contract.query.clone();
+            let request = exec
+                .blocking(move || {
+                    let query = if let Some(q) = &query_model {
+                        match model::decode(q, &model::fields_json(q, query), vec!["query".into()])
+                        {
+                            Ok(v) => v,
+                            Err(e) => return Err(*e),
+                        }
+                    } else {
+                        record(query.into_iter())
                     };
-                    match model::decode(prototype, &json, vec!["body".into()]) {
-                        Ok(v) => v,
-                        Err(e) => return *e,
-                    }
-                }
-            };
-            let request = make(
-                Data::Record(
-                    "Request".into(),
-                    vec![
-                        ("state".into(), self.state),
-                        ("method".into(), method),
-                        ("path".into(), path),
-                        ("url".into(), url),
-                        (
-                            "params".into(),
-                            make(Data::Record("Params".into(), args), 0),
+                    let payload = match payload {
+                        Payload::Empty => make(Data::Nothing, 0),
+                        Payload::Stream(v) => v,
+                        Payload::File(v) => v,
+                        other => {
+                            let prototype = self.model.as_ref().expect("body prototype");
+                            let json = match other {
+                                Payload::Json(j) => j,
+                                Payload::Form(values) => model::fields_json(prototype, values),
+                                _ => unreachable!(),
+                            };
+                            match model::decode(prototype, &json, vec!["body".into()]) {
+                                Ok(v) => v,
+                                Err(e) => return Err(*e),
+                            }
+                        }
+                    };
+                    let request = make(
+                        Data::Record(
+                            "Request".into(),
+                            vec![
+                                ("state".into(), self.state),
+                                ("method".into(), method),
+                                ("path".into(), path),
+                                ("url".into(), url),
+                                (
+                                    "params".into(),
+                                    make(Data::Record("Params".into(), args), 0),
+                                ),
+                                ("body".into(), payload),
+                                ("query".into(), query),
+                                ("cookies".into(), cookies),
+                                ("headers".into(), headers),
+                            ],
                         ),
-                        ("body".into(), payload),
-                        ("query".into(), query),
-                        ("cookies".into(), cookies),
-                        ("headers".into(), headers),
-                    ],
-                ),
-                0,
-            );
+                        0,
+                    );
+                    Ok(request)
+                })
+                .await;
+            let request = match request {
+                Ok(Ok(request)) => request,
+                Ok(Err(response)) => return response,
+                Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+            };
+            let mut cache = lifecycle::Cache::default();
             let response = self
                 .pipeline
                 .get()
                 .expect("initialized before serving")
-                .dispatch(self.handler, request, &self.contract);
+                .dispatch(
+                    self.handler,
+                    request,
+                    self.contract.clone(),
+                    &exec,
+                    &mut cache,
+                )
+                .await
+                .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response());
             stream::attach(
                 response,
-                self.scheduler.worker,
+                self.scheduler,
                 admission,
                 self.contract.on_stream,
+                cache,
             )
+            .await
         });
-        // The closure owns all permits. Aborting a queued job prevents its
-        // execution, while already running native work keeps its permits.
-        let pending = AbortPending(job.abort_handle());
-        let result = tokio::time::timeout_at(deadline, &mut job).await;
-        drop(pending);
-        match result {
+        match tokio::time::timeout_at(deadline, job).await {
             Ok(Ok(response)) => response,
             Ok(Err(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             Err(_) => {

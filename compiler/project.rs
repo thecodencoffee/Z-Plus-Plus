@@ -141,6 +141,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                 let span = graph.sources[id].span(0, 0);
                 let name = format!("@{id}:!initializer");
                 combined.functions.push(Function {
+                    asynchronous: false,
                     name: name.clone(),
                     parameters: Vec::new(),
                     body: program.statements,
@@ -396,7 +397,9 @@ fn rewrite(
                     expr(a, resolve, errors);
                 }
             }
-            ExprKind::Unary(_, v) | ExprKind::Field(v, _) => expr(v, resolve, errors),
+            ExprKind::Await(v) | ExprKind::Unary(_, v) | ExprKind::Field(v, _) => {
+                expr(v, resolve, errors)
+            }
             ExprKind::Binary(_, a, b) | ExprKind::Item(a, b) => {
                 expr(a, resolve, errors);
                 expr(b, resolve, errors);

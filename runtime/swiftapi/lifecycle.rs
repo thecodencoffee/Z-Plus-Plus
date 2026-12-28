@@ -2,20 +2,37 @@
 use super::*;
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Callback(pub Handler);
+pub(crate) enum Callback {
+    Sync(Handler),
+    Async(AsyncHandler),
+}
 impl PartialEq for Callback {
     fn eq(&self, other: &Self) -> bool {
-        std::ptr::fn_addr_eq(self.0, other.0)
+        match (*self, *other) {
+            (Self::Sync(a), Self::Sync(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Async(a), Self::Async(b)) => std::ptr::fn_addr_eq(a, b),
+            _ => false,
+        }
     }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn z_swift_callback_v1(f: Handler) -> *const Value {
-    put(Data::Callback(Callback(f)), 0)
+    put(Data::Callback(Callback::Sync(f)), 0)
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn z_swift_callback_async_v1(f: AsyncHandler) -> *const Value {
+    put(Data::Callback(Callback::Async(f)), 0)
 }
 impl Callback {
     pub fn call(self, input: &Arc<Value>) -> Arc<Value> {
         // SAFETY: compiler checks unary arity and the input outlives this synchronous call.
-        let raw = unsafe { (self.0)(Arc::as_ptr(input)) };
+        let Self::Sync(handler) = self else {
+            return make(
+                Data::Error("ASYNC".into(), "synchronous callback required".into()),
+                0,
+            );
+        };
+        let raw = unsafe { handler(Arc::as_ptr(input)) };
         if raw.is_null() {
             make(Data::Nothing, 0)
         } else {
@@ -59,7 +76,7 @@ struct Service {
 }
 const MAX_RESOLUTIONS: usize = 1024;
 
-struct Cache {
+pub(super) struct Cache {
     remaining: usize,
     values: HashMap<String, Arc<Value>>,
     cleanup: Vec<(Option<Callback>, Arc<Value>)>,
@@ -75,15 +92,25 @@ impl Default for Cache {
 }
 
 impl Cache {
-    fn clear(&mut self) {
+    pub async fn clear(&mut self, exec: &scheduler::Execution) {
         self.values.clear();
         while let Some((release, v)) = self.cleanup.pop() {
             if let Some(f) = release {
-                f.call(&v);
+                cleanup_callback(exec, f, v).await;
             }
         }
     }
 }
+async fn cleanup_callback(exec: &scheduler::Execution, callback: Callback, input: Arc<Value>) {
+    let failure = match exec.invoke(callback, input).await {
+        Ok(value) => Pipeline::failure(&value),
+        Err(reason) => Some(reason),
+    };
+    if let Some(reason) = failure {
+        eprintln!("SwiftAPI cleanup failed: {reason}");
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Pipeline {
     services: std::collections::BTreeMap<String, Service>,
@@ -182,11 +209,12 @@ impl Pipeline {
         done.insert(key, depth);
         Ok(depth)
     }
-    fn resolve(
+    async fn resolve(
         &self,
         key: &str,
         context: &Arc<Value>,
         cache: &mut Cache,
+        exec: &scheduler::Execution,
     ) -> Result<Arc<Value>, String> {
         cache.remaining = cache
             .remaining
@@ -201,8 +229,8 @@ impl Pipeline {
             return Ok(v.clone());
         }
         let service = &self.services[key];
-        let input = self.with_services(&service.needs, context, cache)?;
-        let result = service.factory.call(&input);
+        let input = Box::pin(self.with_services(&service.needs, context, cache, exec)).await?;
+        let result = exec.invoke(service.factory, input).await?;
         if let Some(reason) = Self::failure(&result) {
             return Err(format!("service '{key}' failed to initialize: {reason}"));
         }
@@ -212,16 +240,17 @@ impl Pipeline {
         cache.cleanup.push((service.release, result.clone()));
         Ok(result)
     }
-    fn with_services(
+    async fn with_services(
         &self,
         names: &[String],
         context: &Arc<Value>,
         cache: &mut Cache,
+        exec: &scheduler::Execution,
     ) -> Result<Arc<Value>, String> {
-        let deps = names
-            .iter()
-            .map(|k| self.resolve(k, context, cache).map(|v| (k.clone(), v)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut deps = Vec::new();
+        for key in names {
+            deps.push((key.clone(), self.resolve(key, context, cache, exec).await?));
+        }
         let Data::Record(name, fields) = &context.data else {
             unreachable!()
         };
@@ -243,7 +272,11 @@ impl Pipeline {
         }
         Ok(())
     }
-    pub fn start(&mut self, state: Arc<Value>) -> Result<Arc<Value>, String> {
+    pub async fn start(
+        &mut self,
+        state: Arc<Value>,
+        exec: &scheduler::Execution,
+    ) -> Result<Arc<Value>, String> {
         let mut cache = Cache::default();
         let context = make(
             Data::Record("Application".into(), vec![("state".into(), state)]),
@@ -255,63 +288,70 @@ impl Pipeline {
             .filter(|(_, s)| s.scope == "application")
             .map(|(k, _)| k.clone())
             .collect::<Vec<_>>();
-        let input = match self.with_services(&names, &context, &mut cache) {
+        let input = match self.with_services(&names, &context, &mut cache, exec).await {
             Ok(input) => input,
             Err(reason) => {
-                cache.clear();
+                cache.clear(exec).await;
                 return Err(reason);
             }
         };
         self.application = cache;
         for (index, (start, _)) in self.hooks.iter().enumerate() {
             if let Some(f) = start {
-                let result = f.call(&input);
-                if let Some(reason) = Self::failure(&result) {
+                let failure = match exec.invoke(*f, input.clone()).await {
+                    Ok(result) => Self::failure(&result),
+                    Err(reason) => Some(reason),
+                };
+                if let Some(reason) = failure {
                     for (_, stop) in self.hooks[..index].iter().rev() {
                         if let Some(stop) = stop {
-                            stop.call(&input);
+                            cleanup_callback(exec, *stop, input.clone()).await;
                         }
                     }
-                    self.application.clear();
+                    self.application.clear(exec).await;
                     return Err(format!("startup handler failed: {reason}"));
                 }
             }
         }
         Ok(input)
     }
-    pub fn stop(&mut self, context: Arc<Value>) {
+    pub async fn stop(&mut self, context: Arc<Value>, exec: &scheduler::Execution) {
         for (_, stop) in self.hooks.iter().rev() {
             if let Some(f) = stop {
-                f.call(&context);
+                cleanup_callback(exec, *f, context.clone()).await;
             }
         }
         drop(context);
-        self.application.clear()
+        self.application.clear(exec).await
     }
-    pub fn dispatch(&self, handler: Handler, request: Arc<Value>, contract: &Contract) -> Response {
-        let mut cache = Cache::default();
-        let input = match self.with_services(&contract.needs, &request, &mut cache) {
-            Ok(input) => input,
-            Err(_) => {
-                eprintln!("SwiftAPI request dependency failed");
-                cache.clear();
-                return StatusCode::SERVICE_UNAVAILABLE.into_response();
-            }
-        };
+    pub async fn dispatch(
+        &self,
+        handler: Callback,
+        request: Arc<Value>,
+        contract: Contract,
+        exec: &scheduler::Execution,
+        cache: &mut Cache,
+    ) -> Result<Response, String> {
+        let input = self
+            .with_services(&contract.needs, &request, cache, exec)
+            .await?;
         let mut entered = 0;
         let mut result = None;
         for (before, _) in self.layers.iter().chain(&contract.layers) {
             entered += 1;
             if let Some(f) = before {
-                let v = f.call(&input);
-                if !matches!(v.data, Data::Nothing) {
-                    result = Some(v);
+                let value = exec.invoke(*f, input.clone()).await?;
+                if !matches!(value.data, Data::Nothing) {
+                    result = Some(value);
                     break;
                 }
             }
         }
         let early = result.is_some();
-        let mut output = result.unwrap_or_else(|| Callback(handler).call(&input));
+        let mut output = match result {
+            Some(value) => value,
+            None => exec.invoke(handler, input).await?,
+        };
         for (_, after) in contract
             .layers
             .iter()
@@ -320,18 +360,17 @@ impl Pipeline {
             .skip(self.layers.len() + contract.layers.len() - entered)
         {
             if let Some(f) = after {
-                output = f.call(&output)
+                output = exec.invoke(*f, output).await?;
             }
         }
-        let response = if early {
-            model::response(&output)
-        } else {
-            contract.respond(&output)
-        };
-        drop(output);
-        drop(input);
-        cache.clear();
-        response
+        exec.blocking(move || {
+            if early {
+                model::response(&output)
+            } else {
+                contract.respond(&output)
+            }
+        })
+        .await
     }
 }
 
@@ -377,7 +416,7 @@ mod tests {
                     } else {
                         vec![format!("service{:02}", index - 1)]
                     },
-                    factory: Callback(unused),
+                    factory: Callback::Sync(unused),
                     release: None,
                 },
             );
@@ -385,8 +424,9 @@ mod tests {
         assert!(pipeline.validate(&[]).unwrap_err().contains("depth"));
     }
 
-    #[test]
-    fn transient_expansion_is_bounded_even_for_a_shallow_graph() {
+    #[tokio::test]
+    async fn transient_expansion_is_bounded_even_for_a_shallow_graph() {
+        let exec = &scheduler::Execution::cleanup();
         let mut pipeline = Pipeline::default();
         for index in 0..12 {
             pipeline.services.insert(
@@ -398,7 +438,7 @@ mod tests {
                     } else {
                         vec![(index - 1).to_string(); 2]
                     },
-                    factory: Callback(unused),
+                    factory: Callback::Sync(unused),
                     release: None,
                 },
             );
@@ -407,16 +447,18 @@ mod tests {
         let request = make(Data::Record("Request".into(), vec![]), 0);
         assert!(
             pipeline
-                .resolve("11", &request, &mut cache)
+                .resolve("11", &request, &mut cache, exec)
+                .await
                 .unwrap_err()
                 .contains("limit")
         );
-        cache.clear();
+        cache.clear(exec).await;
         assert!(cache.cleanup.is_empty());
     }
 
-    #[test]
-    fn failed_start_releases_initialized_dependencies() {
+    #[tokio::test]
+    async fn failed_start_releases_initialized_dependencies() {
+        let exec = &scheduler::Execution::cleanup();
         RELEASED.store(0, Ordering::Relaxed);
         let mut pipeline = Pipeline::default();
         pipeline.services.insert(
@@ -424,8 +466,8 @@ mod tests {
             Service {
                 scope: "application".into(),
                 needs: vec![],
-                factory: Callback(rollback_factory),
-                release: Some(Callback(release)),
+                factory: Callback::Sync(rollback_factory),
+                release: Some(Callback::Sync(release)),
             },
         );
         pipeline.services.insert(
@@ -433,24 +475,25 @@ mod tests {
             Service {
                 scope: "application".into(),
                 needs: vec!["first".into()],
-                factory: Callback(reject),
+                factory: Callback::Sync(reject),
                 release: None,
             },
         );
-        let error = pipeline.start(string("state")).unwrap_err();
+        let error = pipeline.start(string("state"), exec).await.unwrap_err();
         assert!(error.contains("second") && error.contains("unavailable"));
         assert_eq!(RELEASED.load(Ordering::Relaxed), 1);
         assert!(pipeline.application.values.is_empty());
     }
-    #[test]
-    fn replacing_factory_preserves_transient_scope() {
+    #[tokio::test]
+    async fn replacing_factory_preserves_transient_scope() {
+        let exec = &scheduler::Execution::cleanup();
         let mut pipeline = Pipeline::default();
         pipeline.services.insert(
             "test".into(),
             Service {
                 scope: "transient".into(),
                 needs: vec![],
-                factory: Callback(unused),
+                factory: Callback::Sync(unused),
                 release: None,
             },
         );
@@ -459,7 +502,10 @@ mod tests {
                 "!swift:Override".into(),
                 vec![
                     ("name".into(), string("test")),
-                    ("factory".into(), make(Data::Callback(Callback(factory)), 0)),
+                    (
+                        "factory".into(),
+                        make(Data::Callback(Callback::Sync(factory)), 0),
+                    ),
                     ("release".into(), make(Data::Nothing, 0)),
                 ],
             ),
@@ -470,11 +516,15 @@ mod tests {
         let request = make(Data::Record("Request".into(), vec![]), 0);
         for _ in 0..2 {
             assert!(matches!(
-                pipeline.resolve("test", &request, &mut cache).unwrap().data,
+                pipeline
+                    .resolve("test", &request, &mut cache, exec)
+                    .await
+                    .unwrap()
+                    .data,
                 Data::Boolean(true)
             ))
         }
         assert_eq!(CREATED.load(Ordering::Relaxed), 2);
-        cache.clear();
+        cache.clear(exec).await;
     }
 }
