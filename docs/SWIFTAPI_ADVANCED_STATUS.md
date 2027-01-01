@@ -12,7 +12,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
-| Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL migrations, SQLite migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
+| Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Migrations beyond additive nullable columns on both backends, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Authoritative ordering beyond versioned SQLite documents, server-owned signals and broader dynamic dependencies. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Nested repeated lists, more conditional expressions, broader client error and encoding coverage. | Partial |
@@ -426,3 +426,30 @@ diagnostics, UTF-16 boundaries, stale versions, unsaved imports and symbol
 resolution. The VS Code Linux extension host ran editor/vscode/test with
 the debug binaries and cleared the diagnostic before saving. References,
 rename, completion and the native run task passed.
+
+## PostgreSQL named-table migrations
+
+The PostgreSQL worker takes a transaction-scoped advisory lock, checks
+swift_relations against swift_relation_history and validates the physical
+table. A migration can append nullable fields. The callback runs on the
+startup worker and shares SQLite's previous-value and target-model checks.
+The worker writes only added fields. Reconnection checks the schema
+without rerunning the callback. Existing handles require reopening after
+a schema change. Document migrations remain SQLite-only.
+
+On Linux with PostgreSQL 17.12, the following script started a private
+Unix socket server and passed product persistence, relational queries,
+rollback after an invalid second row, skipped-version rejection, upgrade
+and replay. Two native processes applied table_migration.z concurrently.
+Both produced the same output, history contained versions one and two,
+and adding an unexpected index caused the next open to fail.
+
+```sh
+ZPP_LLC=/usr/lib/llvm/22/bin/llc bash scripts/swiftapi-postgres.sh
+ZPP_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
+```
+
+The Linux workspace gates above passed with 54 default and 78 all-feature
+tests. The separate SQLite run passed all 18 native SwiftAPI tests. The
+generated client communicated with the native server before and after
+a route change. The PostgreSQL script requires its binaries on PATH.

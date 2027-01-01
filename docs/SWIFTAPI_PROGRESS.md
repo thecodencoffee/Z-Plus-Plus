@@ -94,7 +94,7 @@ estimate used no rubric and is not directly comparable.
 | 12 Dependencies | 3 | application, request and transient scopes · runtime and straight-line graph checks with cleanup · factory replacement | static analysis across control flow and helper calls |
 | 13 Middleware | 4 | logging, IDs, timing and limits · gzip and CORS · ordered callback layers · producer completion and disconnect hooks | |
 | 14 Documentation | 4 | OpenAPI generation · interactive explorer · alternate reference · external schema validation | |
-| 15 Database | 3 | parameterized SQLite CRUD and paging · transactions and document migrations · PostgreSQL JSONB collections | broader ORM queries and migrations for named relational tables |
+| 15 Database | 3 | parameterized SQLite CRUD and paging · transactions and document migrations · PostgreSQL JSONB collections | broader ORM queries and migrations beyond additive nullable columns |
 | 16 Frontend | 3 | Z++ page definitions · automatic browser assets · interactive pages | complete application widget catalog |
 | 17 Components | 3 | structured records · nesting · reusable Z++ component functions | general lifecycle and property validation |
 | 18 Design | 3 | theme controls · shared styles and button variants · keyboard and reduced-motion support | comprehensive design customization and accessibility audit |

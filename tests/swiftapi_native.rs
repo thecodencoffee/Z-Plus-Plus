@@ -1443,8 +1443,21 @@ Let store be call openStore from web with "tasks.db", model.
 Call insert from web with store, (new OldTask with "First").
 Call insert from web with store, (new OldTask with "Second").
 "#;
-    assert!(run("initialize", init).status.success());
-    let migration = include_str!("../examples/swiftapi/table_migration.z");
+    let postgres = std::env::var_os("ZPP_TEST_POSTGRES").is_some();
+    let path = if postgres {
+        format!("postgres:tasks_{}", std::process::id())
+    } else {
+        "tasks.db".to_owned()
+    };
+    let source = |text: &str| {
+        text.replace("tasks.db", &path).replace(
+            "\"tasks\"",
+            &format!("\"{}\"", path.strip_prefix("postgres:").unwrap_or("tasks")),
+        )
+    };
+    let init = source(init);
+    assert!(run("initialize", &init).status.success());
+    let migration = source(include_str!("../examples/swiftapi/table_migration.z"));
     let broken = migration.replace("    Return new Task", "    If field title of prior is equal to \"Second\".\n        Return nothing.\n    End if.\n    Return new Task");
     let failed = run("invalid", &broken);
     assert!(!failed.status.success());
@@ -1459,7 +1472,9 @@ Call insert from web with store, (new OldTask with "Second").
         "{}",
         String::from_utf8_lossy(&rollback.stderr)
     );
-    let good = run("upgrade", migration);
+    let wrong = migration.replace("with 2, old", "with 3, old");
+    assert!(!run("wrong", &wrong).status.success());
+    let good = run("upgrade", &migration);
     assert!(
         good.status.success(),
         "{}",
@@ -1472,6 +1487,7 @@ Call insert from web with store, (new OldTask with "Second").
             && output.matches("local").count() == 2,
         "{output}"
     );
+    assert!(!run("wrong_replay", &wrong).status.success());
     let reopened = run("reopen", &broken);
     assert!(reopened.status.success());
     assert_eq!(String::from_utf8(reopened.stdout).unwrap(), output);

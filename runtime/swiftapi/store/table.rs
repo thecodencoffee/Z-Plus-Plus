@@ -219,13 +219,18 @@ pub(super) fn migrate(
     next: &Value,
     upgrade: Callback,
 ) -> Result<Store, String> {
+    let (new, old) = migration_layouts(previous, next)?;
+    initialize(path, new, Some((version, old, upgrade)))
+}
+
+pub(super) fn migration_layouts(
+    previous: &Value,
+    next: &Value,
+) -> Result<(Layout, Layout), String> {
     let table = |v: &Value| match &v.data {
         Data::Record(n, f) if n == "!swift:Table" => layout(f),
         _ => Err("table migration requires two Table records".into()),
     };
-    if !matches!(upgrade, Callback::Sync(_)) {
-        return Err("table migration requires a synchronous callback".into());
-    }
     let old = table(previous)?;
     let new = table(next)?;
     if old.name != new.name
@@ -247,7 +252,28 @@ pub(super) fn migrate(
     {
         return Err("existing column models must remain unchanged".into());
     }
-    initialize(path, new, Some((version, old, upgrade)))
+    Ok((new, old))
+}
+
+pub(super) fn upgrade_row(
+    old: &Value,
+    target: &Value,
+    upgrade: Callback,
+    before: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let original = model::decode(old, before, vec![]).map_err(|_| "invalid previous table row")?;
+    let updated = model::encode(&upgrade.call(&original)).ok_or("invalid upgrade result")?;
+    let valid = model::decode(target, &updated, vec![]).map_err(|_| "invalid migrated row")?;
+    let after = model::encode(&valid).ok_or("invalid migrated row")?;
+    if before
+        .as_object()
+        .ok_or("invalid previous table row")?
+        .iter()
+        .any(|(k, v)| after[k] != *v)
+    {
+        return Err("migration changed an existing field".into());
+    }
+    Ok(after)
 }
 
 fn initialize(
@@ -348,21 +374,7 @@ fn initialize(
                 let Some((id, raw)) = row else { break };
                 let before: serde_json::Value =
                     serde_json::from_str(&raw).map_err(|_| "invalid stored row")?;
-                let original = model::decode(&old.prototype, &before, vec![])
-                    .map_err(|_| "invalid previous table row")?;
-                let updated =
-                    model::encode(&upgrade.call(&original)).ok_or("invalid upgrade result")?;
-                let valid = model::decode(&target.prototype, &updated, vec![])
-                    .map_err(|_| "invalid migrated row")?;
-                let after = model::encode(&valid).ok_or("invalid migrated row")?;
-                if before
-                    .as_object()
-                    .unwrap()
-                    .iter()
-                    .any(|(k, v)| after[k] != *v)
-                {
-                    return Err("migration changed an existing field".into());
-                }
+                let after = upgrade_row(&old.prototype, &target.prototype, upgrade, &before)?;
                 tx.execute(&target.sql.replace, params![after.to_string(), id])
                     .map_err(err)?;
                 cursor = id;

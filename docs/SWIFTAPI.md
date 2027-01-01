@@ -102,7 +102,7 @@ a function that constructs a route to one of its local handlers.
   and lists the first 100 rows in id order. These calls return Response
   records with status and body. Stored entries contain id and value.
   SQLite uses parameter binding and a transactional schema check.
-  Use Migration to change a SQLite document schema. Other stores reject schema changes.
+  Use Migration for SQLite documents and named tables on either backend.
 - SwiftUI uses ordinary records from "std:SwiftUI". Page takes title and
   children. Card and Grid take children. Heading and Text take text. Link
   takes label and a local path. Counter takes label and integer. Collection
@@ -522,7 +522,7 @@ one operation at a time. Pool waits are bounded to five seconds. Connections
 are checked before dispatch and replaced after a disconnect. Reconnection
 checks the stored schema. A failed operation is never replayed automatically.
 The SQLite feature alone
-does not link the PostgreSQL driver. Migration remains SQLite-specific.
+does not link the PostgreSQL driver. Document migrations require SQLite.
 
 For PostgreSQL named tables, pass a Table to openStore with a matching path
 such as "postgres:projects" for "projects". Use lowercase table names up to
@@ -531,6 +531,16 @@ foreign keys, records the model in swift_relations and checks column types,
 nullability and keys on reopen. Each table has its own ID sequence. Failed
 inserts can consume IDs. Named tables use the same relationship paths as
 SQLite. The PostgreSQL feature supports both storage models.
+
+Named PostgreSQL tables accept the same additive Migration as SQLite.
+Use "postgres:tasks" in table_migration.z after creating the original
+table. A transaction-scoped advisory lock serializes startup. Existing
+tables receive a version-one baseline on first validated open. Each
+upgrade checks the prior model, reads one row at a time, validates the
+callback result and writes only the new fields. The schema, values and
+swift_relation_history commit together. Replay checks both versions.
+Reopening checks keys, nullability, defaults and unexpected indexes,
+triggers and constraints. Reopen existing handles after an upgrade.
 
 ## Responsive styles and static sites
 
