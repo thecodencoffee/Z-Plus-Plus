@@ -12,3 +12,7 @@ Diagnostics use unsaved documents and recheck affected importers. File
 events invalidate cached projects. The server offers hover, signature help,
 completion, definitions, references and rename. Reference indexing requires
 a valid project. Completion can recover the scope of an incomplete line.
+After field, the server offers fields from visible record constructors.
+With an existing receiver it offers the field names alone. Before the
+receiver is written it offers expressions such as name of person. The
+server stops using the original shape after reassignment.

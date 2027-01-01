@@ -40,6 +40,13 @@ exports.run = async function () {
   assert.equal(rename.get(doc.uri).length, 2);
   const choices = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, site);
   assert(choices.items.some(item => item.label === 'amount'));
+  const recordFile = path.join(folder, 'fields.z');
+  await fs.writeFile(recordFile, 'Structure Person with name, age.\nLet person be new Person with "Ada", 4.\nPrint field na of person.');
+  const record = await vscode.workspace.openTextDocument(recordFile);
+  await vscode.window.showTextDocument(record);
+  const fields = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', record.uri, new vscode.Position(2, 14));
+  assert.deepEqual(fields.items.map(item => item.label).sort(), ['age', 'name']);
+  await vscode.window.showTextDocument(doc);
   const manifest = extension.packageJSON;
   assert.deepEqual(manifest.contributes.languages[0].aliases, ['Z++']);
   assert.equal(manifest.contributes.languages[0].icon.dark, './icons/red-z.svg');

@@ -515,3 +515,19 @@ first tab displayed the new snapshot, retained its draft and received
 disconnect verified persistence and resynchronization. The native server
 also rejected a missing version with 428 and a count outside the model
 bounds with 422. The example uses one fixed record and shape.
+
+## Record completion
+
+The editor reads constructor field lists from resolved HIR. It tracks
+local slots within their lexical scopes and stops suggesting a constructor's
+fields after reassignment. The LSP test covers shadowed user and SwiftUI
+records, an incomplete field expression and reassignment. The Linux VS Code
+host requested completion for a Person record and received name and age.
+Computed receiver types and cross-module field rename remain open.
+
+On x86-64 Linux with Rust 1.98.1 and LLVM 22.1.8, the commands under
+Linux verification passed with 55 default tests and 79 all-feature tests.
+The separate ignored suite passed all 34 tests, including 19 native
+SwiftAPI tests. The counts overlap. The Linux script and PostgreSQL
+commands above exercise the browser, client, CLI, bundle and database
+paths. Windows MSVC and scripts/acceptance.ps1 require a Windows host.

@@ -94,6 +94,39 @@ fn unsaved_import_changes_recheck_the_importer() {
     assert_eq!(errors, [true, false, true]);
 }
 
+#[test]
+fn field_completion_uses_the_visible_record_constructor() {
+    let uri = "file:///records.z";
+    let text = "Use \"std:SwiftUI\" as ui.\nStructure Person with name, age.\nLet card be new Person with \"Ada\", 4.\nIf true.\nLet card be new Heading from ui with \"Hello\".\nPrint field co of card.\nEnd if.\nPrint field na of card.\nSet card to 1.\nPrint field na of card.";
+    let completion = |id, line| {
+        json!({"jsonrpc":"2.0","id":id,"method":"textDocument/completion",
+        "params":{"textDocument":{"uri":uri},"position":{"line":line,"character":14}}})
+    };
+    let replies = exchange(vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":text}}}),
+        completion(2, 5),
+        completion(3, 7),
+        completion(4, 9),
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":text.replace("Print field co of card.","Print field co")}]}}),
+        completion(5, 5),
+        json!({"jsonrpc":"2.0","id":6,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    let labels = |id| {
+        replies.iter().find(|r| r["id"] == id).unwrap()["result"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["label"].as_str().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels(2), ["content"]);
+    assert_eq!(labels(3), ["name", "age"]);
+    assert!(labels(4).is_empty());
+    assert_eq!(labels(5), ["content of card"]);
+}
+
 fn exchange(messages: Vec<Value>) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_zpp-lsp"))
         .stdin(Stdio::piped())

@@ -3,8 +3,9 @@
 use super::*;
 use std::collections::BTreeSet;
 use zpp::{
+    abi::Builtin,
     lexer::Kind,
-    semantic::{Binding, BindingKind},
+    semantic::{Binding, BindingKind, Block, Callee, ExprKind, StatementKind},
     source::Span,
 };
 
@@ -22,8 +23,9 @@ struct Location {
 struct ProjectIndex {
     sources: HashMap<PathBuf, SourceFile>,
     occurrences: BTreeMap<Location, Location>,
-    declarations: Vec<(String, BindingKind, Option<Span>)>,
+    declarations: Vec<(String, BindingKind, Option<Span>, usize)>,
     functions: Vec<Span>,
+    records: HashMap<usize, (usize, Vec<String>)>,
 }
 
 #[derive(Default)]
@@ -68,6 +70,57 @@ fn locate(
     })
 }
 
+// A constructor in resolved HIR carries the field list, including fields
+// from imports and standard modules. Stop offering its fields after any
+// assignment that could change the slot's shape.
+fn record_fields(
+    block: &Block,
+    slots: &mut HashMap<usize, usize>,
+    records: &mut HashMap<usize, (usize, Vec<String>)>,
+) {
+    for statement in &block.statements {
+        if statement.span.source != 0 {
+            continue;
+        }
+        match &statement.kind {
+            StatementKind::Store(slot, expr) => {
+                if let Some(&declaration) = slots.get(slot) {
+                    if !matches!(
+                        expr.kind,
+                        ExprKind::Call(Callee::Builtin(Builtin::ReplaceField), _)
+                    ) {
+                        slots.remove(slot);
+                        if let Some(record) = records.get_mut(&declaration) {
+                            record.0 = statement.span.start;
+                        }
+                    }
+                } else if let ExprKind::Call(Callee::Builtin(Builtin::Record), args) = &expr.kind
+                    && let Some(ExprKind::List(fields)) = args.get(1).map(|arg| &arg.kind)
+                    && block.locals.contains(slot)
+                {
+                    let names = fields
+                        .iter()
+                        .filter_map(|field| match &field.kind {
+                            ExprKind::Text(name) => Some(name.clone()),
+                            _ => None,
+                        })
+                        .collect();
+                    slots.insert(*slot, statement.span.start);
+                    records.insert(statement.span.start, (usize::MAX, names));
+                }
+            }
+            StatementKind::If(_, yes, no) => {
+                record_fields(yes, slots, records);
+                record_fields(no, slots, records);
+            }
+            StatementKind::For(_, _, _, body) | StatementKind::While(_, body) => {
+                record_fields(body, slots, records);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn compile(path: &Path, overlays: &Overlays) -> Option<ProjectIndex> {
     let text = overlays.get(path).cloned().or_else(|| {
         if std::fs::metadata(path).ok()?.len() > MAX_SOURCE_BYTES as u64 {
@@ -84,6 +137,10 @@ fn compile(path: &Path, overlays: &Overlays) -> Option<ProjectIndex> {
         .collect::<Vec<_>>();
     let mut occurrences = BTreeMap::new();
     let mut declarations = Vec::new();
+    let mut records = HashMap::new();
+    for function in &compilation.hir.functions {
+        record_fields(&function.body, &mut HashMap::new(), &mut records);
+    }
     let functions = compilation
         .ast
         .functions
@@ -100,6 +157,7 @@ fn compile(path: &Path, overlays: &Overlays) -> Option<ProjectIndex> {
                 binding.name.rsplit(':').next()?.to_owned(),
                 binding.kind,
                 binding.visible,
+                binding.declaration.start,
             ));
         }
         let position = |span: Span| {
@@ -125,6 +183,7 @@ fn compile(path: &Path, overlays: &Overlays) -> Option<ProjectIndex> {
         occurrences,
         declarations,
         functions,
+        records,
     })
 }
 
@@ -210,6 +269,7 @@ impl Index {
                 words.push(&text[token.span.start..token.span.end]);
             }
         }
+        let field = matches!(words.as_slice(), [.., "field"] | [.., "field", _]);
         let context = words
             .iter()
             .rev()
@@ -254,11 +314,56 @@ impl Index {
         let Some(list) = items.as_array_mut() else {
             return items;
         };
+        if field {
+            let Some(cursor) = source.utf16_offset(line, column) else {
+                return json!([]);
+            };
+            let mut rest = tokens
+                .iter()
+                .skip_while(|t| t.span.start < cursor)
+                .take_while(|t| !matches!(t.kind, Kind::Newline | Kind::Eof))
+                .filter(|t| t.kind != Kind::Space);
+            let word = |token: &zpp::lexer::Token| &text[token.span.start..token.span.end];
+            let receiver = match rest.next() {
+                Some(t) if word(t) == "of" => {
+                    rest.next().filter(|t| t.kind == Kind::Word).map(word)
+                }
+                _ => None,
+            };
+            let mut visible = BTreeMap::new();
+            for (name, kind, scope, decl) in &project.declarations {
+                if matches!(kind, BindingKind::Local | BindingKind::Parameter)
+                    && let Some(scope) = scope
+                    && contains(*scope)
+                    && function.is_none_or(|f| scope.end <= f.end)
+                    && receiver.is_none_or(|r| r == name)
+                {
+                    let start = visible.entry(name).or_insert(0usize);
+                    *start = (*start).max(*decl);
+                }
+            }
+            list.clear();
+            for (name, start) in visible {
+                if let Some((end, fields)) = project.records.get(&start)
+                    && at < *end
+                {
+                    for key in fields {
+                        let label = if receiver.is_some() {
+                            key.clone()
+                        } else {
+                            format!("{key} of {name}")
+                        };
+                        list.push(json!({"label":label,"kind":5}));
+                    }
+                }
+            }
+            return items;
+        }
         if let Some(kind) = context {
             let expected = if kind == "new" { 22 } else { 3 };
             list.retain(|item| item["kind"] == expected);
         }
-        for (name, kind, visible) in &project.declarations {
+        for (name, kind, visible, _) in &project.declarations {
             let code = match kind {
                 BindingKind::Function if context != Some("new") => 3,
                 BindingKind::Structure if !matches!(context, Some("call" | "Call")) => 22,
