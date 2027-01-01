@@ -69,6 +69,8 @@ pub const RECORDS: &[(&str, &[&str])] = &[
     ),
     ("!ui:Reactive", &["definitions", "children"]),
     ("!ui:Signal", &["name", "initial"]),
+    ("!ui:Shared", &["name", "entry", "endpoint"]),
+    ("!ui:Publish", &["source", "label", "target"]),
     ("!ui:Derived", &["name", "left", "operation", "right"]),
     ("!ui:Read", &["name", "label"]),
     ("!ui:Edit", &["name", "label"]),

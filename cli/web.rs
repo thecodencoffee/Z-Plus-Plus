@@ -157,6 +157,7 @@ fn static_page(page: &str) -> bool {
         && !page.contains("data-collection=")
         && !page.contains("data-submit=")
         && !page.contains("data-event=")
+        && !page.contains("data-shared=")
 }
 
 /// Export only explicitly selected static GET routes. Stage before creating the destination.

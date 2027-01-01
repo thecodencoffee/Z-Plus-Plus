@@ -1,7 +1,7 @@
 <script>
 for (const root of document.querySelectorAll('[data-graph]')) {
   const own = selector => [...root.querySelectorAll(selector)].filter(el=>el.closest('[data-graph]')===root);
-  const {values, expressions, integers} = JSON.parse(root.dataset.graph);
+  const {values, expressions, integers, shared} = JSON.parse(root.dataset.graph);
   const numeric = new Set(integers);
   const edits = own('[data-edit]'), outputs = own('[data-read]');
   const status = own('[data-feedback]')[0];
@@ -9,7 +9,13 @@ for (const root of document.querySelectorAll('[data-graph]')) {
   const versions = new Map();
   const timers = new Map();
   const lifetime = new AbortController();
+  let socket, retry, paused = false;
+  let network = new AbortController();
   const clear = () => {
+    paused = true;
+    network.abort();
+    clearTimeout(retry);
+    socket?.close();
     for (const req of requests.values()) req.controller.abort();
     requests.clear();
     for (const timer of timers.values()) clearTimeout(timer);
@@ -110,6 +116,115 @@ for (const root of document.querySelectorAll('[data-graph]')) {
       status.textContent=e.message;
     }
   },{signal:lifetime.signal});
+  // Shared signals are read-only snapshots. Each draft retains the
+  // revision it was edited against until an explicit reset or a save.
+  const bindings = own('[data-publish]').map(button => {
+    const {publish:target, draft} = button.dataset;
+    const reset = button.nextElementSibling;
+    const binding = {button, reset, target, draft, base:shared[target].revision, dirty:false};
+    for (const input of edits.filter(el=>path(el.dataset.edit)[0]===draft)) {
+      input.addEventListener('input',()=>{ binding.dirty=true; },{signal:lifetime.signal});
+    }
+    reset.addEventListener('click',()=>acceptCurrent(binding),{signal:lifetime.signal});
+    return binding;
+  });
+  function acceptCurrent(binding) {
+    update(binding.draft,structuredClone(values[binding.target]));
+    for (const el of edits.filter(el=>path(el.dataset.edit)[0]===binding.draft)) el.setCustomValidity('');
+    binding.base=shared[binding.target].revision;
+    binding.dirty=false;
+    binding.reset.hidden=true;
+    binding.button.disabled=false;
+  }
+  function applySnapshot(name, entry) {
+    const record=shared[name];
+    if (entry?.id!==record.id || typeof entry.revision!=='string' || !/^"[1-9]\d{0,18}"$/.test(entry.revision) ||
+        !Object.hasOwn(entry,'value') || (numeric.has(name) && !Number.isSafeInteger(entry.value))) {
+      throw Error('Invalid shared record.');
+    }
+    const version=BigInt(entry.revision.slice(1,-1));
+    if (version>9223372036854775807n) throw Error('Invalid shared revision.');
+    if (version<=BigInt(record.revision.slice(1,-1))) return;
+    update(name,entry.value);
+    record.revision=entry.revision;
+    for (const binding of bindings.filter(b=>b.target===name)) {
+      if (!binding.dirty) acceptCurrent(binding);
+      else {
+        binding.reset.hidden=false;
+        binding.button.disabled=true;
+        status.textContent='A newer value is available. Review your draft.';
+      }
+    }
+  }
+  async function refresh(name) {
+    const record=shared[name];
+    if (record.loading) { record.pending=true; return; }
+    record.loading=true;
+    try {
+      const response=await fetch(record.path,{cache:'no-store',redirect:'error',
+        signal:AbortSignal.any([network.signal,AbortSignal.timeout(12000)])});
+      if (!response.ok) throw Error('Could not refresh shared value.');
+      const entry=await response.json();
+      if (!paused && root.isConnected) applySnapshot(name,entry);
+    } catch {
+      if (!paused) status.textContent='Could not refresh shared value.';
+    } finally {
+      record.loading=false;
+      if (record.pending && !paused) { record.pending=false; refresh(name); }
+    }
+  }
+  function connect() {
+    const url=new URL('/_swift/live',location.href);
+    url.protocol=location.protocol==='https:'?'wss:':'ws:';
+    const current=socket=new WebSocket(url);
+    current.onmessage=()=>{ if (!paused && current===socket) Object.keys(shared).forEach(refresh); };
+    current.onclose=()=>{ if (!paused && current===socket) retry=setTimeout(connect,2000); };
+  }
+  if (Object.keys(shared).length) {
+    connect();
+    addEventListener('pageshow',e=>{ if(e.persisted) { paused=false; network=new AbortController(); connect(); } },{signal:lifetime.signal});
+  }
+  for (const binding of bindings) {
+    const {button, draft, target, reset}=binding;
+    button.addEventListener('click',async()=>{
+      const record=shared[target];
+      if (button.disabled || binding.base!==record.revision) return;
+      const controls=edits.filter(el=>path(el.dataset.edit)[0]===draft);
+      if (controls.some(el=>!el.reportValidity())) return;
+      const value=numeric.has(draft)?Number(values[draft]):values[draft];
+      if (numeric.has(draft) && !Number.isSafeInteger(value)) {
+        status.textContent='Value exceeds browser JSON precision.';
+        return;
+      }
+      button.disabled=true;
+      controls.forEach(el=>el.disabled=true);
+      try {
+        const response=await fetch(record.path,{method:'PUT',redirect:'error',
+          headers:{'Content-Type':'application/json','If-Match':binding.base},
+          body:JSON.stringify(value),signal:AbortSignal.any([network.signal,AbortSignal.timeout(12000)])});
+        if (response.status===412) {
+          binding.dirty=true;
+          reset.hidden=false;
+          await refresh(target);
+          status.textContent='The value has changed. Review your draft.';
+          return;
+        }
+        if (!response.ok) throw Error('Save failed ('+response.status+').');
+        const entry=await response.json();
+        if (paused || !root.isConnected) return;
+        applySnapshot(target,entry);
+        if (record.revision===entry.revision) {
+          acceptCurrent(binding);
+          status.textContent='Saved.';
+        }
+      } catch (e) {
+        if (!paused) status.textContent=e.message;
+      } finally {
+        controls.forEach(el=>el.disabled=false);
+        button.disabled=!reset.hidden;
+      }
+    },{signal:lifetime.signal});
+  }
   for(const el of own('[data-event]')) {
     const {event,source,target,path}=el.dataset;
     async function send() {
@@ -133,6 +248,7 @@ for (const root of document.querySelectorAll('[data-graph]')) {
         if(numeric.has(target) && !Number.isSafeInteger(result)) throw Error('Expected a safe integer response.');
         requests.delete(target);
         update(target,result);
+        for (const binding of bindings.filter(b=>b.draft===target)) binding.dirty=true;
       } catch(e) {
         if(requests.get(target)?.controller===controller) status.textContent=e.name==='AbortError'?'Update timed out.':e.message;
         else if(!controller.signal.aborted) status.textContent=e.message;

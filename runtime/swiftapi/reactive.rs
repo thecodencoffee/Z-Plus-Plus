@@ -9,6 +9,7 @@ pub(super) struct Graph {
     values: HashMap<String, serde_json::Value>,
     integers: HashSet<String>,
     writable: HashSet<String>,
+    shared: HashMap<String, serde_json::Value>,
 }
 fn safe_numbers(value: &serde_json::Value) -> bool {
     match value {
@@ -41,6 +42,14 @@ fn key(v: &Value) -> Option<&str> {
     let s = as_text(v).ok()?;
     (!s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then_some(s)
 }
+fn endpoint(path: &str) -> bool {
+    path.starts_with('/')
+        && !path.contains("//")
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/_-".contains(&b))
+}
+
 impl Graph {
     pub fn open(out: &mut String, definitions: &Value) -> Option<Self> {
         let Data::List(items) = &definitions.data else {
@@ -57,14 +66,53 @@ impl Graph {
                 return None;
             };
             let (name, initial) = match n.as_str() {
-                "!ui:Signal" => {
+                "!ui:Signal" | "!ui:Shared" => {
                     let name = key(&f[0].1)?;
-                    graph.writable.insert(name.to_string());
-                    let initial = if let Some(n) = ui::int(&f[1].1) {
+                    let source = if n == "!ui:Shared" {
+                        let Data::Record(entry, fields) = &f[1].1.data else {
+                            return None;
+                        };
+                        let [(id_key, id), (value_key, value), (revision_key, revision)] =
+                            fields.as_slice()
+                        else {
+                            return None;
+                        };
+                        if entry != "Entry"
+                            || id_key != "id"
+                            || value_key != "value"
+                            || revision_key != "revision"
+                        {
+                            return None;
+                        }
+                        let id = ui::int(id)?;
+                        let token = as_text(revision).ok()?;
+                        let version = token
+                            .strip_prefix('"')?
+                            .strip_suffix('"')?
+                            .parse::<i64>()
+                            .ok()?;
+                        let path = as_text(&f[2].1).ok()?;
+                        if !(1..=9_007_199_254_740_991).contains(&id)
+                            || version <= 0
+                            || token != format!("\"{version}\"")
+                            || !endpoint(path)
+                        {
+                            return None;
+                        }
+                        graph.shared.insert(
+                            name.to_string(),
+                            json!({"id":id,"revision":token,"path":path}),
+                        );
+                        value
+                    } else {
+                        graph.writable.insert(name.to_string());
+                        &f[1].1
+                    };
+                    let initial = if let Some(n) = ui::int(source) {
                         graph.integers.insert(name.to_owned());
                         json!(n.to_string())
                     } else {
-                        let value = model::encode(&f[1].1)?;
+                        let value = model::encode(source)?;
                         if !safe_numbers(&value) {
                             return None;
                         }
@@ -131,14 +179,19 @@ impl Graph {
                 return None;
             }
         }
-        let data = json!({"values":graph.values,"expressions":metadata,"integers":graph.integers});
+        let data = json!({"values":graph.values,"expressions":metadata,"integers":graph.integers,"shared":graph.shared});
         let data = data.to_string();
         if data.len() > MAX_BYTES {
             return None;
         }
+        let live = if graph.shared.is_empty() {
+            ""
+        } else {
+            " data-shared=true"
+        };
         write!(
             out,
-            "<section class=column data-graph='{}'>",
+            "<section class=column{live} data-graph='{}'>",
             ui::escaped(&string(&data))?
         )
         .ok()?;
@@ -214,14 +267,19 @@ impl Graph {
             )
             .ok();
         }
+        if kind == "!ui:Publish" {
+            let target = key(&f[2].1)?;
+            if !self.shared.contains_key(target)
+                || self.integers.contains(name) != self.integers.contains(target)
+                || self.values.get(target)? != value
+            {
+                return None;
+            }
+            return write!(out, "<button type=button data-publish='{target}' data-draft='{name}'>{label}</button><button type=button data-reset='{target}' hidden>Use current value</button>").ok();
+        }
         let event = as_text(&f[2].1).ok()?;
         let path = as_text(&f[3].1).ok()?;
-        if !path.starts_with('/')
-            || path.contains("//")
-            || !path
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"/_-".contains(&b))
-        {
+        if !endpoint(path) {
             return None;
         }
         let target = key(&f[4].1)?;

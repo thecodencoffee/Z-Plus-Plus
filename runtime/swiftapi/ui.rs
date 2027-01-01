@@ -49,7 +49,7 @@ impl Page {
                     self.html
                         .push_str("<span data-feedback role=status></span></section>");
                 }
-                "!ui:Read" | "!ui:Edit" | "!ui:Event" => {
+                "!ui:Read" | "!ui:Edit" | "!ui:Event" | "!ui:Publish" => {
                     self.graph.as_ref()?.component(out, name, f)?
                 }
                 "!ui:Box" => {

@@ -14,7 +14,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed CPU and database workloads and Windows ABI verification. | Partial |
 | Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Migrations beyond additive nullable columns on both backends, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
-| Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Authoritative ordering beyond versioned SQLite documents, server-owned signals and broader dynamic dependencies. | Partial |
+| Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Authoritative ordering beyond versioned SQLite documents, more dynamic dependencies and event contracts. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Nested repeated lists, more conditional expressions, streaming client responses and richer error contracts. | Partial |
 | Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Complete workspace coverage, richer type-directed completion and indexing during syntax errors. | Partial |
 | Distribution | `scripts/acceptance.ps1` is the Windows gate; Linux native and bundle tests exist. | Actual Windows MSVC execution, clean-machine package test and installation-path coverage. PowerShell is unavailable in this Linux environment. | Externally unverified |
@@ -499,3 +499,19 @@ The full Linux script passed with Playwright 1.60.0, Chromium, uvx and
 openapi-spec-validator 0.7.2. It exercised the CLI rebuild workflow,
 OpenAPI, dashboard, tasks, contact, roster, nested and estimate pages,
 site export and a relocated bundle with its own runtime and assets.
+
+## Authoritative shared signals
+
+Shared reads a versioned Entry from a fixed local endpoint. Publish sends
+a separate draft with its original If-Match token. The native shared.z
+handler validates the body and applies a conditional SQLite write. Live
+notifications and reconnects refresh the snapshot. The browser ignores
+older revisions and preserves an edited draft until the user resets it.
+
+The Linux verification script passed with seven Chromium applications.
+In shared.z the second tab committed while the first PUT was held. The
+first tab displayed the new snapshot, retained its draft and received
+412 on release. Reset and retry succeeded. Reload and a forced socket
+disconnect verified persistence and resynchronization. The native server
+also rejected a missing version with 428 and a count outside the model
+bounds with 422. The example uses one fixed record and shape.

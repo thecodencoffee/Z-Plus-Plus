@@ -12,6 +12,67 @@ async function test() {
     const [banner] = await Promise.race([once(lines, "line"), exited]);
     const origin = String(banner).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
     assert.ok(origin, String(banner));
+    if (process.argv[3] === "shared") {
+      const page=await browser.newPage(), peer=await browser.newPage();
+      await page.addInitScript(()=>{
+        window.WebSocket=class extends WebSocket {
+          constructor(...args) { super(...args); window.liveSocket=this; }
+        };
+      });
+      for (const tab of [page,peer]) {
+        tab.setDefaultTimeout(5000);
+        await tab.goto(origin);
+        await tab.waitForFunction(()=>document.querySelector("output[data-read='stock.count']")?.value==="5");
+      }
+      const current = (tab,n) => tab.waitForFunction(n=>document.querySelector("output[data-read='stock.count']").value===String(n),n);
+      const draft = tab=>tab.getByLabel("New count");
+      const save = tab=>tab.getByRole("button",{name:"Save"});
+      const edit = async (tab,n)=>{
+        await draft(tab).fill(String(n));
+        await save(tab).click();
+      };
+      let resume, sent;
+      const hold = new Promise(resolve=>{resume=resolve});
+      const held = new Promise(resolve=>{sent=resolve});
+      await page.route("**/stock",async route=>{
+        if(route.request().method()==="PUT") {
+          sent();
+          await hold;
+        }
+        await route.continue();
+      });
+      await edit(page,7);
+      await held;
+      await edit(peer,9);
+      await current(peer,9);
+      await current(page,9);
+      assert.equal(await draft(page).inputValue(),"7");
+      const conflict=page.waitForResponse(r=>r.request().method()==="PUT");
+      resume();
+      assert.equal((await conflict).status(),412);
+      const reset=page.getByRole("button",{name:"Use current value"});
+      await reset.waitFor();
+      await reset.click();
+      assert.equal(await draft(page).inputValue(),"9");
+      await edit(page,10);
+      await current(peer,10);
+      await current(page,10);
+      await page.reload();
+      await current(page,10);
+      await page.waitForFunction(()=>window.liveSocket?.readyState===1);
+      await page.evaluate(()=>window.liveSocket.close());
+      await edit(peer,11);
+      await current(peer,11);
+      await current(page,11);
+      assert.equal(await draft(page).inputValue(),"11");
+      const missing=await page.request.put(origin+"/stock",{data:{label:"Books",count:6}});
+      assert.equal(missing.status(),428);
+      const wrong=await page.request.put(origin+"/stock",{data:{label:"Books",count:101},headers:{"If-Match":'"4"'}});
+      assert.equal(wrong.status(),422);
+      await page.close();
+      await peer.close();
+      return;
+    }
     if (process.argv[3] === "roster") {
       const page=await browser.newPage();
       page.setDefaultTimeout(5000);

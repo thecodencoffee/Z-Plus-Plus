@@ -1,0 +1,35 @@
+Use "std:SwiftAPI" as web.
+Use "std:SwiftUI" as ui.
+Structure Stock with label, count.
+
+Function home using request.
+    Let entry be field body of (call fetch from web with field state of request, 1).
+    Let current be new Shared from ui with "stock", entry, "/stock".
+    Let draft be new Signal from ui with "draft", field value of entry.
+    Let title be new Read from ui with "stock.label", "Product".
+    Let amount be new Read from ui with "stock.count", "Available".
+    Let edit be new Edit from ui with "draft.count", "New count".
+    Let save be new Publish from ui with "draft", "Save", "stock".
+    Let panel be new Reactive from ui with (list of current, draft), (list of title, amount, edit, save).
+    Return new Page from ui with "Stock", (list of panel).
+End function.
+
+Function stock using request.
+    Return call fetch from web with field state of request, 1.
+End function.
+
+Function change using request.
+    Let token be call lookup from web with field headers of request, "if-match", "".
+    Let revision be new Revision from web with 1, token.
+    Return call replace from web with field state of request, revision, field body of request.
+End function.
+
+Let model be new Stock with (new Choice from web with (list of "Books")), (new Bounds from web with 0, 0, 100).
+Let database be call openStore from web with "stock.db", (new Versioned from web with model).
+If field status of (call fetch from web with database, 1) is equal to 404.
+    Call insert from web with database, (new Stock with "Books", 5).
+End if.
+Let page be call route from web with "GET", "/", home.
+Let readRoute be call route from web with "GET", "/stock", stock.
+Let changeRoute be call route from web with "PUT", "/stock", change, model.
+Call serve from web with (list of page, readRoute, changeRoute), 0, database.

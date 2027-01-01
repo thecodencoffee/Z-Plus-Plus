@@ -634,6 +634,23 @@ overwriting newer input. This does not coordinate writes between clients. Browse
 requests time out after 12 seconds. A cancelled request may already have
 executed on the server. Use idempotent handlers for frequent updates.
 
+### Shared signals
+
+[shared.z](../examples/swiftapi/shared.z) uses a versioned SQLite entry
+for authoritative stock. Shared takes a name, the Entry and a local GET
+endpoint for the same record. Read can display its fields. On connection,
+reconnection and live invalidation, the browser fetches the current entry.
+It checks identity, shape and revision before applying a newer snapshot.
+
+Publish takes a writable draft signal, a button label and the Shared name.
+Start the draft with the entry value. The button sends the draft as JSON
+to the same endpoint with PUT and If-Match. The application must validate
+the body, select the record and enforce the version with Revision. It
+returns the updated Entry. A newer snapshot updates a clean draft. An
+edited draft retains its original revision and values until the user
+chooses Use current value. There is no automatic retry of a stale write.
+The shared example requires one existing record and a fixed value shape.
+
 ## Relocatable application bundles
 
 ```sh
