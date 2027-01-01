@@ -566,7 +566,12 @@ success message. Field takes the model key, label, placeholder, hint and
 control. Use auto, email, tel, date, textarea or radio for a choice.
 Use dotted keys for nested record leaves. Lists of scalar values render
 repeatable controls, with up to 100 entries and the declared bounds.
-Nested record lists and conditional controls remain unsupported. Errors
+The roster.z example uses repeated records with dotted field names such as
+people.name. Each row has independent controls and validation feedback.
+A list inside another repeated group is unsupported. Wrap an optional
+scalar Field in When with a Boolean field name and the Field record.
+The control is visible and submitted only when the Boolean is checked.
+The server still validates the complete model. Errors
 use the returned field path and list index. Controls reference their hints
 and validation messages. The server must validate
 the same prototype independently. A 422 field error preserves the inputs

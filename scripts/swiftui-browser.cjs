@@ -12,6 +12,38 @@ async function test() {
     const [banner] = await Promise.race([once(lines, "line"), exited]);
     const origin = String(banner).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
     assert.ok(origin, String(banner));
+    if (process.argv[3] === "roster") {
+      const page=await browser.newPage();
+      page.setDefaultTimeout(5000);
+      await page.goto(origin);
+      const names=page.getByLabel("Member",{exact:true});
+      const message=page.getByLabel("Message",{exact:true});
+      assert.ok(await message.isHidden());
+      await page.getByLabel("Notify").check();
+      await message.fill("Hello");
+      await names.first().fill("Ada");
+      await page.getByRole("button",{name:"Add"}).click();
+      await names.last().fill("blocked");
+      await page.getByLabel("Active",{exact:true}).last().check();
+      await page.getByRole("button",{name:"Save"}).click();
+      await page.getByText("Choose another name.",{exact:true}).first().waitFor();
+      assert.ok(await names.last().evaluate(el=>el===document.activeElement));
+      assert.equal(await names.first().inputValue(),"Ada");
+      assert.ok(await page.getByLabel("Active",{exact:true}).last().isChecked());
+      await names.last().fill("Lin");
+      const sent=page.waitForRequest(r=>r.url().endsWith("/roster"));
+      await page.getByRole("button",{name:"Save"}).click();
+      assert.deepEqual((await sent).postDataJSON(),{people:[{name:"Ada",active:false},{name:"Lin",active:true}],notify:true,note:"Hello"});
+      await page.getByText("Saved.").waitFor();
+      assert.equal(await names.count(),1);
+      assert.ok(await message.isHidden());
+      await names.first().fill("Ada");
+      const hidden=page.waitForRequest(r=>r.url().endsWith("/roster"));
+      await page.getByRole("button",{name:"Save"}).click();
+      assert.deepEqual((await hidden).postDataJSON(),{people:[{name:"Ada",active:false}],notify:false});
+      await page.close();
+      return;
+    }
     if (process.argv[3] === "nested") {
       const page = await browser.newPage();
       page.setDefaultTimeout(5000);

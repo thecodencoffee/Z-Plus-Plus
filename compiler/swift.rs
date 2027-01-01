@@ -85,6 +85,7 @@ pub const RECORDS: &[(&str, &[&str])] = &[
         "!ui:SubmitForm",
         &["endpoint", "model", "fields", "submit", "success"],
     ),
+    ("!ui:When", &["source", "field"]),
     ("!ui:State", &["session", "initial", "children"]),
     ("!ui:Display", &["label"]),
     ("!ui:Adjust", &["label", "delta", "variant"]),

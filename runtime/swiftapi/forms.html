@@ -34,7 +34,10 @@ for (const form of document.querySelectorAll('form[data-submit]')) {
     const row = document.createElement('div');
     row.dataset.row = '';
     row.append(list.querySelector('template').content.cloneNode(true));
-    describe(row.querySelector('[data-key]'));
+    for(const group of row.querySelectorAll('[data-key]')) {
+      describe(group);
+      for(const radio of group.querySelectorAll('input[type=radio]')) radio.name += '-' + nextField;
+    }
     list.insertBefore(row,add);
     add.disabled = list.querySelectorAll('[data-row]').length >= Number(list.dataset.max);
     const remove = row.querySelector('[data-remove]');
@@ -51,6 +54,15 @@ for (const form of document.querySelectorAll('form[data-submit]')) {
     return row;
   }
   groups().forEach(describe);
+  const conditions = [...form.querySelectorAll('[data-when]')];
+  function visibility() {
+    for(const field of conditions) {
+      const source=groups().find(group=>group.dataset.key===field.dataset.when);
+      field.hidden=field.disabled=!source.querySelector('input').checked;
+    }
+  }
+  form.addEventListener('change',visibility,{signal:lifetime.signal});
+  visibility();
   for (const list of lists) {
     resetList(list);
     list.querySelector('[data-add]').onclick = () => append(list).querySelector('input,select,textarea').focus();
@@ -76,13 +88,24 @@ for (const form of document.querySelectorAll('form[data-submit]')) {
       list.lastElementChild.textContent = '';
     }
     for (const group of groups()) {
+      if (group.closest('[data-when]')?.disabled) continue;
       const {key, kind, nullable} = group.dataset;
       const input = group.querySelector('input:checked,select,textarea,input:not([type=radio])');
       const raw = input?.value ?? '';
       const value = kind === 'boolean' ? input.checked : nullable === 'true' && raw === '' ? null :
         ['number','integer'].includes(kind) ? Number(raw) : raw;
-      if (arrays.has(key)) arrays.get(key).push(value);
-      else assign(values,key,value);
+      const row=group.closest('[data-row]');
+      if (row) {
+        const list=row.closest('[data-list]');
+        const prefix=list.dataset.list;
+        const items=arrays.get(prefix);
+        if (key===prefix) items.push(value);
+        else {
+          const index=[...list.querySelectorAll('[data-row]')].indexOf(row);
+          const item=items[index] ??= Object.create(null);
+          assign(item,key.slice(prefix.length+1),value);
+        }
+      } else assign(values,key,value);
       group.querySelector('[role=alert]').textContent = '';
       group.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
     }
@@ -98,21 +121,24 @@ for (const form of document.querySelectorAll('form[data-submit]')) {
         const issues = (await response.json()).detail;
         for (const issue of issues) {
           const path = issue.location.slice(1);
-          const index = /^\d+$/.test(path.at(-1)) ? Number(path.pop()) : 0;
-          const key = path.join('.');
-          const group = groups().filter(g => g.dataset.key === key)[index];
-          const list = lists.find(l => l.dataset.list === key);
+          const position=path.findIndex(part=>/^\d+$/.test(part));
+          const index=position<0 ? 0 : Number(path.splice(position,1)[0]);
+          const key=path.join('.');
+          const group=groups().filter(g => g.dataset.key===key)[index];
+          const list=lists.find(l=>l.dataset.list===key || key.startsWith(l.dataset.list+'.'));
           if (!group && list) list.lastElementChild.textContent = issue.message;
           if (!group) continue;
           group.querySelector('[role=alert]').textContent = issue.message;
           group.querySelector('input,select,textarea').setAttribute('aria-invalid','true');
         }
+        for (const list of lists) list.disabled = false;
         form.querySelector('[aria-invalid]')?.focus();
         status.textContent = issues[0]?.message || 'Check the fields.';
       } else if (response.ok) {
         status.textContent = form.getAttribute('data-success');
         HTMLFormElement.prototype.reset.call(form);
         lists.forEach(resetList);
+        visibility();
       } else status.textContent = 'Could not submit (' + response.status + '). Try again.';
     } catch { status.textContent = 'Could not confirm delivery. Check your connection.'; }
     finally {

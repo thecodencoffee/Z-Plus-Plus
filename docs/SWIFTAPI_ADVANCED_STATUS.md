@@ -15,7 +15,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL migrations, SQLite migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Authoritative ordering beyond versioned SQLite documents, server-owned signals and broader dynamic dependencies. | Partial |
-| Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
+| Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Nested repeated lists, more conditional expressions, broader client error and encoding coverage. | Partial |
 | Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Complete workspace coverage, richer type-directed completion and indexing during syntax errors. | Partial |
 | Distribution | `scripts/acceptance.ps1` is the Windows gate; Linux native and bundle tests exist. | Actual Windows MSVC execution, clean-machine package test and installation-path coverage. PowerShell is unavailable in this Linux environment. | Externally unverified |
 
@@ -401,3 +401,12 @@ browser refreshes. The store test verifies a legacy write, competing
 updates, reopen and stale deletion. The Chromium test delays one PUT while
 a second browser changes the same record twice. The first PUT fails and
 the final value survives a page reload. Creation is still unconditional.
+
+## Repeated records and conditional fields
+
+The roster.z form supports one level of repeated records. When wraps an
+optional scalar field controlled by a Boolean outside a repeated group.
+Chromium verified that a rejected second row receives focus and retains
+its values, a corrected submission sends both records, and reset hides
+and omits the conditional field. The nested, contact and tasks browser
+flows also passed.
