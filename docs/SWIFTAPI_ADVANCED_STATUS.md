@@ -11,7 +11,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Compiler and routes | `compiler/swift/graph.rs` and `compiler/swift/graph/effects.rs` evaluate resolved calls and registration summaries. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Broader conditional proofs, data-dependent loops and dynamic route effects. Runtime validation remains required for dynamic paths. | Partial |
 | Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
-| Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
+| Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed CPU and database workloads and Windows ABI verification. | Partial |
 | Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Migrations beyond additive nullable columns on both backends, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
 | Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Authoritative ordering beyond versioned SQLite documents, server-owned signals and broader dynamic dependencies. | Partial |
@@ -453,3 +453,25 @@ The Linux workspace gates above passed with 54 default and 78 all-feature
 tests. The separate SQLite run passed all 18 native SwiftAPI tests. The
 generated client communicated with the native server before and after
 a route change. The PostgreSQL script requires its binaries on PATH.
+
+## Mixed stream scheduling
+
+The native mixed_input.z test reproduced a five-second GET timeout when
+four async handlers entered a synchronous helper reading their second
+byte. The scheduler now shares three blocking reader permits across
+synchronous routes and synchronous input calls inside async routes.
+The latter acquire a permit only when a binary, text or multipart read
+would block. A saturated read aborts its stream with a STREAM failure.
+The example returns HTTP 503. The independent GET completes, the first
+three uploads finish, and a subsequent upload reuses the released slot.
+
+The Linux gates above passed with 54 default and 78 all-feature tests.
+The separate ignored run passed all 34 tests including 19 native SwiftAPI
+tests. Each command below passed ten consecutive runs. The async test
+also races final-byte delivery with disconnect 24 times per run and
+checks one release per request.
+
+```sh
+ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native mixed_input -- --ignored
+ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native async_input -- --ignored
+```

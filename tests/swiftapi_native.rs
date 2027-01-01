@@ -1644,11 +1644,7 @@ fn streaming_parts_are_incremental_bounded_and_cancelled_together() {
     );
 }
 
-#[test]
-#[ignore = "requires SwiftAPI runtime and native linker"]
-fn async_input_suspends_and_resumes_without_occupying_workers() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/async_input.z");
+fn stream_events(server: &mut Server) -> std::sync::mpsc::Receiver<String> {
     let output = server.0.stdout.take().unwrap();
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -1658,6 +1654,15 @@ fn async_input_suspends_and_resumes_without_occupying_workers() {
             }
         }
     });
+    receive
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn async_input_suspends_and_resumes_without_occupying_workers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/async_input.z");
+    let receive = stream_events(&mut server);
     let event = || receive.recv_timeout(Duration::from_secs(5)).unwrap();
     let mut clients = Vec::new();
     for _ in 0..8 {
@@ -1685,6 +1690,21 @@ fn async_input_suspends_and_resumes_without_occupying_workers() {
     assert_eq!(event(), "paused");
     assert_eq!(event(), "released");
 
+    // Race delivery of the awaited byte with connection cancellation.
+    // The handler may complete first, but the request service must release once.
+    for _ in 0..24 {
+        let mut client = TcpStream::connect(&addr).unwrap();
+        client.write_all(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n\r\na").unwrap();
+        assert_eq!(event(), "paused");
+        client.write_all(b"b").unwrap();
+        drop(client);
+        let mut result = event();
+        if result == "done" {
+            result = event();
+        }
+        assert_eq!(result, "released");
+    }
+
     let mut paused = TcpStream::connect(&addr).unwrap();
     paused.write_all(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n\r\na").unwrap();
     assert_eq!(event(), "paused");
@@ -1692,4 +1712,42 @@ fn async_input_suspends_and_resumes_without_occupying_workers() {
     assert_eq!(event(), "released");
     assert!(server.0.wait().unwrap().success());
     assert!(receive.try_recv().is_err());
+}
+
+#[test]
+#[ignore = "requires SwiftAPI runtime and native linker"]
+fn mixed_input_reserves_a_worker_for_unrelated_requests() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/mixed_input.z");
+    let receive = stream_events(&mut server);
+    let event = || receive.recv_timeout(Duration::from_secs(5)).unwrap();
+    let mut clients = Vec::new();
+    for _ in 0..4 {
+        let mut conn = TcpStream::connect(&addr).unwrap();
+        conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        conn.write_all(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 2\r\n\r\na").unwrap();
+        assert_eq!(event(), "waiting");
+        clients.push(conn);
+    }
+    assert_eq!(request(&addr, "GET", "/ready", "", 200), "ready");
+    let mut rejected = String::new();
+    clients
+        .pop()
+        .unwrap()
+        .read_to_string(&mut rejected)
+        .unwrap();
+    assert!(rejected.starts_with("HTTP/1.1 503 "), "{rejected}");
+    assert!(
+        rejected.ends_with("blocking stream capacity reached"),
+        "{rejected}"
+    );
+    for mut conn in clients {
+        conn.write_all(b"b").unwrap();
+        let mut raw = String::new();
+        conn.read_to_string(&mut raw).unwrap();
+        assert!(raw.ends_with("received"), "{raw}");
+    }
+    assert_eq!(request(&addr, "POST", "/upload", "ab", 200), "received");
+    fs::write(tmp.path().join("stop"), "").unwrap();
+    assert!(server.0.wait().unwrap().success());
 }

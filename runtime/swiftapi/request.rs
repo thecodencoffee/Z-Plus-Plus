@@ -48,11 +48,8 @@ enum Payload {
     Form(HashMap<String, String>),
     File(Arc<Value>),
 }
-async fn body(
-    req: Request,
-    prototype: &Value,
-    scheduler: &scheduler::Scheduler,
-) -> Result<Payload, Response> {
+async fn body(req: Request, prototype: &Value, dispatch: &Dispatch) -> Result<Payload, Response> {
+    let scheduler = &dispatch.scheduler;
     if let Data::Record(n, f) = &prototype.data {
         if n == "!swift:IncomingStream" {
             let (chunk, total) = input::limits(prototype)
@@ -62,6 +59,7 @@ async fn body(
                 chunk,
                 total,
                 scheduler.shutdown_signal(),
+                scheduler.blocking_limit(dispatch.handler),
             )));
         }
         if n == "!swift:MultipartStream" {
@@ -71,6 +69,7 @@ async fn body(
                 req,
                 limits,
                 scheduler.shutdown_signal(),
+                scheduler.blocking_limit(dispatch.handler),
             )?));
         }
         if n == "!swift:Form" {
@@ -202,13 +201,13 @@ impl Dispatch {
         let payload = if let Some(prototype) = &self.model {
             let result = if matches!(&prototype.data, Data::Record(n, _) if matches!(n.as_str(),"!swift:IncomingStream" | "!swift:MultipartStream"))
             {
-                body(req, prototype, &self.scheduler).await
+                body(req, prototype, &self).await
             } else {
                 let mut stop = self.scheduler.shutdown_signal();
                 tokio::select! {
                     biased;
                     _ = stop.wait_for(|stopping| *stopping) => Err(StatusCode::SERVICE_UNAVAILABLE.into_response()),
-                    result = tokio::time::timeout_at(deadline.min(tokio::time::Instant::now()+Duration::from_secs(15)),body(req, prototype, &self.scheduler)) =>
+                    result = tokio::time::timeout_at(deadline.min(tokio::time::Instant::now()+Duration::from_secs(15)),body(req, prototype, &self)) =>
                         result.unwrap_or_else(|_| Err(StatusCode::REQUEST_TIMEOUT.into_response())),
                 }
             };

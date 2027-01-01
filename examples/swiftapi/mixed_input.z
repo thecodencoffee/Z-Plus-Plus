@@ -1,0 +1,27 @@
+Use "std:SwiftAPI" as web.
+
+Function readBlocking using stream.
+    Print "waiting".
+    Return call readChunk from web with stream.
+End function.
+
+Async function receive using request.
+    Let stream be field body of request.
+    Let first be await (call readChunkAsync from web with stream).
+    If not (call succeeded with first).
+        Return "failed".
+    End if.
+    Let second be call readBlocking with stream.
+    If not (call succeeded with second).
+        Return new Response from web with 503, (call errorMessage with (call unwrap with second)).
+    End if.
+    Return "received".
+End function.
+
+Function ready using request.
+    Return "ready".
+End function.
+
+Let upload be call route from web with "POST", "/upload", receive, (new IncomingStream from web with 1, 1024).
+Let probe be call route from web with "GET", "/ready", ready.
+Call serve from web with (list of upload, probe), 0.

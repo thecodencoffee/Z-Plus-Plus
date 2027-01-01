@@ -380,11 +380,13 @@ pub(super) fn create(
     req: Request,
     limits: (usize, usize, usize),
     stop: watch::Receiver<bool>,
+    blocking: Option<Arc<Semaphore>>,
 ) -> Result<Arc<Value>, Response> {
     let (chunk, total, part) = limits;
     let mut reader = Reader::new(req)?;
     reader.stream_budget = Some(total);
-    let (pipe, channel) = input::Pipe::start(stop, move |send| pump(reader, chunk, part, send));
+    let (pipe, channel) =
+        input::Pipe::start(stop, blocking, move |send| pump(reader, chunk, part, send));
     let cursor = Mutex::new(Cursor {
         channel,
         generation: 0,
@@ -417,11 +419,7 @@ impl Handle {
         if cursor.active {
             return Err("finish the current multipart part first");
         }
-        match self
-            .shared
-            .pipe
-            .finish_read(cursor.channel.blocking_recv())?
-        {
+        match self.shared.pipe.recv(&mut cursor.channel)? {
             None => Ok(make(Data::Nothing, 0)),
             Some(Event::Header(part)) => {
                 cursor.generation += 1;
@@ -462,11 +460,7 @@ impl Handle {
         if id != cursor.generation || !cursor.active {
             return Ok(None);
         }
-        match self
-            .shared
-            .pipe
-            .finish_read(cursor.channel.blocking_recv())?
-        {
+        match self.shared.pipe.recv(&mut cursor.channel)? {
             Some(Event::Chunk(bytes)) => Ok(Some(bytes)),
             Some(Event::EndPart) => {
                 cursor.active = false;

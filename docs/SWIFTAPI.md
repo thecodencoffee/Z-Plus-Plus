@@ -37,12 +37,13 @@ Pages, styles and browser scripts are embedded in the runtime.
 
 ## Examples
 
-Replace demo/main.z with any of these files. The examples use port 8000 except concurrent_streams.z, multipart.z and nested.z, which request ephemeral ports.
+Replace demo/main.z with any of these files. The examples use port 8000 except concurrent_streams.z, mixed_input.z, multipart.z and nested.z, which request ephemeral ports.
 
 | Source under examples/swiftapi | What to try |
 | --- | --- |
 | multipart.z | POST multipart fields title, note and attachment to /submit |
 | concurrent_streams.z | POST /upload with two bytes and GET /ready while the body is paused |
+| mixed_input.z | Await the first byte and read the second in a synchronous helper |
 | hello.z | GET / returns a text greeting |
 | catalog.z | GET /items/42, GET /items/profile and POST /items with {"name":"Desk","quantity":2} |
 | products.z | POST the same object to /products. Use its id at /products/{id} with GET, PUT or DELETE. GET /products lists up to 100 rows |
@@ -275,6 +276,11 @@ an async function returns its ordinary value, preserving result wrappers.
 Await requires an immediate async call in an async body. The compiler rejects
 unawaited calls and awaiting synchronous expressions. Ordinary functions
 can still be called from async bodies and can block their current worker.
+The mixed_input.z example awaits the first byte and calls a synchronous
+helper for the second. Blocking input in an async route shares the three
+reader slots with synchronous routes. A buffered read needs no slot.
+If a read must wait and all slots are occupied, the stream ends with
+a STREAM failure. The example maps that failure to HTTP 503.
 
 The compiler emits an entry, poll and destruction routine for each async
 function. A suspension saves its continuation, owned operands and live

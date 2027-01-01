@@ -18,6 +18,7 @@ pub(crate) struct Incoming {
 #[derive(Debug)]
 pub(super) struct Pipe {
     abort: tokio::task::AbortHandle,
+    blocking: Option<Arc<Semaphore>>,
     interrupted: std::sync::atomic::AtomicBool,
     // Separate from the reader lock so cancellation can wake blocking_recv.
     terminal: Arc<Mutex<Option<End>>>,
@@ -72,7 +73,7 @@ impl Incoming {
         if !matches!(receiver.mode.get_or_insert(Mode::Binary), Mode::Binary) {
             return Err("cannot mix text and binary stream reads");
         }
-        self.pipe.finish_read(receiver.channel.blocking_recv())
+        self.pipe.recv(&mut receiver.channel)
     }
 
     fn read_text(&self) -> Result<Option<String>, &'static str> {
@@ -82,7 +83,7 @@ impl Incoming {
             return Err("cannot mix text and binary stream reads");
         };
         loop {
-            let Some(bytes) = self.pipe.finish_read(channel.blocking_recv())? else {
+            let Some(bytes) = self.pipe.recv(channel)? else {
                 return if pending.is_empty() {
                     Ok(None)
                 } else {
@@ -126,6 +127,29 @@ impl Pipe {
             .lock()
             .map_err(|_| "stream unavailable")?
             .unwrap_or(Ok(()))
+    }
+
+    pub fn recv<T>(&self, channel: &mut mpsc::Receiver<T>) -> Result<Option<T>, &'static str> {
+        // A buffered item or EOF needs no blocking permit. Otherwise a
+        // synchronous helper inside an async handler could occupy the
+        // last worker while waiting for network input.
+        let _permit = if let Some(limit) = &self.blocking {
+            match channel.try_recv() {
+                Ok(item) => return self.finish_read(Some(item)),
+                Err(mpsc::error::TryRecvError::Disconnected) => return self.finish_read(None),
+                Err(mpsc::error::TryRecvError::Empty) => {}
+            }
+            match limit.try_acquire() {
+                Ok(permit) => Some(permit),
+                Err(_) => {
+                    self.interrupt("blocking stream capacity reached");
+                    return Err("blocking stream capacity reached");
+                }
+            }
+        } else {
+            None
+        };
+        self.finish_read(channel.blocking_recv())
     }
 
     pub fn finish_read<T>(&self, next: Option<T>) -> Result<Option<T>, &'static str> {
@@ -254,8 +278,9 @@ pub(super) fn create(
     chunk: usize,
     total: usize,
     stop: watch::Receiver<bool>,
+    blocking: Option<Arc<Semaphore>>,
 ) -> Arc<Value> {
-    let (pipe, receiver) = Pipe::start(stop, move |send| async move {
+    let (pipe, receiver) = Pipe::start(stop, blocking, move |send| async move {
         pump(body, chunk, total, &send).await
     });
     make(
@@ -273,6 +298,7 @@ pub(super) fn create(
 impl Pipe {
     pub fn start<T: Send + 'static, F: Future<Output = End> + Send + 'static>(
         mut stop: watch::Receiver<bool>,
+        blocking: Option<Arc<Semaphore>>,
         pump: impl FnOnce(mpsc::Sender<T>) -> F,
     ) -> (Self, mpsc::Receiver<T>) {
         let (send, receiver) = mpsc::channel(1);
@@ -292,6 +318,7 @@ impl Pipe {
         (
             Self {
                 abort: task.abort_handle(),
+                blocking,
                 interrupted: std::sync::atomic::AtomicBool::new(false),
                 terminal,
             },
@@ -432,8 +459,8 @@ mod tests {
         let (_stop, closing) = watch::channel(false);
         let stalled =
             Body::from_stream(futures_util::stream::pending::<Result<Bytes, io::Error>>());
-        let idle = create(stalled, 1, 16, closing.clone());
-        let backed_up = create(Body::from("abc"), 1, 16, closing);
+        let idle = create(stalled, 1, 16, closing.clone(), None);
+        let backed_up = create(Body::from("abc"), 1, 16, closing, None);
         tokio::task::yield_now().await;
         tokio::time::advance(Duration::from_secs(16)).await;
         tokio::task::yield_now().await;
@@ -463,7 +490,7 @@ mod tests {
             rx.recv().await.map(|item| (item, rx))
         }));
         let (_stop, closing) = watch::channel(false);
-        let value = create(body, 4, 16, closing);
+        let value = create(body, 4, 16, closing, None);
         let Data::Incoming(stream) = &value.data else {
             unreachable!()
         };
@@ -505,7 +532,7 @@ mod tests {
     #[tokio::test]
     async fn eof_between_dequeue_and_terminal_check_keeps_last_chunk() {
         let (_stop, closing) = watch::channel(false);
-        let value = create(Body::from("last"), 4, 4, closing);
+        let value = create(Body::from("last"), 4, 4, closing, None);
         let Data::Incoming(stream) = &value.data else {
             unreachable!()
         };
@@ -539,7 +566,7 @@ mod tests {
             Ok(Bytes::from_static(b"a")),
             Err(io::Error::from(io::ErrorKind::InvalidData)),
         ]));
-        let value = create(body, 1, 4, closing);
+        let value = create(body, 1, 4, closing, None);
         let Data::Incoming(stream) = &value.data else {
             unreachable!()
         };
@@ -579,7 +606,7 @@ mod tests {
             ),
         ] {
             let (_stop, closing) = watch::channel(false);
-            let value = create(body, 2, 3, closing);
+            let value = create(body, 2, 3, closing, None);
             tokio::task::spawn_blocking(move || {
                 let Data::Incoming(stream) = &value.data else {
                     unreachable!()

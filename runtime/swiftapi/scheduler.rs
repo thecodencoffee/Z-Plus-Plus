@@ -40,6 +40,12 @@ impl Scheduler {
         self.readers.clone().try_acquire_owned().ok()
     }
 
+    // Synchronous stream routes reserve a reader at admission. An async
+    // route needs one only if it actually performs a blocking input read.
+    pub fn blocking_limit(&self, handler: Callback) -> Option<Arc<Semaphore>> {
+        matches!(handler, Callback::Async(_)).then(|| self.readers.clone())
+    }
+
     pub fn shutdown_signal(&self) -> watch::Receiver<bool> {
         self.stopping.subscribe()
     }
