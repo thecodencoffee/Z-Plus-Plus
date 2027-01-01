@@ -419,6 +419,19 @@ structures, with partial expression recovery. Workspace discovery is bounded
 to 256 source paths and 8,192 directory entries per root. Invalid projects
 can lack indexed references. File events invalidate cached projects.
 
+## Conditional updates
+
+The task board opens an SQLite document store with `new Versioned from web
+with model`. This adds a revision column to an existing store in the schema
+transaction. Each entry carries a quoted revision token. Pass `new Revision
+from web with id, token` to replace or remove. The board sends that token
+as If-Match. SQLite checks the ID and revision in the same write statement.
+A missing token returns 428, malformed input returns 422 and a stale or
+deleted record returns 412. The browser refreshes after a conflict. A
+trigger invalidates tokens when a legacy client changes a record. The
+versioned contract applies to SQLite documents. Other collections retain
+their existing API. A repeated create request can insert another record.
+
 ## Named tables and PostgreSQL
 
 [relations.z](../examples/swiftapi/relations.z) passes a Table to openStore.

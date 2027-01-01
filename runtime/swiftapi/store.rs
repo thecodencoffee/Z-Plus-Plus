@@ -57,6 +57,22 @@ fn db_error(e: rusqlite::Error) -> u16 {
 
 impl Store {
     fn open(path: &str, prototype: Arc<Value>) -> Result<Self, String> {
+        let versioned = matches!(&prototype.data,Data::Record(name,_) if name=="!swift:Versioned");
+        let prototype = if versioned {
+            if path.starts_with("postgres:") {
+                return Err("Versioned requires SQLite document storage".into());
+            }
+            let Data::Record(_, f) = &prototype.data else {
+                unreachable!()
+            };
+            if matches!(&f[0].1.data,Data::Record(name,_) if name=="!swift:Table" || name=="!swift:Migration")
+            {
+                return Err("Versioned requires a document model".into());
+            }
+            f[0].1.clone()
+        } else {
+            prototype
+        };
         if let Some(_name) = path.strip_prefix("postgres:") {
             #[cfg(feature = "postgres")]
             return pg::Database::open(_name, prototype);
@@ -95,6 +111,24 @@ impl Store {
             .map_err(|e| e.to_string())?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS swift_schema(version INTEGER PRIMARY KEY, model TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS swift_records(id INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL);").map_err(|e|e.to_string())?;
+        let mut statements = table::Statements::default();
+        if versioned {
+            let has_revision=tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('swift_records') WHERE name='revision')",[],|r|r.get::<_,bool>(0)).map_err(|e|e.to_string())?;
+            if !has_revision {
+                tx.execute_batch("ALTER TABLE swift_records ADD COLUMN revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0)").map_err(|e|e.to_string())?;
+            }
+            // Older clients can still write through the unversioned store.
+            // Their updates must invalidate outstanding conditional writes.
+            tx.execute_batch("CREATE TRIGGER IF NOT EXISTS swift_revision_update AFTER UPDATE OF payload ON swift_records
+                WHEN NEW.revision=OLD.revision BEGIN
+                    UPDATE swift_records SET revision=revision+1 WHERE id=NEW.id;
+                END;").map_err(|e|e.to_string())?;
+            statements.versioned = true;
+            statements.fetch = "SELECT payload,revision FROM swift_records WHERE id=?1".into();
+            statements.page =
+                "SELECT id,payload,revision FROM swift_records WHERE id>?1 ORDER BY id LIMIT ?2"
+                    .into();
+        }
         let saved: Option<(i64, String)> = tx
             .query_row(
                 "SELECT version,model FROM swift_schema ORDER BY version DESC LIMIT 1",
@@ -167,36 +201,45 @@ impl Store {
         Ok(Self {
             backend: Backend::Sqlite(Box::new((
                 pool::SqlitePool::new(path, db, false),
-                table::Statements::default(),
+                statements,
             ))),
             prototype,
         })
     }
-    fn entry(&self, id: i64, raw: &str) -> Result<Arc<Value>, u16> {
+    fn entry(&self, id: i64, raw: &str, revision: Option<i64>) -> Result<Arc<Value>, u16> {
         let json = serde_json::from_str(raw).map_err(|_| 500u16)?;
-        self.entry_json(id, &json)
+        self.entry_with_revision(id, &json, revision)
     }
     fn validated(&self, v: &Value) -> Result<serde_json::Value, u16> {
         let json = model::encode(v).ok_or(422u16)?;
         let validated = model::decode(&self.prototype, &json, vec![]).map_err(|_| 422u16)?;
         model::encode(&validated).ok_or(422)
     }
+    #[cfg(feature = "postgres")]
     fn entry_json(&self, id: i64, json: &serde_json::Value) -> Result<Arc<Value>, u16> {
-        let data = model::decode(&self.prototype, json, vec![]).map_err(|_| 500u16)?;
-        Ok(make(
-            Data::Record(
-                "Entry".into(),
-                vec![
-                    (
-                        "id".into(),
-                        make(Data::Number(BigRational::from_integer(id.into())), 0),
-                    ),
-                    ("value".into(), data),
-                ],
-            ),
-            0,
-        ))
+        self.entry_with_revision(id, json, None)
     }
+
+    fn entry_with_revision(
+        &self,
+        id: i64,
+        json: &serde_json::Value,
+        revision: Option<i64>,
+    ) -> Result<Arc<Value>, u16> {
+        let data = model::decode(&self.prototype, json, vec![]).map_err(|_| 500u16)?;
+        let mut fields = vec![
+            (
+                "id".into(),
+                make(Data::Number(BigRational::from_integer(id.into())), 0),
+            ),
+            ("value".into(), data),
+        ];
+        if let Some(revision) = revision {
+            fields.push(("revision".into(), string(&format!("\"{revision}\""))));
+        }
+        Ok(make(Data::Record("Entry".into(), fields), 0))
+    }
+
     fn execute(&self, op: StoreOp, a: &Value, b: &Value) -> Result<(u16, Arc<Value>), u16> {
         let (db, sql) = match &self.backend {
             Backend::Sqlite(pair) => pair.as_ref(),
@@ -219,9 +262,30 @@ impl Store {
         a: &Value,
         b: &Value,
     ) -> Result<(u16, Arc<Value>), u16> {
-        let id = || match &a.data {
+        let identifier = |v: &Value| match &v.data {
             Data::Number(n) if n.is_integer() => n.to_integer().to_i64().ok_or(422u16),
             _ => Err(422u16),
+        };
+        let id = || identifier(a);
+        let revision = || {
+            let Data::Record(name, fields) = &a.data else {
+                return Err(428u16);
+            };
+            if name != "!swift:Revision" {
+                return Err(428);
+            }
+            let id = identifier(&fields[0].1)?;
+            let token = as_text(&fields[1].1).map_err(|_| 428u16)?;
+            if token.is_empty() {
+                return Err(428);
+            }
+            let number = token
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|n| *n > 0 && format!("\"{n}\"") == token)
+                .ok_or(422u16)?;
+            Ok((id, number))
         };
         let payload = |v: &Value| self.validated(v).map(|j| j.to_string());
         match op {
@@ -237,7 +301,11 @@ impl Store {
                 for item in items {
                     let raw = payload(item)?;
                     tx.execute(&sql.insert, [&raw]).map_err(db_error)?;
-                    inserted.push(self.entry(tx.last_insert_rowid(), &raw)?);
+                    inserted.push(self.entry(
+                        tx.last_insert_rowid(),
+                        &raw,
+                        sql.versioned.then_some(1),
+                    )?);
                 }
                 tx.commit().map_err(db_error)?;
                 Ok((201, make(Data::List(inserted), 0)))
@@ -246,18 +314,46 @@ impl Store {
                 let raw = payload(a)?;
                 let tx = conn.transaction().map_err(db_error)?;
                 tx.execute(&sql.insert, [&raw]).map_err(db_error)?;
-                let entry = self.entry(tx.last_insert_rowid(), &raw)?;
+                let entry = self.entry(tx.last_insert_rowid(), &raw, sql.versioned.then_some(1))?;
                 tx.commit().map_err(db_error)?;
                 Ok((201, entry))
             }
             StoreOp::Get => {
                 let id = id()?;
-                let raw: String = conn
-                    .query_row(&sql.fetch, [id], |r| r.get(0))
+                let (raw, revision): (String, Option<i64>) = conn
+                    .query_row(&sql.fetch, [id], |r| {
+                        Ok((
+                            r.get(0)?,
+                            if sql.versioned { Some(r.get(1)?) } else { None },
+                        ))
+                    })
                     .optional()
                     .map_err(db_error)?
                     .ok_or(404u16)?;
-                Ok((200, self.entry(id, &raw)?))
+                Ok((200, self.entry(id, &raw, revision)?))
+            }
+            StoreOp::Replace if sql.versioned => {
+                let (id, expected) = revision()?;
+                let raw = payload(b)?;
+                let tx = conn.transaction().map_err(db_error)?;
+                let updated=tx.query_row("UPDATE swift_records SET payload=?1,revision=revision+1 WHERE id=?2 AND revision=?3 RETURNING revision",params![raw,id,expected],|r|r.get::<_,i64>(0)).optional().map_err(db_error)?.ok_or(412u16)?;
+                let entry = self.entry(id, &raw, Some(updated))?;
+                tx.commit().map_err(db_error)?;
+                Ok((200, entry))
+            }
+            StoreOp::Delete if sql.versioned => {
+                let (id, expected) = revision()?;
+                if conn
+                    .execute(
+                        "DELETE FROM swift_records WHERE id=?1 AND revision=?2",
+                        params![id, expected],
+                    )
+                    .map_err(db_error)?
+                    == 0
+                {
+                    return Err(412);
+                }
+                Ok((204, make(Data::Nothing, 0)))
             }
             StoreOp::Replace => {
                 let id = id()?;
@@ -270,7 +366,7 @@ impl Store {
                 {
                     return Err(404);
                 }
-                let entry = self.entry(id, &raw)?;
+                let entry = self.entry(id, &raw, None)?;
                 tx.commit().map_err(db_error)?;
                 Ok((200, entry))
             }
@@ -302,6 +398,11 @@ impl Store {
                     list.push(self.entry(
                         row.get(0).map_err(db_error)?,
                         &row.get::<_, String>(1).map_err(db_error)?,
+                        if sql.versioned {
+                            Some(row.get(2).map_err(db_error)?)
+                        } else {
+                            None
+                        },
                     )?)
                 }
                 Ok((200, make(Data::List(list), 0)))
@@ -338,6 +439,8 @@ unsafe extern "C" fn z_swift_store_v1(
             string(match code {
                 404 => "Not found",
                 409 => "Record conflicts with a database constraint",
+                412 => "Record changed. Refresh and try again.",
+                428 => "If-Match required",
                 422 => "Invalid record",
                 503 => "Storage busy",
                 _ => "Storage error",
@@ -416,6 +519,92 @@ mod tests {
         });
         let (_, rows) = db.execute(StoreOp::Page, &num(0), &num(200)).unwrap();
         assert_eq!(model::encode(&rows).unwrap().as_array().unwrap().len(), 160);
+    }
+
+    #[test]
+    fn conditional_updates_reject_stale_tokens_across_reopens_and_legacy_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("revisions.db");
+        let path = file.to_str().unwrap();
+        let legacy = Store::open(path, string("")).unwrap();
+        legacy
+            .execute(StoreOp::Insert, &string("original"), &NOTHING)
+            .unwrap();
+        let versioned = || {
+            make(
+                Data::Record(
+                    "!swift:Versioned".into(),
+                    vec![("model".into(), string(""))],
+                ),
+                0,
+            )
+        };
+        let token = |n: i64| {
+            make(
+                Data::Record(
+                    "!swift:Revision".into(),
+                    vec![
+                        ("id".into(), num(1)),
+                        ("token".into(), string(&format!("\"{n}\""))),
+                    ],
+                ),
+                0,
+            )
+        };
+        let store = Store::open(path, versioned()).unwrap();
+        assert_eq!(
+            store
+                .execute(StoreOp::Replace, &num(1), &string("missing"))
+                .unwrap_err(),
+            428
+        );
+        legacy
+            .execute(StoreOp::Replace, &num(1), &string("legacy update"))
+            .unwrap();
+        assert_eq!(
+            store
+                .execute(StoreOp::Delete, &token(1), &NOTHING)
+                .unwrap_err(),
+            412
+        );
+        let outcomes = std::thread::scope(|scope| {
+            let attempts = (0..2)
+                .map(|i| {
+                    let store = &store;
+                    let expected = token(2);
+                    scope.spawn(move || {
+                        store
+                            .execute(StoreOp::Replace, &expected, &string(&format!("winner {i}")))
+                            .map(|r| r.0)
+                            .unwrap_or_else(|err| err)
+                    })
+                })
+                .collect::<Vec<_>>();
+            attempts
+                .into_iter()
+                .map(|h| h.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert!(outcomes.contains(&200) && outcomes.contains(&412));
+        drop(store);
+        let reopened = Store::open(path, versioned()).unwrap();
+        let (_, entry) = reopened.execute(StoreOp::Get, &num(1), &NOTHING).unwrap();
+        let json = model::encode(&entry).unwrap();
+        assert_eq!(json["revision"], "\"3\"");
+        assert!(json["value"].as_str().unwrap().starts_with("winner"));
+        assert_eq!(
+            reopened
+                .execute(StoreOp::Delete, &token(2), &NOTHING)
+                .unwrap_err(),
+            412
+        );
+        assert_eq!(
+            reopened
+                .execute(StoreOp::Delete, &token(3), &NOTHING)
+                .unwrap()
+                .0,
+            204
+        );
     }
 
     #[test]

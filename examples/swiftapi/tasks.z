@@ -21,15 +21,19 @@ Function saveTask using request.
     If field method of request is equal to "POST".
         Return call insert from web with field state of request, task.
     End if.
-    Return call replace from web with field state of request, field id of field params of request, task.
+    Let token be call lookup from web with field headers of request, "if-match", "".
+    Let revision be new Revision from web with field id of field params of request, token.
+    Return call replace from web with field state of request, revision, task.
 End function.
 
 Function deleteTask using request.
-    Return call remove from web with field state of request, field id of field params of request.
+    Let token be call lookup from web with field headers of request, "if-match", "".
+    Let revision be new Revision from web with field id of field params of request, token.
+    Return call remove from web with field state of request, revision.
 End function.
 
 Let model be call taskModel.
-Let database be call openStore from web with "tasks.db", model.
+Let database be call openStore from web with "tasks.db", (new Versioned from web with model).
 Let home be call route from web with "GET", "/", board.
 Let createRoute be call route from web with "POST", "/tasks", saveTask, model.
 Let indexRoute be call route from web with "GET", "/tasks", tasks.

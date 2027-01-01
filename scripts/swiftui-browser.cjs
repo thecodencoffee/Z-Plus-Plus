@@ -165,6 +165,25 @@ async function test() {
       await peer.waitForFunction(() => document.querySelector("li input")?.checked);
       await page.waitForFunction(() => document.querySelector("section").inert === false);
       assert.ok(await page.locator("li input").evaluate(el=>el===window.originalToggle));
+      // Let a second browser commit first, then release an older PUT.
+      let resume, sent;
+      const held = new Promise(resolve=>{sent=resolve;});
+      const resumeRequest = new Promise(resolve=>{resume=resolve;});
+      await page.route("**/tasks/*", async route=>{
+        sent();
+        await resumeRequest;
+        await route.continue();
+      },{times:1});
+      await page.locator("li input").uncheck();
+      await held;
+      await peer.locator("li input").uncheck();
+      await peer.waitForFunction(()=>!document.querySelector("section").inert);
+      await peer.locator("li input").check();
+      await peer.waitForFunction(()=>!document.querySelector("section").inert);
+      const conflict=page.waitForResponse(r=>r.request().method()==='PUT');
+      resume();
+      assert.equal((await conflict).status(),412);
+      await page.waitForFunction(()=>document.querySelector("li input")?.checked && !document.querySelector("section").inert);
       await page.reload();
       await ready("1 records");
       assert.ok(await page.locator("li input").isChecked());

@@ -122,8 +122,8 @@ The upload record buffers a single file and exposes base64. MultipartStream
 delivers bounded parts. Only text streams
 support arbitrary producer callbacks. Producer cancellation hooks are best
 effort at runtime shutdown. Browser refreshes
-refetch the collection and reconcile changed rows. There is no conflict
-resolution for simultaneous edits. The reference view is an original
+refetch the collection and reconcile changed rows. Versioned SQLite documents reject stale replacements and deletions.
+Other stores retain their existing write semantics. The reference view is an original
 JSON-based reader. The explorer does not infer dynamic return types.
 
 The release run used one shared Linux machine, fresh TCP connections and

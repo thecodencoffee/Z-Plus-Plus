@@ -14,7 +14,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed blocking workloads and Windows ABI verification. | Partial |
 | Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | PostgreSQL migrations, SQLite migrations beyond additive nullable columns, SQLite failure recovery and complete transaction lifetimes. | Partial |
 | Frontend | `runtime/swiftapi/ui.rs`, `widgets.rs`, `layout.rs` and `ui.css` render structured components with browser assets. | General component tree reconciliation, complete widget catalog and accessibility audit. | Partial |
-| Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Authoritative multi-client ordering, server-owned state and broader dynamic dependencies. | Partial |
+| Reactive state and events | `runtime/swiftapi/reactive.rs`, `live.rs` and browser assets support integer expressions and interactive updates. | Authoritative ordering beyond versioned SQLite documents, server-owned signals and broader dynamic dependencies. | Partial |
 | Forms and clients | `runtime/swiftapi/forms.rs` and `forms.html` support current fields and validation feedback. | Conditional forms, repeated record groups, broader client error and encoding coverage. | Partial |
 | Editor | `lsp/main.rs`, `lsp/swift.rs` and `editor/vscode` support diagnostics and local assistance. | Complete workspace coverage, richer type-directed completion and indexing during syntax errors. | Partial |
 | Distribution | `scripts/acceptance.ps1` is the Windows gate; Linux native and bundle tests exist. | Actual Windows MSVC execution, clean-machine package test and installation-path coverage. PowerShell is unavailable in this Linux environment. | Externally unverified |
@@ -317,7 +317,7 @@ to 503 and retains the connection for reuse after the lock clears.
 ## Linux verification on 2026-12-28
 
 Rust 1.98.1 and LLVM 22.1.8 on x86-64 Linux. The default run passed 52
-tests and the all-feature run passed 75. The separate ignored run passed
+tests and the all-feature run passed 76. The separate ignored run passed
 33 tests, including all 18 native SwiftAPI tests. The native suite runs
 separately to ensure that the installed SQLite runtime is linked. The
 counts overlap. The Windows PowerShell acceptance script remains unverified.
@@ -391,3 +391,13 @@ shapes. Browser updates copy the edited value, validate its shape and
 propagate only through affected expressions. The nested.z Chromium test
 checks inactive branch edits, switching both directions and local list
 updates. The estimate, tasks, dashboard and contact browser flows also ran.
+
+## Versioned task board
+
+Versioned SQLite documents carry a persistent per-record revision. The
+task board uses If-Match for updates and deletes. SQLite compares and
+increments the revision in one write. A stale request gets 412 and the
+browser refreshes. The store test verifies a legacy write, competing
+updates, reopen and stale deletion. The Chromium test delays one PUT while
+a second browser changes the same record twice. The first PUT fails and
+the final value survives a page reload. Creation is still unconditional.

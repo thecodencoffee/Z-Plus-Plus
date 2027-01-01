@@ -11,6 +11,8 @@ pub const RECORDS: &[(&str, &[&str])] = &[
     ("!swift:Order", &["column", "direction"]),
     ("!swift:Join", &["reference", "kind"]),
     ("!swift:Table", &["name", "model", "references"]),
+    ("!swift:Versioned", &["model"]),
+    ("!swift:Revision", &["id", "token"]),
     ("!swift:Reference", &["field", "table"]),
     ("!swift:Cluster", &["primary", "listeners"]),
     ("!swift:Listener", &["application", "port", "state"]),

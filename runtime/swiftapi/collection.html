@@ -70,11 +70,11 @@ for (const root of document.querySelectorAll('[data-collection]')) {
       } else if (label.textContent !== String(value)) label.textContent = value;
     });
   }
-  async function change(method, path, value, row) {
+  async function change(method, path, value, row, revision = row?.entry.revision) {
     if (disposed) return;
     if (busy) {
       if (method !== 'GET' && !queued) {
-        queued = () => change(method, path, value, row);
+        queued = () => change(method, path, value, row, revision);
         root.inert = true;
       }
       return;
@@ -90,10 +90,13 @@ for (const root of document.querySelectorAll('[data-collection]')) {
       }
     }
     try {
-      const res = await fetch(path, {signal: AbortSignal.any([active.signal, AbortSignal.timeout(12000)]),method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(value)});
+      const headers = {'Content-Type':'application/json'};
+      if (revision !== undefined) headers['If-Match'] = revision;
+      const res = await fetch(path, {signal: AbortSignal.any([active.signal, AbortSignal.timeout(12000)]),method, headers, body: JSON.stringify(value)});
       if (active.signal.aborted) return;
       if (!res.ok) {
         const error = await res.text();
+        if (res.status === 412) pending = true;
         if (res.status === 422 && error.startsWith('{')) {
           const issue = JSON.parse(error).detail[0];
           const control = inputs.find(i => i.name === issue.location[1]);
