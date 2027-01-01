@@ -282,6 +282,7 @@ impl Graph<'_> {
             }
             let path = match fs::canonicalize(&requested) {
                 Ok(p) => p,
+                Err(_) if self.overlays.contains_key(&requested) => requested,
                 Err(e) => {
                     self.errors.push(Diagnostic::new(
                         "Z2101",

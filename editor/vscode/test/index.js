@@ -31,8 +31,8 @@ exports.run = async function () {
   const edit = new vscode.WorkspaceEdit();
   edit.insert(doc.uri, doc.positionAt(doc.getText().length), '.');
   await vscode.workspace.applyEdit(edit);
+  await waitFor(() => vscode.languages.getDiagnostics(doc.uri).length === 0, 'diagnostics clear after unsaved correction');
   await doc.save();
-  await waitFor(() => vscode.languages.getDiagnostics(doc.uri).length === 0, 'diagnostics clear after correction');
   const site = new vscode.Position(2, 8);
   const refs = await vscode.commands.executeCommand('vscode.executeReferenceProvider', doc.uri, site);
   assert.equal(refs.length, 2);

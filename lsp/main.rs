@@ -1,4 +1,4 @@
-//! Minimal LSP 3.17 transport: full document synchronization and shared frontend diagnostics.
+//! Minimal LSP 3.17 transport: incremental document synchronization and shared frontend diagnostics.
 mod swift;
 mod symbols;
 use serde_json::{Value, json};
@@ -101,10 +101,45 @@ fn file_uri(path: &Path) -> String {
         format!("file:///{encoded}")
     }
 }
+// Each range refers to the result of the previous edit. Publish only a
+// complete batch so a malformed range cannot corrupt an unsaved document.
+fn apply_changes(previous: &str, changes: &Value) -> Option<String> {
+    let mut text = previous.to_owned();
+    for change in changes.as_array()? {
+        let replacement = change["text"].as_str()?;
+        if let Some(range) = change.get("range") {
+            let mut source = SourceFile::new(0, "", text);
+            let offset = |pos: &Value| {
+                source.utf16_offset(
+                    pos["line"].as_u64()?.try_into().ok()?,
+                    pos["character"].as_u64()?.try_into().ok()?,
+                )
+            };
+            let start = offset(&range["start"])?;
+            let end = offset(&range["end"])?;
+            if end < start
+                || source.text.len() - (end - start) + replacement.len() > MAX_SOURCE_BYTES
+            {
+                return None;
+            }
+            source.text.replace_range(start..end, replacement);
+            text = source.text;
+        } else {
+            text = replacement.to_owned();
+        }
+    }
+    Some(text)
+}
+
+// Successful projects have a complete dependency list. Failed projects
+// can reference missing files, so their diagnostics must be recomputed.
+type Checked = HashMap<PathBuf, HashSet<PathBuf>>;
+
 fn diagnostics(
     out: &mut impl Write,
     documents: &HashMap<String, (i64, String)>,
     published: &mut HashSet<String>,
+    checked: &mut Checked,
 ) -> io::Result<()> {
     let overlays: HashMap<_, _> = documents
         .iter()
@@ -119,22 +154,26 @@ fn diagnostics(
         .map(|uri| (uri.clone(), Vec::new()))
         .collect();
     for (uri, (_, text)) in documents {
-        let project = zpp::project::compile_with_overlays(
-            SourceFile::new(0, file_path(uri), text.clone()),
-            &overlays,
-        );
-        if let Err(errors) = project.compilation {
-            for error in errors {
-                let source = &project.sources[error.span.source as usize];
-                let target = uris
-                    .get(&source.path)
-                    .cloned()
-                    .unwrap_or_else(|| file_uri(&source.path));
-                let list = grouped.entry(target).or_default();
-                let diagnostic = error.json(source);
-                if !list.contains(&diagnostic) {
-                    list.push(diagnostic);
-                }
+        let path = file_path(uri);
+        if checked.contains_key(&path) {
+            continue;
+        }
+        let project =
+            zpp::project::compile_with_overlays(SourceFile::new(0, &path, text.clone()), &overlays);
+        let Err(errors) = project.compilation else {
+            checked.insert(path, project.sources.into_iter().map(|s| s.path).collect());
+            continue;
+        };
+        for error in errors {
+            let source = &project.sources[error.span.source as usize];
+            let target = uris
+                .get(&source.path)
+                .cloned()
+                .unwrap_or_else(|| file_uri(&source.path));
+            let list = grouped.entry(target).or_default();
+            let diagnostic = error.json(source);
+            if !list.contains(&diagnostic) {
+                list.push(diagnostic);
             }
         }
     }
@@ -160,6 +199,7 @@ fn run() -> io::Result<u8> {
     let mut out = io::stdout().lock();
     let mut documents = HashMap::<String, (i64, String)>::new();
     let mut published = HashSet::new();
+    let mut checked = Checked::new();
     let mut index = symbols::Index::default();
     let mut shutdown = false;
     let mut initialized = false;
@@ -185,7 +225,7 @@ fn run() -> io::Result<u8> {
                 index.initialize(params);
                 send(
                     &mut out,
-                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":1},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"renameProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
+                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"renameProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
                 )?;
             }
             "textDocument/completion"
@@ -233,22 +273,22 @@ fn run() -> io::Result<u8> {
                 let Some(version) = doc["version"].as_i64() else {
                     continue;
                 };
+                if documents.get(uri).is_some_and(|(v, _)| *v >= version) {
+                    continue;
+                }
                 let text = if method == "textDocument/didOpen" {
-                    doc["text"].as_str()
+                    doc["text"].as_str().map(str::to_owned)
                 } else {
-                    params["contentChanges"]
-                        .as_array()
-                        .and_then(|a| a.last())
-                        .filter(|v| v.get("range").is_none())
-                        .and_then(|v| v["text"].as_str())
+                    documents.get(uri).and_then(|(_, previous)| {
+                        apply_changes(previous, &params["contentChanges"])
+                    })
                 };
                 if let Some(text) = text {
-                    if documents.get(uri).is_some_and(|(v, _)| *v >= version) {
-                        continue;
-                    }
-                    documents.insert(uri.into(), (version, text.into()));
-                    index.invalidate(&file_path(uri));
-                    diagnostics(&mut out, &documents, &mut published)?;
+                    documents.insert(uri.into(), (version, text));
+                    let path = file_path(uri);
+                    index.invalidate(&path);
+                    checked.retain(|_, sources| !sources.contains(&path));
+                    diagnostics(&mut out, &documents, &mut published, &mut checked)?;
                 }
             }
             "workspace/didChangeWatchedFiles"
@@ -256,13 +296,16 @@ fn run() -> io::Result<u8> {
             | "workspace/didDeleteFiles"
             | "workspace/didRenameFiles" => {
                 index.clear();
-                diagnostics(&mut out, &documents, &mut published)?;
+                checked.clear();
+                diagnostics(&mut out, &documents, &mut published, &mut checked)?;
             }
             "textDocument/didClose" => {
                 if let Some(uri) = params["textDocument"]["uri"].as_str() {
                     documents.remove(uri);
-                    index.invalidate(&file_path(uri));
-                    diagnostics(&mut out, &documents, &mut published)?;
+                    let path = file_path(uri);
+                    index.invalidate(&path);
+                    checked.retain(|_, sources| !sources.contains(&path));
+                    diagnostics(&mut out, &documents, &mut published, &mut checked)?;
                 }
             }
             _ => {
@@ -314,9 +357,11 @@ mod tests {
             ),
         )]);
         let mut published = HashSet::new();
+        let mut checked = Checked::new();
         let mut out = Vec::new();
-        diagnostics(&mut out, &docs, &mut published).unwrap();
+        diagnostics(&mut out, &docs, &mut published, &mut checked).unwrap();
         assert!(!String::from_utf8(out).unwrap().contains("Z2001"));
+        checked.retain(|_, sources| !sources.contains(&dependency));
         docs.insert(
             dependency_uri.clone(),
             (
@@ -326,7 +371,7 @@ mod tests {
             ),
         );
         let mut out = Vec::new();
-        diagnostics(&mut out, &docs, &mut published).unwrap();
+        diagnostics(&mut out, &docs, &mut published, &mut checked).unwrap();
         let output = String::from_utf8(out).unwrap();
         assert!(output.contains("Z2001"));
         assert!(output.contains(&dependency_uri));

@@ -59,6 +59,19 @@ impl SourceFile {
             self.text[self.lines[line]..offset].encode_utf16().count(),
         )
     }
+    /// Translate a UTF-16 position without splitting a scalar or a line ending.
+    pub fn utf16_offset(&self, line: usize, mut column: usize) -> Option<usize> {
+        let start = *self.lines.get(line)?;
+        let text = self.line(line);
+        for (offset, ch) in text.char_indices() {
+            if column == 0 {
+                return Some(start + offset);
+            }
+            column = column.checked_sub(ch.len_utf16())?;
+        }
+        (column == 0).then_some(start + text.len())
+    }
+
     pub fn line(&self, line: usize) -> &str {
         self.text[self.lines[line]..self.lines.get(line + 1).copied().unwrap_or(self.text.len())]
             .trim_end_matches(['\r', '\n'])

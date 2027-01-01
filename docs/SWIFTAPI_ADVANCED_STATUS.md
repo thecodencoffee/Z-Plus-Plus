@@ -153,8 +153,8 @@ The LSP subprocess test checks imported definitions, references, rename,
 shadowing and incomplete expressions. The Linux VS Code extension host
 passed diagnostics, references, rename, completion and native task execution.
 Discovery is capped and requires compilable projects for reference indexing.
-Field and alias rename, comprehensive expected-type completion, incremental
-diagnostics and full coverage of invalid workspaces remain open.
+Field and alias rename, comprehensive expected-type completion and full
+coverage of invalid workspaces remain open.
 
 ## Generated clients
 
@@ -410,3 +410,19 @@ Chromium verified that a rejected second row receives focus and retains
 its values, a corrected submission sends both records, and reset hides
 and omits the conditional field. The nested, contact and tasks browser
 flows also passed.
+
+## Incremental editor synchronization
+
+The language server applies UTF-16 changes in sequence and accepts a new
+version only after the entire edit batch succeeds. It caches successful
+project checks by their resolved source paths. Edits invalidate dependent
+projects. Failed projects are checked again because missing imports may
+become available. File events clear the cache. Analysis is synchronous.
+
+The Linux checks listed above passed with 54 default tests, 78 all-feature
+tests and 33 separately executed ignored tests. The focused command
+`cargo test --locked --test lsp --bin zpp-lsp` passed six tests covering
+diagnostics, UTF-16 boundaries, stale versions, unsaved imports and symbol
+resolution. The VS Code Linux extension host ran editor/vscode/test with
+the debug binaries and cleared the diagnostic before saving. References,
+rename, completion and the native run task passed.

@@ -6,4 +6,9 @@ Install the toolchain on PATH, or configure `z-plus-plus.compilerPath` and `z-pl
 
 `Z++: Run Current File` saves and invokes the actual compiler using a process task with structured arguments. No shell interpolation of source or filenames. Compiler paths are machine-scoped settings; untrusted workspaces are unsupported.
 
-Implemented LSP capabilities: initialize/shutdown/exit, full document synchronization, diagnostics on open/change, clearing diagnostics on close, UTF-16 ranges. Hover, completion, definitions, rename, formatting, and incremental document edits are not advertised.
+The server accepts full replacements and ordered incremental UTF-16 edits.
+It ignores stale versions and rejects invalid edit batches as a unit.
+Diagnostics use unsaved documents and recheck affected importers. File
+events invalidate cached projects. The server offers hover, signature help,
+completion, definitions, references and rename. Reference indexing requires
+a valid project. Completion can recover the scope of an incomplete line.

@@ -25,6 +25,75 @@ fn shared_diagnostics_lifecycle() {
     assert_eq!(replies[3]["params"]["diagnostics"], json!([]));
 }
 
+#[test]
+fn incremental_changes_are_ordered_atomic_and_versioned() {
+    let uri = "file:///incremental.z";
+    let change = |version, edits| {
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange",
+        "params":{"textDocument":{"uri":uri,"version":version},"contentChanges":edits}})
+    };
+    let edit = |line, start, end, text| {
+        json!({"range":{"start":{"line":line,"character":start},
+        "end":{"line":line,"character":end}},"text":text})
+    };
+    let replies = exchange(vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":
+            {"uri":uri,"version":1,"text":"# 🚀\r\nPrint 1"}}}),
+        change(2, vec![edit(0, 2, 4, "ok"), edit(1, 7, 7, ".")]),
+        change(3, vec![edit(1, 7, 8, ""), edit(0, 0, 99, "")]),
+        change(1, vec![edit(1, 7, 8, "")]),
+        change(4, vec![edit(0, 2, 4, "🚀")]),
+        change(5, vec![edit(0, 3, 4, "")]),
+        change(6, vec![edit(1, 7, 8, "")]),
+        json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    assert_eq!(
+        replies[0]["result"]["capabilities"]["textDocumentSync"]["change"],
+        2
+    );
+    assert_eq!(replies.len(), 6);
+    for (reply, version) in replies[1..5].iter().zip([1, 2, 4, 6]) {
+        assert_eq!(reply["params"]["version"], version);
+        assert_eq!(
+            reply["params"]["diagnostics"] == json!([]),
+            matches!(version, 2 | 4)
+        );
+    }
+}
+
+#[test]
+fn unsaved_import_changes_recheck_the_importer() {
+    let root = "file:///importer.z";
+    let module = "file:///unsaved-helper.z";
+    let open = |uri, text| {
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
+        "params":{"textDocument":{"uri":uri,"version":1,"text":text}}})
+    };
+    let replies = exchange(vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+        open(
+            root,
+            "Use \"unsaved-helper.z\" as h.\nPrint call transform from h with 1.",
+        ),
+        open(
+            module,
+            "Export transform.\nFunction transform using x.\nReturn x.\nEnd function.",
+        ),
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":
+            {"uri":module,"version":2},"contentChanges":[{"text":"Print 1."}]}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    let errors: Vec<_> = replies
+        .iter()
+        .filter(|r| r["params"]["uri"] == root)
+        .map(|r| r["params"]["diagnostics"] != json!([]))
+        .collect();
+    assert_eq!(errors, [true, false, true]);
+}
+
 fn exchange(messages: Vec<Value>) -> Vec<Value> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_zpp-lsp"))
         .stdin(Stdio::piped())
