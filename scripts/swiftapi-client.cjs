@@ -26,7 +26,7 @@ async function withServer(name, test) {
     const [banner] = await Promise.race([once(lines,"line"),exited]);
     const origin = String(banner).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
     assert.ok(origin,banner);
-    await test(client.createClient(origin));
+    await test(client.createClient(origin), origin);
   } finally {
     server.kill("SIGINT");
     await exited;
@@ -45,9 +45,23 @@ async function run() {
     assert.equal((await call("POST","/upload",{body:file})).base64,"AP8B");
     const form = await call("POST","/v1/mixed",{contentType:"multipart/form-data",body:{title:"Note",attachment:file}});
     assert.equal(form.attachment.base64,"AP8B");
+    assert.deepEqual(await call("POST","/v1/form",{body:item}),{...item,category:"home"});
+    assert.equal(await call("GET","/chunks",{maxResponseBytes:11}),"firstsecond");
+    await assert.rejects(call("GET","/chunks",{maxResponseBytes:10}),{kind:"decode",status:200});
+    assert.deepEqual(await call("GET","/binary",{maxResponseBytes:3}),new Uint8Array([97,0,98]));
+    await assert.rejects(call("GET","/blocked",{maxResponseBytes:2}),{kind:"decode",status:403});
+    await assert.rejects(call("GET","/blocked"),{kind:"http",status:403,detail:"Forbidden"});
+    await assert.rejects(call("GET","/v1/search",{maxResponseBytes:0}),{kind:"validation"});
     const controller = new AbortController();
     controller.abort();
     await assert.rejects(call("GET","/v1/search",{signal:controller.signal}),{kind:"cancelled"});
+  });
+  const previous = await generate("previous");
+  fs.writeFileSync(source,original.replace('Return new Result with field page of query, field label of services, field phrase of query.', 'Return new Result with "changed", field label of services, field phrase of query.').replace('new Result with 0, "",','new Result with "", "",'));
+  await withServer("changedTypes", async (call, origin) => {
+    const query = {query:{page:3}};
+    assert.equal((await call("GET","/v1/search",query)).page,"changed");
+    await assert.rejects(previous.createClient(origin)("GET","/v1/search",query),{kind:"decode",status:200});
   });
   fs.writeFileSync(source,original.replace('"/search"','"/find"'));
   await withServer("changed", async call => {
@@ -58,6 +72,20 @@ async function run() {
   await withServer("catalog", async call => {
     assert.equal((await call("GET","/items/{id}",{params:{id:42}})).id,42);
     await assert.rejects(call("GET","/items/{id}",{params:{id:"foo"}}),{kind:"validation"});
+  });
+  fs.writeFileSync(source,fs.readFileSync("examples/swiftapi/stream_parts.z","utf8"));
+  const declarations = execFileSync(driver,["client-types",source],{cwd:tmp,env,encoding:"utf8"});
+  assert.match(declarations, /Record<string, string \| Blob \| Uint8Array>/);
+  assert.match(declarations, /maxResponseBytes\?: number/);
+  await withServer("parts", async call => {
+    const file = new Uint8Array([0,255,1]);
+    const parts = await call("POST","/upload",{body:{title:"Note",attachment:file}});
+    assert.deepEqual(parts.map(part=>[part[0],part[3],part[4]]),[["title",4,406],["attachment",3,256]]);
+    await assert.rejects(call("POST","/upload",{body:{file:new Uint8Array(65)}}),{kind:"validation"});
+    await assert.rejects(call("POST","/upload",{body:{file:"é".repeat(33)}}),{kind:"validation"});
+    await assert.rejects(call("POST","/upload",{body:{file:{}}}),{kind:"validation"});
+    const oversized = Object.fromEntries(Array.from({length:17}, (_, i) => ["part"+i, "x".repeat(64)]));
+    await assert.rejects(call("POST","/upload",{body:oversized}),{kind:"validation"});
   });
   console.log("PASS generated client and contract regeneration");
 }

@@ -164,14 +164,22 @@ const result = await request("GET", "/v1/search", {query: {page: 2}})
 ```
 
 Use the documented path template and supply params, query, body, contentType,
-signal and timeoutMs as needed. The client validates schema-visible input
+signal, timeoutMs and maxResponseBytes as needed. The client validates schema-visible input
 and declared JSON output. It accepts safe JavaScript integers, JSON values,
 URL-encoded scalar fields, multipart fields and binary Blob or Uint8Array
 values. The default deadline is 12 seconds. HTTP errors include status and
 decoded detail. Other error kinds include validation, cancelled, timeout,
 decode and transport. Server-only predicates still run on the server.
 Where an output prototype is absent, decoding follows the response media
-type. The client buffers responses. Regenerate after contract changes.
+type. The client buffers responses. Set maxResponseBytes to a positive
+safe integer to cancel a response when the decoded bytes exceed that limit.
+The limit covers error bodies too. Invalid JSON and output schema mismatches
+raise decode errors with the HTTP status. Regenerate after contract changes.
+
+For MultipartStream, use a record of named string, Blob or Uint8Array
+parts. The client checks the UTF-8 or binary byte count against the
+declared part and total limits. The server also counts multipart framing.
+Null optional form fields are omitted from multipart and URL-encoded bodies.
 Run `z++ client-types examples/swiftapi/contracts.z > client.d.mts` next to
 client.mjs for TypeScript overloads. The declarations describe methods,
 path and query parameters, required bodies, media types and known outputs.

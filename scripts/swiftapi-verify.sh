@@ -24,6 +24,9 @@ echo 'PASS two-browser task synchronization and persistence'
 target/debug/zpp-driver build examples/swiftapi/contact.z -o "$dir/contact"
 node "$script" "$dir/contact" contact
 echo 'PASS responsive contact form, server rejection and successful retry'
+target/debug/zpp-driver build examples/swiftapi/roster.z -o "$dir/roster"
+node "$script" "$dir/roster" roster
+echo 'PASS repeated records, indexed errors and conditional fields'
 export ZPP_SWIFT_ASSETS="$PWD/examples/swiftapi/assets"
 target/debug/zpp-driver export-site examples/swiftapi/site.z examples/swiftapi/paths.json "$dir/site"
 cmp "$ZPP_SWIFT_ASSETS/theme.css" "$dir/site/theme.css"

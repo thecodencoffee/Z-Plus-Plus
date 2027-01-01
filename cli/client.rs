@@ -21,6 +21,9 @@ fn shape(schema: &Value, output: bool) -> String {
             .collect::<Vec<_>>()
             .join(" | ");
     }
+    if schema["x-partBytes"].is_number() {
+        return "Record<string, string | Blob | Uint8Array>".into();
+    }
     if schema["format"] == "binary" {
         return "Blob | Uint8Array".into();
     }
@@ -65,6 +68,7 @@ fn options(operation: &Value) -> (String, bool) {
     let mut fields = vec![
         "signal?: AbortSignal".to_owned(),
         "timeoutMs?: number".to_owned(),
+        "maxResponseBytes?: number".to_owned(),
     ];
     let mut required = false;
     for (key, group) in [("params", "path"), ("query", "query")] {
