@@ -531,3 +531,16 @@ The separate ignored suite passed all 34 tests, including 19 native
 SwiftAPI tests. The counts overlap. The Linux script and PostgreSQL
 commands above exercise the browser, client, CLI, bundle and database
 paths. Windows MSVC and scripts/acceptance.ps1 require a Windows host.
+
+## Multipart delivery order
+
+A paused-clock regression reproduced loss of a queued part chunk when
+the 60-second producer deadline expired. The active reader now consumes
+the event through the same ordered pipe as binary input. The test receives
+the five bytes first and the deadline error on its next read. Explicit
+cancellation still aborts delivery.
+
+`cargo test --locked -p zpp-runtime --features swiftapi multipart`
+passed three tests. The Linux gates passed with 55 default tests,
+80 all-feature tests and 34 separately run tests including 19 native
+SwiftAPI tests. Both strict Clippy checks and formatting passed.

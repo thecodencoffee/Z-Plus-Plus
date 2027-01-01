@@ -327,6 +327,8 @@ filenames are nothing. Read the part with `readChunk` until it yields nothing
 before calling nextPart again. An early call fails without advancing. Old
 handles cannot consume a later part. An empty part has metadata and no chunks.
 Cancelling either handle aborts the body. Framing and limit errors persist.
+Already queued chunks precede a producer failure. Explicit cancellation
+discards pending delivery.
 The pump reserves one channel slot before reading more data. The request
 uses the same reader admission and deadlines as IncomingStream.
 

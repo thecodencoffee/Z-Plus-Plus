@@ -415,8 +415,8 @@ impl Handle {
             .cursor
             .lock()
             .map_err(|_| "stream unavailable")?;
-        self.shared.pipe.check_error()?;
         if cursor.active {
+            self.shared.pipe.check_error()?;
             return Err("finish the current multipart part first");
         }
         match self.shared.pipe.recv(&mut cursor.channel)? {
@@ -456,10 +456,12 @@ impl Handle {
             .cursor
             .lock()
             .map_err(|_| "stream unavailable")?;
-        self.shared.pipe.check_error()?;
         if id != cursor.generation || !cursor.active {
+            self.shared.pipe.check_error()?;
             return Ok(None);
         }
+        // Drain an event queued before a producer failure. recv still
+        // honors explicit cancellation before delivering any bytes.
         match self.shared.pipe.recv(&mut cursor.channel)? {
             Some(Event::Chunk(bytes)) => Ok(Some(bytes)),
             Some(Event::EndPart) => {
@@ -513,6 +515,57 @@ mod tests {
             assert!(rx.recv().await.is_none());
             assert_eq!(task.await.unwrap(), Ok(()));
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pending_part_bytes_precede_the_delivery_deadline() {
+        let (_stop, closing) = watch::channel(false);
+        let req = Request::builder()
+            .header("content-type", "multipart/form-data; boundary=abc")
+            .body(Body::from(
+                "--abc\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nfirst",
+            ))
+            .unwrap();
+        let value = create(req, (5, 128, 16), closing, None).unwrap();
+        let part = tokio::task::spawn_blocking(move || {
+            let Data::Multipart(parent) = &value.data else {
+                unreachable!()
+            };
+            parent.next_part().unwrap()
+        })
+        .await
+        .unwrap();
+        let Data::Record(_, fields) = &part.data else {
+            unreachable!()
+        };
+        let Data::Multipart(handle) = &fields[3].1.data else {
+            unreachable!()
+        };
+        tokio::time::timeout(Duration::from_secs(1), async {
+            while handle.shared.cursor.lock().unwrap().channel.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        tokio::time::advance(Duration::from_secs(61)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(
+            handle.shared.pipe.check_error(),
+            Err("request stream deadline exceeded")
+        );
+        tokio::task::spawn_blocking(move || {
+            let Data::Record(_, fields) = &part.data else {
+                unreachable!()
+            };
+            let Data::Multipart(handle) = &fields[3].1.data else {
+                unreachable!()
+            };
+            assert_eq!(handle.read().unwrap().unwrap(), "first");
+            assert_eq!(handle.read(), Err("request stream deadline exceeded"));
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
