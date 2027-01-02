@@ -1,4 +1,4 @@
-//! Z++ native runtime ABI 2. No source text, AST, bytecode, or compiler execution.
+//! Hydrogen native runtime ABI 3. No source text, AST, bytecode, or compiler execution.
 //! Handles are owned Arc pointers. Operations borrow inputs and return one owned
 //! reference. Null is the deliberately specified `nothing` value.
 use num_bigint::BigInt;
@@ -301,9 +301,9 @@ fn render(v: &Value, nested: bool) -> String {
     out
 }
 /// # Safety
-/// `p` is null or a live ABI 2 handle. The returned handle owns one reference.
+/// `p` is null or a live ABI 3 handle. The returned handle owns one reference.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_retain(p: *const Value) -> *const Value {
+pub unsafe extern "C" fn hydrogen_retain(p: *const Value) -> *const Value {
     if !p.is_null() {
         unsafe {
             Arc::increment_strong_count(p);
@@ -312,9 +312,9 @@ pub unsafe extern "C" fn z_retain(p: *const Value) -> *const Value {
     p
 }
 /// # Safety
-/// `p` is null or one owned ABI 2 reference; ownership is consumed exactly once.
+/// `p` is null or one owned ABI 3 reference; ownership is consumed exactly once.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_drop(p: *const Value) {
+pub unsafe extern "C" fn hydrogen_drop(p: *const Value) {
     if !p.is_null() {
         unsafe {
             drop(Arc::from_raw(p));
@@ -324,7 +324,7 @@ pub unsafe extern "C" fn z_drop(p: *const Value) {
 /// # Safety
 /// `data` points to `length` readable UTF-8 bytes, valid for this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_number(data: *const u8, length: u64, line: u32) -> *const Value {
+pub unsafe extern "C" fn hydrogen_number(data: *const u8, length: u64, line: u32) -> *const Value {
     let s = unsafe { std::slice::from_raw_parts(data, length as usize) };
     let s = std::str::from_utf8(s).unwrap_or_else(|_| fail(line, "number text is not UTF-8"));
     put(
@@ -335,7 +335,7 @@ pub unsafe extern "C" fn z_number(data: *const u8, length: u64, line: u32) -> *c
 /// # Safety
 /// `data` points to `length` readable UTF-8 bytes, valid for this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_text(data: *const u8, length: u64, line: u32) -> *const Value {
+pub unsafe extern "C" fn hydrogen_text(data: *const u8, length: u64, line: u32) -> *const Value {
     let s = unsafe { std::slice::from_raw_parts(data, length as usize) };
     put(
         Data::Text(
@@ -347,13 +347,13 @@ pub unsafe extern "C" fn z_text(data: *const u8, length: u64, line: u32) -> *con
     )
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn z_bool(b: u32) -> *const Value {
+pub extern "C" fn hydrogen_bool(b: u32) -> *const Value {
     put(Data::Boolean(b != 0), 0)
 }
 /// # Safety
-/// `p` is a borrowed live ABI 2 value or null.
+/// `p` is a borrowed live ABI 3 value or null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_truth(p: *const Value, line: u32) -> u32 {
+pub unsafe extern "C" fn hydrogen_truth(p: *const Value, line: u32) -> u32 {
     match value(p).data {
         Data::Boolean(b) => u32::from(b),
         _ => fail(
@@ -363,21 +363,21 @@ pub unsafe extern "C" fn z_truth(p: *const Value, line: u32) -> u32 {
     }
 }
 /// # Safety
-/// `p` is a borrowed live ABI 2 value or null; op follows the versioned ABI.
+/// `p` is a borrowed live ABI 3 value or null; op follows the versioned ABI.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_unary(op: u32, p: *const Value, line: u32) -> *const Value {
+pub unsafe extern "C" fn hydrogen_unary(op: u32, p: *const Value, line: u32) -> *const Value {
     let v = value(p);
     match op {
         0 => put(Data::Number(-number(v, line)), line),
         1 => put(Data::Number(number(v, line).clone()), line),
-        2 => z_bool(u32::from(unsafe { z_truth(p, line) } == 0)),
+        2 => hydrogen_bool(u32::from(unsafe { hydrogen_truth(p, line) } == 0)),
         _ => fail(line, "invalid unary ABI operation"),
     }
 }
 /// # Safety
-/// `a` and `b` are borrowed live ABI 2 values or null; op follows ABI 2.
+/// `a` and `b` are borrowed live ABI 3 values or null; op follows ABI 3.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_binary(
+pub unsafe extern "C" fn hydrogen_binary(
     op: u32,
     a: *const Value,
     b: *const Value,
@@ -386,7 +386,7 @@ pub unsafe extern "C" fn z_binary(
     let a = value(a);
     let b = value(b);
     if op == 5 || op == 6 {
-        return z_bool(u32::from(if op == 5 { a == b } else { a != b }));
+        return hydrogen_bool(u32::from(if op == 5 { a == b } else { a != b }));
     }
     if op == 0
         && let (Data::Text(x), Data::Text(y)) = (&a.data, &b.data)
@@ -399,7 +399,7 @@ pub unsafe extern "C" fn z_binary(
     let x = number(a, line);
     let y = number(b, line);
     if op >= 7 {
-        return z_bool(u32::from(match op {
+        return hydrogen_bool(u32::from(match op {
             7 => x > y,
             8 => x >= y,
             9 => x < y,
@@ -432,7 +432,7 @@ pub unsafe extern "C" fn z_binary(
 /// # Safety
 /// `items` contains `length` borrowed ABI handles, or is null when length is zero.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_list(
+pub unsafe extern "C" fn hydrogen_list(
     items: *const *const Value,
     length: u64,
     line: u32,
@@ -445,9 +445,9 @@ pub unsafe extern "C" fn z_list(
     put(Data::List(items.iter().map(|p| owned(*p)).collect()), line)
 }
 /// # Safety
-/// Arguments are borrowed ABI 2 values. Returned value is owned.
+/// Arguments are borrowed ABI 3 values. Returned value is owned.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_item(
+pub unsafe extern "C" fn hydrogen_item(
     collection: *const Value,
     i: *const Value,
     line: u32,
@@ -472,9 +472,9 @@ pub unsafe extern "C" fn z_item(
     }
 }
 /// # Safety
-/// Arguments are borrowed ABI 2 values. Returned collection is an owned value copy.
+/// Arguments are borrowed ABI 3 values. Returned collection is an owned value copy.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_set_item(
+pub unsafe extern "C" fn hydrogen_set_item(
     collection: *const Value,
     i: *const Value,
     v: *const Value,
@@ -492,9 +492,9 @@ pub unsafe extern "C" fn z_set_item(
     put(Data::List(copy), line)
 }
 /// # Safety
-/// `p` is a borrowed ABI 2 value.
+/// `p` is a borrowed ABI 3 value.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_print(p: *const Value, line: u32) {
+pub unsafe extern "C" fn hydrogen_print(p: *const Value, line: u32) {
     let mut out = io::stdout().lock();
     if writeln!(out, "{}", render(value(p), false))
         .and_then(|_| out.flush())
@@ -506,7 +506,7 @@ pub unsafe extern "C" fn z_print(p: *const Value, line: u32) {
 /// # Safety
 /// `args` contains `count` borrowed handles, or is null when count is zero.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_builtin(
+pub unsafe extern "C" fn hydrogen_builtin(
     code: u32,
     args: *const *const Value,
     count: u64,
@@ -729,7 +729,7 @@ pub unsafe extern "C" fn z_builtin(
     put(result, line)
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn z_enter(line: u32) {
+pub extern "C" fn hydrogen_enter(line: u32) {
     DEPTH.with(|depth| {
         if depth.get() >= 256 {
             fail(line, "function call nesting exceeds 256");
@@ -738,9 +738,9 @@ pub extern "C" fn z_enter(line: u32) {
     });
 }
 /// # Safety
-/// `p` borrows an ABI 2 iterable. The returned iterator handle is owned.
+/// `p` borrows an ABI 3 iterable. The returned iterator handle is owned.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_iterator(p: *const Value, line: u32) -> *const Value {
+pub unsafe extern "C" fn hydrogen_iterator(p: *const Value, line: u32) -> *const Value {
     let iterator: Box<dyn Iterator<Item = Arc<Value>> + Send> = match &value(p).data {
         Data::List(items) => Box::new(items.clone().into_iter()),
         Data::Text(text) => Box::new(TextIterator {
@@ -760,7 +760,7 @@ pub unsafe extern "C" fn z_iterator(p: *const Value, line: u32) -> *const Value 
 /// # Safety
 /// `p` borrows an iterator; `out` is writable handle storage with no owned prior value.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn z_next(p: *const Value, out: *mut *const Value, line: u32) -> u32 {
+pub unsafe extern "C" fn hydrogen_next(p: *const Value, out: *mut *const Value, line: u32) -> u32 {
     let Data::Iterator(cursor) = &value(p).data else {
         fail(line, "expected an iterator")
     };
@@ -776,11 +776,11 @@ pub unsafe extern "C" fn z_next(p: *const Value, out: *mut *const Value, line: u
     u32::from(present)
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn z_leave() {
+pub extern "C" fn hydrogen_leave() {
     DEPTH.with(|depth| depth.set(depth.get() - 1));
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn z_exit(code: u32) -> ! {
+pub extern "C" fn hydrogen_exit(code: u32) -> ! {
     if LIVE.load(Ordering::Relaxed) != 0 {
         let _ = writeln!(
             io::stderr(),
@@ -803,17 +803,17 @@ mod tests {
     #[test]
     fn primitive_ownership_and_lists() {
         unsafe {
-            let a = z_number(b"17".as_ptr(), 2, 1);
-            let b = z_number(b"5".as_ptr(), 1, 1);
-            let sum = z_binary(0, a, b, 1);
+            let a = hydrogen_number(b"17".as_ptr(), 2, 1);
+            let b = hydrogen_number(b"5".as_ptr(), 1, 1);
+            let sum = hydrogen_binary(0, a, b, 1);
             assert_eq!(render(value(sum), false), "22");
-            let list = z_list([a, b].as_ptr(), 2, 1);
-            let zero = z_number(b"0".as_ptr(), 1, 1);
-            let updated = z_set_item(list, zero, sum, 1);
+            let list = hydrogen_list([a, b].as_ptr(), 2, 1);
+            let zero = hydrogen_number(b"0".as_ptr(), 1, 1);
+            let updated = hydrogen_set_item(list, zero, sum, 1);
             assert_eq!(render(value(list), false), "[17, 5]");
             assert_eq!(render(value(updated), false), "[22, 5]");
             for p in [updated, zero, list, sum, a, b] {
-                z_drop(p);
+                hydrogen_drop(p);
             }
         }
     }

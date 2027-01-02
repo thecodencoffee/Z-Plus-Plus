@@ -1,4 +1,4 @@
-//! Shared Z++ compiler frontend. No process execution or editor dependencies.
+//! Shared Hydrogen compiler frontend. No process execution or editor dependencies.
 #[path = "../runtime/abi.rs"]
 pub mod abi;
 pub mod ast;

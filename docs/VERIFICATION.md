@@ -47,13 +47,13 @@ Release and installed-path checks also passed:
   The first attempt encountered VS Code restarting a locked LSP executable;
   verified restoration and added rename-based replacement with a live-process
   regression test before completing the upgrade.
-- Installed z++ runs main.z (153) and the full review program with no backend
+- Installed hydrogen runs main.z (153) and the full review program with no backend
   environment overrides and only its installation/Windows directories on PATH.
 - VSIX 0.2.0 successfully installed in the user's VS Code.
 - Real VS Code extension host: .z language recognition, missing-period diagnostic
   at UTF-16 column 16, clearing after edit, red icon contribution, and Run Current
   File using installed compiler/LSP with process exit 0. Evidence on this machine:
-  %TEMP%/zpp-editor-8e45e9817e1f4b4c9807528206e852fb/result.json.
+  %TEMP%/hydrogen-editor-8e45e9817e1f4b4c9807528206e852fb/result.json.
 
 The source remains an unsigned alpha. These checks validate concrete local
 execution paths, not every possible program or deployment environment.

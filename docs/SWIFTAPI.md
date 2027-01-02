@@ -1,38 +1,38 @@
-# SwiftAPI for Z++ · experimental
+# SwiftAPI for Hydrogen · experimental
 
-Start from [hello.z](../examples/swiftapi/hello.z). Use an existing Z++ checkout
-with stable Rust. The development driver is named zpp-driver. Installed Windows
-distributions use z++. Use the matching runtime built below. An older DLL
+Start from [hello.z](../examples/swiftapi/hello.z). Use an existing Hydrogen checkout
+with stable Rust. The development driver is named hydrogen. Installed Windows
+distributions use hydrogen. Use the matching runtime built below. An older DLL
 does not contain the versioned SwiftAPI symbols.
 
 ```sh
-cargo build --workspace --locked --features zpp-runtime/sqlite
+cargo build --workspace --locked --features hydrogen-runtime/sqlite
 ```
 
-Use zpp-runtime/swiftapi instead for HTTP and UI without SQLite. Without
+Use hydrogen-runtime/swiftapi instead for HTTP and UI without SQLite. Without
 either feature the runtime omits the web stack. Cargo still builds the
 compiler's project checks. On Windows x64 use a Visual Studio developer
-shell with ZPP_CLANG pointing to clang.exe as in docs/BUILDING.md. On Linux
+shell with HYDROGEN_CLANG pointing to clang.exe as in docs/BUILDING.md. On Linux
 x86-64 opt into the experimental development linker with cc on PATH and
 
 ```sh
 rustup component add llvm-tools-preview
-export ZPP_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
+export HYDROGEN_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
 ```
 
 Run from a writable directory. The listener example uses two ports.
 
 ```sh
-target/debug/zpp-driver new demo --template swiftapi
-target/debug/zpp-driver check demo/main.z
-target/debug/zpp-driver demo/main.z
+target/debug/hydrogen new demo --template swiftapi
+target/debug/hydrogen check demo/main.z
+target/debug/hydrogen demo/main.z
 ```
 
 Open /docs on the printed loopback address. Send requests from the explorer,
 read /redoc for a simple reference or fetch /openapi.json. Stop with Ctrl+C.
 Use build demo/main.z -o server.exe to keep an executable. Windows builds
-stage zpp_runtime.dll with the executable. The Linux development link embeds
-the absolute runtime directory and requires libzpp_runtime.so there.
+stage hydrogen_runtime.dll with the executable. The Linux development link embeds
+the absolute runtime directory and requires libhydrogen_runtime.so there.
 Pages, styles and browser scripts are embedded in the runtime.
 
 ## Examples
@@ -84,7 +84,7 @@ a function that constructs a route to one of its local handlers.
   cookies, body and state with ordinary field expressions. Header keys are lowercase.
   Query values are text unless Endpoint declares a query model. Use `call lookup from web with field query of request, "page", "1"`
   for potentially absent fields. Empty strings stay empty. Direct reads of
-  missing fields are fatal in ABI 2. Use lookup for untrusted optional input.
+  missing fields are fatal in ABI 3. Use lookup for untrusted optional input.
 - A body prototype is a sample, not a default. Text, Boolean, integral
   numbers, fractional numbers, nested records and one-element lists describe
   the expected shape. Unwrapped properties are required. Extra properties fail.
@@ -112,7 +112,7 @@ a function that constructs a route to one of its local handlers.
   conventions demonstrated in tasks.z. The list loads in the browser.
   Only interactive pages include hydration scripts. Counters are page-local.
   A form submission updates the affected row after the server confirms it.
-- X-Request-Id and Server-Timing are generated per response. Set ZPP_SWIFT_LOG
+- X-Request-Id and Server-Timing are generated per response. Set HYDROGEN_SWIFT_LOG
   to enable JSON request summaries on stderr. Across one server or cluster, up to 32 requests enter
   extraction and dispatch. Four callbacks or native polls can run concurrently
   on Tokio blocking workers. At most three synchronous incoming stream handlers
@@ -136,13 +136,13 @@ projects and disposable databases when testing. Only check is compile-only.
 
 | Command | Behavior |
 | --- | --- |
-| `z++ run` | Run the entry point |
-| `z++ dev` | Watch .z file timestamps under the entry directory. Rebuild before replacing the current server |
-| `z++ test` | Start on an ephemeral loopback port and check GET paths, status and optional text in tests.json next to the source |
-| `z++ client-types` | Print TypeScript declarations for the generated ES module |
-| `z++ client` | Print a JavaScript module generated from the running server contract |
-| `z++ docs` | Print the server's OpenAPI document as JSON |
-| `z++ export` | Print HTML from GET /. Live collections, forms and event endpoints are excluded. Linked pages and backend routes are separate |
+| `hydrogen run` | Run the entry point |
+| `hydrogen dev` | Watch .z file timestamps under the entry directory. Rebuild before replacing the current server |
+| `hydrogen test` | Start on an ephemeral loopback port and check GET paths, status and optional text in tests.json next to the source |
+| `hydrogen client-types` | Print TypeScript declarations for the generated ES module |
+| `hydrogen client` | Print a JavaScript module generated from the running server contract |
+| `hydrogen docs` | Print the server's OpenAPI document as JSON |
+| `hydrogen export` | Print HTML from GET /. Live collections, forms and event endpoints are excluded. Linked pages and backend routes are separate |
 
 Dev skips hidden directories, target, node_modules and symlinks. A build
 error leaves the old process running. A failed launch after a successful build
@@ -151,7 +151,7 @@ supervisor allows five seconds before forcibly stopping its child.
 
 ## Generated HTTP client
 
-Run `z++ client examples/swiftapi/contracts.z > client.mjs` to build the
+Run `hydrogen client examples/swiftapi/contracts.z > client.mjs` to build the
 application and retrieve its effective OpenAPI document. Generation executes
 startup hooks. Use a trusted project. The generated ES module exports the
 contract, createClient and SwiftAPIError. It requires a browser or a Node
@@ -180,7 +180,7 @@ For MultipartStream, use a record of named string, Blob or Uint8Array
 parts. The client checks the UTF-8 or binary byte count against the
 declared part and total limits. The server also counts multipart framing.
 Null optional form fields are omitted from multipart and URL-encoded bodies.
-Run `z++ client-types examples/swiftapi/contracts.z > client.d.mts` next to
+Run `hydrogen client-types examples/swiftapi/contracts.z > client.d.mts` next to
 client.mjs for TypeScript overloads. The declarations describe methods,
 path and query parameters, required bodies, media types and known outputs.
 Dynamic responses are typed as unknown.
@@ -215,8 +215,8 @@ the fields in the listed order.
 | Stream | Content type and producer callback. A zero-based index requests each nonempty text or BinaryChunk value up to 16 MiB. Return nothing for EOF |
 | BinaryChunk | Base64 text for one binary stream chunk. The runtime decodes it before sending bytes |
 | OnStream | Route or group and callback receiving complete, cancelled or error. Tracks the producer lifecycle, without confirming remote receipt |
-| Asset | Filename under ZPP_SWIFT_ASSETS. Inline CSS, PNG, JPEG, WebP, AVIF, GIF, ICO or WOFF, WOFF2 and TTF. Shared cache lifetime is one hour |
-| Download | Single filename under ZPP_SWIFT_ASSETS. Streams a regular file as an attachment |
+| Asset | Filename under HYDROGEN_SWIFT_ASSETS. Inline CSS, PNG, JPEG, WebP, AVIF, GIF, ICO or WOFF, WOFF2 and TTF. Shared cache lifetime is one hour |
+| Download | Single filename under HYDROGEN_SWIFT_ASSETS. Streams a regular file as an attachment |
 
 Query and form fields convert according to the declared scalar type. JSON
 values use strict types unless a field opts into Coerce. Unknown fields fail validation. Optional query fields
@@ -227,14 +227,14 @@ HEAD because the browser fetch API cannot send those bodies.
 
 ## Incoming request streams
 
-[incoming_stream.z](../examples/swiftapi/incoming_stream.z) is a compiled Z++
+[incoming_stream.z](../examples/swiftapi/incoming_stream.z) is a compiled Hydrogen
 byte-count and checksum application. Declare `new IncomingStream from web with
 chunkBytes, totalBytes` as the fourth argument to `call route from web`. The
 handler receives the stream at `field body of request`. This is exclusive of
 JSON, form and upload extraction for that route. Existing buffered routes keep
-their previous extraction behavior and `ZPP_SWIFT_BODY_BYTES` limit.
+their previous extraction behavior and `HYDROGEN_SWIFT_BODY_BYTES` limit.
 
-`call readChunk from web with stream` returns a Z++ result. A successful
+`call readChunk from web with stream` returns a Hydrogen result. A successful
 result contains opaque bytes or `nothing` at normal end of body. A failed
 result contains an error whose message identifies interruption, timeout or
 size failure. `call byteLength from web with bytes` and `call byteAt from web
@@ -242,7 +242,7 @@ with bytes, index` also return results. Byte indexes start at zero and return
 integers from 0 to 255. `call cancelStream from web with stream` aborts the
 producer and returns success. Check results with `succeeded` before `unwrap`.
 No implicit UTF-8 conversion occurs. Bytes have value equality and are
-released through ordinary Z++ value ownership.
+released through ordinary Hydrogen value ownership.
 
 `call decodeUtf8 from web with bytes` returns a result containing strict UTF-8
 text and leaves the bytes usable. `call readTextChunk from web with stream`
@@ -250,12 +250,12 @@ returns nonempty text, `nothing` at clean EOF or a `STREAM` error. It carries
 up to three bytes across reads to complete a scalar. Both preserve a leading
 BOM and embedded zero. Malformed or incomplete UTF-8 fails. The first read
 selects binary or text mode for the handle. Mixing modes fails without consuming
-input. These operations use `z_swift_input_v2`.
+input. These operations use `hydrogen_swift_input_v2`.
 
-The additive `z_swift_input_v1` native symbol borrows its arguments and returns
+The additive `hydrogen_swift_input_v1` native symbol borrows its arguments and returns
 one owned runtime value. The stream handle retains a one-slot channel and its
 body producer. The producer splits received data into chunks no larger than
-`chunkBytes`, up to 16 KiB. A blocked Z++ read runs on a blocking
+`chunkBytes`, up to 16 KiB. A blocked Hydrogen read runs on a blocking
 callback worker; the Tokio network thread stays available. The producer waits
 when the channel is full. The declared total limit may be up to 1 GiB. A 15
 second interval waiting for body data fails the stream. A separate 60 second
@@ -376,14 +376,14 @@ general exception mechanism.
 
 | Variable | Effect |
 | --- | --- |
-| ZPP_SWIFT_PORT | Override the declared port, including zero for an ephemeral port |
-| ZPP_SWIFT_REQUEST_SECONDS | Admission through response construction, 1–3600 seconds, default 90. A queued or running request can return 504. Buffered extraction deadlines return 408 |
-| ZPP_SWIFT_DRAIN_SECONDS | Network drain deadline from 1 to 3600 seconds. Native workers still join before cleanup |
-| ZPP_SWIFT_BODY_BYTES | Body limit from 1 byte to 16 MiB |
-| ZPP_SWIFT_ORIGIN | Allow a single HTTP or HTTPS browser origin |
-| ZPP_SWIFT_GZIP | Presence enables negotiated gzip compression |
-| ZPP_SWIFT_LOG | Presence enables JSON method, status, timing and request ID logs |
-| ZPP_SWIFT_ASSETS | Trusted directory of regular files for Asset and Download responses |
+| HYDROGEN_SWIFT_PORT | Override the declared port, including zero for an ephemeral port |
+| HYDROGEN_SWIFT_REQUEST_SECONDS | Admission through response construction, 1–3600 seconds, default 90. A queued or running request can return 504. Buffered extraction deadlines return 408 |
+| HYDROGEN_SWIFT_DRAIN_SECONDS | Network drain deadline from 1 to 3600 seconds. Native workers still join before cleanup |
+| HYDROGEN_SWIFT_BODY_BYTES | Body limit from 1 byte to 16 MiB |
+| HYDROGEN_SWIFT_ORIGIN | Allow a single HTTP or HTTPS browser origin |
+| HYDROGEN_SWIFT_GZIP | Presence enables negotiated gzip compression |
+| HYDROGEN_SWIFT_LOG | Presence enables JSON method, status, timing and request ID logs |
+| HYDROGEN_SWIFT_ASSETS | Trusted directory of regular files for Asset and Download responses |
 
 The server buffers binary data up to the smaller of the route and application
 limits. Base64 expands its size. Treat upload metadata as untrusted. The
@@ -523,8 +523,8 @@ filters by title, stock and availability and projects an optional category.
 For local PostgreSQL build with the optional feature.
 
 ```sh
-cargo build --workspace --locked --features zpp-runtime/postgres
-export ZPP_SWIFT_POSTGRES="host=/var/run/postgresql dbname=swiftapp"
+cargo build --workspace --locked --features hydrogen-runtime/postgres
+export HYDROGEN_SWIFT_POSTGRES="host=/var/run/postgresql dbname=swiftapp"
 ```
 
 Use a database you control. In products.z replace "products.db" with
@@ -573,8 +573,8 @@ Image takes a local path and alternative text. Serve these files from
 explicit routes using Asset. Assets are never directory listings.
 
 ```sh
-export ZPP_SWIFT_ASSETS="$PWD/examples/swiftapi/assets"
-target/debug/zpp-driver export-site examples/swiftapi/site.z examples/swiftapi/paths.json public
+export HYDROGEN_SWIFT_ASSETS="$PWD/examples/swiftapi/assets"
+target/debug/hydrogen export-site examples/swiftapi/site.z examples/swiftapi/paths.json public
 ```
 
 The output directory must be new. The JSON manifest lists every local GET
@@ -656,7 +656,7 @@ The shared example requires one existing record and a fixed value shape.
 ## Relocatable application bundles
 
 ```sh
-target/debug/zpp-driver bundle examples/swiftapi/site.z site-bundle examples/swiftapi/assets
+target/debug/hydrogen bundle examples/swiftapi/site.z site-bundle examples/swiftapi/assets
 ```
 
 Choose a new directory. The bundle contains app on Linux or app.exe on
@@ -666,6 +666,6 @@ are copied. Include only public files and distribute the complete folder.
 Linux bundles use the executable directory as their runtime library path.
 Ordinary Linux build outputs retain their development runtime path. Asset
 and Download read from the assets folder beside the executable when
-ZPP_SWIFT_ASSETS is unset. The environment setting takes precedence.
+HYDROGEN_SWIFT_ASSETS is unset. The environment setting takes precedence.
 Databases and other state are not copied. The target machine still needs
 a compatible operating system, architecture and system libraries.

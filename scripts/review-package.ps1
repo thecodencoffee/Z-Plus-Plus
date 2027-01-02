@@ -1,4 +1,4 @@
-param([string]$Output=(Join-Path (Split-Path $PSScriptRoot -Parent) 'dist\Z++-0.2-source-review.zip'))
+param([string]$Output=(Join-Path (Split-Path $PSScriptRoot -Parent) 'dist\Hydrogen-0.2-source-review.zip'))
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if (Test-Path -LiteralPath $Output) {throw 'Choose a fresh archive output path'}

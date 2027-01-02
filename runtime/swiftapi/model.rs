@@ -1,4 +1,4 @@
-//! Strict request schemas derived from ordinary Z++ record prototypes.
+//! Strict request schemas derived from ordinary Hydrogen record prototypes.
 use super::*;
 use serde_json::{Value as Json, json};
 
@@ -411,7 +411,7 @@ fn download(v: &Value, inline: bool) -> Response {
     {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let Some(dir) = std::env::var_os("ZPP_SWIFT_ASSETS")
+    let Some(dir) = std::env::var_os("HYDROGEN_SWIFT_ASSETS")
         .map(std::path::PathBuf::from)
         .or_else(|| {
             let exe = std::env::current_exe().ok()?;

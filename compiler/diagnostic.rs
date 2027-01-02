@@ -37,6 +37,6 @@ impl Diagnostic {
     pub fn json(&self, source: &SourceFile) -> serde_json::Value {
         let (line, character) = source.utf16_position(self.span.start);
         let (el, ec) = source.utf16_position(self.span.end);
-        serde_json::json!({"range":{"start":{"line":line,"character":character},"end":{"line":el,"character":ec}},"severity":1,"code":self.code,"source":"Z++","message":self.message})
+        serde_json::json!({"range":{"start":{"line":line,"character":character},"end":{"line":el,"character":ec}},"severity":1,"code":self.code,"source":"Hydrogen","message":self.message})
     }
 }

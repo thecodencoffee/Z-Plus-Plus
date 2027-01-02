@@ -1,16 +1,16 @@
 # CLI
 
 ```powershell
-z++ main.z
-z++ check main.z
-z++ check main.z --json
-z++ build main.z -o application.exe
-z++ dump tokens main.z
-z++ dump ast main.z
-z++ dump hir main.z
-z++ dump ir main.z
-z++ dump llvm main.z
-z++ --version
+hydrogen main.z
+hydrogen check main.z
+hydrogen check main.z --json
+hydrogen build main.z -o application.exe
+hydrogen dump tokens main.z
+hydrogen dump ast main.z
+hydrogen dump hir main.z
+hydrogen dump ir main.z
+hydrogen dump llvm main.z
+hydrogen --version
 ```
 
 Run compiles and links the complete project into a temporary native application,
@@ -18,7 +18,7 @@ then executes it with inherited console input/output and working directory.
 Relative imports resolve against the importing source file. Runtime file paths
 resolve against the process working directory. Check never executes source.
 
-Build creates a new executable and places `zpp_runtime.dll` beside it. Existing
+Build creates a new executable and places `hydrogen_runtime.dll` beside it. Existing
 executables are not overwritten. A different runtime DLL at the destination
 causes an error. Distribute both files. Programs currently read stdin; arbitrary
 command-line arguments to the .z program are not implemented.

@@ -1,4 +1,4 @@
-param([string]$InstallPath=(Join-Path $env:LOCALAPPDATA 'Programs\Z++'))
+param([string]$InstallPath=(Join-Path $env:LOCALAPPDATA 'Programs\Hydrogen'))
 $ErrorActionPreference='Stop'
 $InstallPath=[IO.Path]::GetFullPath($InstallPath).TrimEnd('\')
 $statePath=Join-Path $InstallPath 'install-state.json'
@@ -70,4 +70,4 @@ try {
     if ($restoreErrors.Count) {throw ($originalError.Exception.Message+'; rollback errors: '+($restoreErrors -join '; '))}
     throw $originalError
 }
-Write-Output "Upgraded Z++ at $InstallPath. Prior files retained at $backup. Reload VS Code to load the updated language server."
+Write-Output "Upgraded Hydrogen at $InstallPath. Prior files retained at $backup. Reload VS Code to load the updated language server."

@@ -5,10 +5,10 @@ const { once } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"zpp-client-"));
-const driver = path.resolve("target/debug/zpp-driver");
+const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"hydrogen-client-"));
+const driver = path.resolve("target/debug/hydrogen");
 const source = path.join(tmp,"main.z");
-const env = {...process.env, ZPP_SWIFT_PORT:"0"};
+const env = {...process.env, HYDROGEN_SWIFT_PORT:"0"};
 
 async function generate(name) {
   const module = path.join(tmp,name+".mjs");

@@ -14,7 +14,7 @@ if ($state.addedPath) {
 }
 if ($state.registered) {
     $classes='HKCU:\Software\Classes';$progid=$state.progid
-    if ($progid -ne 'ZPlusPlus.Source.Alpha') {throw 'Unexpected registry ownership'}
+    if ($progid -ne 'Hydrogen.Source.Alpha') {throw 'Unexpected registry ownership'}
     $icon="$classes\$progid\DefaultIcon"
     if ((Test-Path $icon) -and (Get-Item $icon).GetValue('').Contains($target)) {
         Remove-Item "$classes\$progid" -Recurse
@@ -33,4 +33,4 @@ foreach ($entry in $manifest) {
     if ((Test-Path -LiteralPath $file -PathType Leaf) -and (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -eq $entry.sha256) { Remove-Item -LiteralPath $file }
 }
 Remove-Item -LiteralPath (Join-Path $target 'checksums.json'),(Join-Path $target 'install-state.json')
-Write-Output 'Removed managed Z++ files and registrations. Modified files and user projects were retained; empty directories may remain.'
+Write-Output 'Removed managed Hydrogen files and registrations. Modified files and user projects were retained; empty directories may remain.'

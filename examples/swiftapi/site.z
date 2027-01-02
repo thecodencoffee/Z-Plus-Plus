@@ -3,13 +3,13 @@ Use "std:SwiftUI" as ui.
 
 Function overview using request.
     Let style be new Stylesheet from ui with "/theme.css".
-    Let about be new Link from ui with "About Z++", "/about/".
+    Let about be new Link from ui with "About Hydrogen", "/about/".
     Return new Page from ui with "Native websites", (list of style, about).
 End function.
 Function about using request.
-    Let description be new Text from ui with "This page was rendered by a compiled Z++ program.".
+    Let description be new Text from ui with "This page was rendered by a compiled Hydrogen program.".
     Let home be new Link from ui with "Back home", "/".
-    Return new Page from ui with "About Z++", (list of description, home).
+    Return new Page from ui with "About Hydrogen", (list of description, home).
 End function.
 Function stylesheet using request.
     Return new Asset from web with "theme.css".

@@ -9,7 +9,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Subsystem | Current implementation and source | Missing acceptance conditions | State |
 | --- | --- | --- | --- |
 | Compiler and routes | `compiler/swift/graph.rs` and `compiler/swift/graph/effects.rs` evaluate resolved calls and registration summaries. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Broader conditional proofs, data-dependent loops and dynamic route effects. Runtime validation remains required for dynamic paths. | Partial |
-| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Z++ test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `z_swift_input_v2`. | Broader resource-pressure verification. | Partial |
+| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Hydrogen test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `hydrogen_swift_input_v2`. | Broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed CPU and database workloads and Windows ABI verification. | Partial |
 | Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Migrations beyond additive nullable columns on both backends, SQLite failure recovery and complete transaction lifetimes. | Partial |
@@ -31,12 +31,12 @@ runtime value ABI. It does not change existing route or callback signatures.
 
 ## Verification and continuation
 
-The focused native Z++ tests compile an application, execute it and check
+The focused native Hydrogen tests compile an application, execute it and check
 startup rollback or an HTTP 503. Rust unit tests check partial service
 initialization cleanup. `cargo fmt --check`, all-feature Clippy with
 `-D warnings`, and `cargo test --locked --workspace --all-features` passed.
-The latter skips native tests by design. With `ZPP_LLC` set to the installed
-LLVM tool, `cargo test --locked --workspace --features zpp-runtime/sqlite
+The latter skips native tests by design. With `HYDROGEN_LLC` set to the installed
+LLVM tool, `cargo test --locked --workspace --features hydrogen-runtime/sqlite
 --test swiftapi_native -- --ignored --test-threads=1` passed all eight native
 tests, including single-listener and multi-listener startup rollback and
 request dependency failure. Windows execution has not occurred in this
@@ -45,7 +45,7 @@ session.
 The previously recorded request-stream operation was implemented in `runtime/swiftapi/input.rs`,
 `runtime/swiftapi/request.rs`, `compiler/semantic.rs`, and `compiler/codegen.rs`,
 with `examples/swiftapi/incoming_stream.z` and a native HTTP test. The test
-uses a paused client and observes compiled Z++ process a chunk before the
+uses a paused client and observes compiled Hydrogen process a chunk before the
 client sends the rest. It also covers binary data, chunked transfer encoding,
 empty input, size rejection, and premature disconnect. The stream has a
 one-slot queue and 16 KiB maximum application chunk. Transport framing can
@@ -55,8 +55,8 @@ For this change, `cargo fmt --check`,
 `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`,
 and `cargo test --locked --workspace --all-features` passed. After building
 the SQLite-enabled runtime, all nine native SwiftAPI tests passed with
-`ZPP_LLC` set to the installed LLVM tool and
-`cargo test --locked --workspace --features zpp-runtime/sqlite --test
+`HYDROGEN_LLC` set to the installed LLVM tool and
+`cargo test --locked --workspace --features hydrogen-runtime/sqlite --test
 swiftapi_native -- --ignored --test-threads=1`. These are Linux results.
 Windows acceptance and allocation-pressure measurement were not performed.
 
@@ -164,7 +164,7 @@ encoding, response decoding, cancellation and deadlines. Server-only
 predicates and dynamically shaped responses remain runtime decisions.
 The module uses JavaScript safe integers and buffers responses.
 
-With the SQLite runtime and ZPP_LLC configured, `node scripts/swiftapi-client.cjs`
+With the SQLite runtime and HYDROGEN_LLC configured, `node scripts/swiftapi-client.cjs`
 passed on Linux with Node 24. It exercised contracts.z, renamed the search
 route in a temporary copy and regenerated the client, then tested the new
 route against the recompiled server. It also tested catalog.z typed paths.
@@ -222,14 +222,14 @@ The PostgreSQL worker now executes the shared query plan against the
 collection's validated JSONB schema. Its parameters include the collection,
 typed filter operands, limit and offset. It returns native Row values.
 The Linux PostgreSQL 17.12 run used a temporary private Unix socket and
-the existing persistent_products native test with ZPP_TEST_POSTGRES=1.
+the existing persistent_products native test with HYDROGEN_TEST_POSTGRES=1.
 The test also compiled postgres_query.z and checked typed filters, sorting,
 a two-row limit, nullable output and SQL-like text. PostgreSQL joins and
 nested document queries remain open.
 
 ## Request deadlines
 
-ZPP_SWIFT_REQUEST_SECONDS controls time from admission through response
+HYDROGEN_SWIFT_REQUEST_SECONDS controls time from admission through response
 construction. Pending jobs are aborted on timeout or future destruction.
 Running native work holds its permits until it finishes. Shutdown also
 interrupts buffered extraction. The native deadline regression sets one
@@ -329,9 +329,9 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace
 cargo test --locked --workspace --all-features
-cargo build --locked --workspace --features zpp-runtime/sqlite
-ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features zpp-runtime/sqlite --test swiftapi_native -- --ignored --test-threads=1
-ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features zpp-runtime/sqlite -- --ignored --test-threads=1
+cargo build --locked --workspace --features hydrogen-runtime/sqlite
+HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features hydrogen-runtime/sqlite --test swiftapi_native -- --ignored --test-threads=1
+HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features hydrogen-runtime/sqlite -- --ignored --test-threads=1
 ```
 
 ## PostgreSQL connection recovery
@@ -373,13 +373,13 @@ The native relational_storage test used PostgreSQL 17.12 to verify referenced
 row rejection, reopen, nullable reverse joins and a two-step query after
 concurrent inserts. PostgreSQL sequences can advance on rejected inserts.
 The test follows the returned ID and retains its exact SQLite ID check.
-The PostgreSQL checks use the following commands with ZPP_SWIFT_POSTGRES
+The PostgreSQL checks use the following commands with HYDROGEN_SWIFT_POSTGRES
 set to the private Unix socket configuration.
 
 ```text
-cargo build --locked --workspace --features zpp-runtime/postgres
-ZPP_TEST_POSTGRES=1 ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native persistent_products -- --ignored
-ZPP_TEST_POSTGRES=1 ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native relational_storage -- --ignored
+cargo build --locked --workspace --features hydrogen-runtime/postgres
+HYDROGEN_TEST_POSTGRES=1 HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native persistent_products -- --ignored
+HYDROGEN_TEST_POSTGRES=1 HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native relational_storage -- --ignored
 ```
 
 ## Conditional signals and nested edits
@@ -421,7 +421,7 @@ become available. File events clear the cache. Analysis is synchronous.
 
 The Linux checks listed above passed with 54 default tests, 78 all-feature
 tests and 33 separately executed ignored tests. The focused command
-`cargo test --locked --test lsp --bin zpp-lsp` passed six tests covering
+`cargo test --locked --test lsp --bin hydrogen-lsp` passed six tests covering
 diagnostics, UTF-16 boundaries, stale versions, unsaved imports and symbol
 resolution. The VS Code Linux extension host ran editor/vscode/test with
 the debug binaries and cleared the diagnostic before saving. References,
@@ -445,8 +445,8 @@ Both produced the same output, history contained versions one and two,
 and adding an unexpected index caused the next open to fail.
 
 ```sh
-ZPP_LLC=/usr/lib/llvm/22/bin/llc bash scripts/swiftapi-postgres.sh
-ZPP_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
+HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc bash scripts/swiftapi-postgres.sh
+HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
 ```
 
 The Linux workspace gates above passed with 54 default and 78 all-feature
@@ -472,8 +472,8 @@ also races final-byte delivery with disconnect 24 times per run and
 checks one release per request.
 
 ```sh
-ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native mixed_input -- --ignored
-ZPP_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native async_input -- --ignored
+HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native mixed_input -- --ignored
+HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native async_input -- --ignored
 ```
 
 ## Client contracts and Linux verification
@@ -491,8 +491,8 @@ rejected the changed output and the regenerated client accepted it.
 TypeScript 6.0.3 passed strict checks against the generated declarations.
 
 ```sh
-ZPP_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
-ZPP_LLC=/usr/lib/llvm/22/bin/llc CHROMIUM=/path/to/chromium bash scripts/swiftapi-verify.sh
+HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
+HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc CHROMIUM=/path/to/chromium bash scripts/swiftapi-verify.sh
 ```
 
 The full Linux script passed with Playwright 1.60.0, Chromium, uvx and
@@ -540,7 +540,7 @@ the event through the same ordered pipe as binary input. The test receives
 the five bytes first and the deadline error on its next read. Explicit
 cancellation still aborts delivery.
 
-`cargo test --locked -p zpp-runtime --features swiftapi multipart`
+`cargo test --locked -p hydrogen-runtime --features swiftapi multipart`
 passed three tests. The Linux gates passed with 55 default tests,
 80 all-feature tests and 34 separately run tests including 19 native
 SwiftAPI tests. Both strict Clippy checks and formatting passed.

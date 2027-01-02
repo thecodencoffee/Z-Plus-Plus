@@ -15,7 +15,7 @@ the earlier unapproved proposals. Accepted semantics live in accepted/language.m
 | Modules | Relative .z imports, aliases, explicit exports, cycle detection, once-only initialization |
 | User types | Named records, constructor arity, field access/replacement, nominal identity |
 | Error handling | Explicit result/error values, propagation through returns, recoverable file/conversion APIs |
-| Native execution | Windows x86-64 executable plus native ABI 2 runtime DLL |
+| Native execution | Windows x86-64 executable plus native ABI 3 runtime DLL |
 | Tooling | CLI check/build/dumps, shared project diagnostics LSP, VS Code highlighting/run command |
 | Compatibility | Original exact affine inequality subset, frozen |
 

@@ -1,6 +1,6 @@
-# Native runtime ABI 2
+# Native runtime ABI 3
 
-Native programs call the Rust-built `zpp_runtime.dll`. `runtime/declarations.ll`
+Native programs call the Rust-built `hydrogen_runtime.dll`. `runtime/declarations.ll`
 declares the C ABI used by LLVM; `runtime/abi.rs` defines stable primitive IDs.
 ABI 1 files are historical and are not used by the current backend.
 

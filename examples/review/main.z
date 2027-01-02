@@ -1,4 +1,4 @@
-# Z++ review program: graph search, scheduling, records, results, recursion, files.
+# Hydrogen review program: graph search, scheduling, records, results, recursion, files.
 Use "algorithms.z" as algorithms.
 
 Function showRoute using result.
@@ -57,10 +57,10 @@ If call succeeded with capacityResult.
     Print "Late jobs: " + (call text with (field late of schedule)).
     Print "Weighted delay: " + (call text with (field weightedDelay of schedule)).
     Let report be "capacity=" + (call text with capacity) + "\nelapsed=" + (call text with (field elapsed of schedule)) + "\n".
-    Let written be call writeResult with "zpp-review-report.txt", report.
+    Let written be call writeResult with "hydrogen-review-report.txt", report.
     If call succeeded with written.
-        Print "Saved zpp-review-report.txt".
-        Print call unwrap with (call readResult with "zpp-review-report.txt").
+        Print "Saved hydrogen-review-report.txt".
+        Print call unwrap with (call readResult with "hydrogen-review-report.txt").
     Else.
         Print call errorMessage with (call unwrap with written).
     End if.

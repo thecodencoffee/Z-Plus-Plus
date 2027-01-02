@@ -18,7 +18,7 @@ jobs:
       - name: Native backend acceptance
         shell: pwsh
         run: |
-          $env:ZPP_CLANG = (Get-Command clang.exe).Source
+          $env:HYDROGEN_CLANG = (Get-Command clang.exe).Source
           ./scripts/acceptance.ps1
       - uses: actions/setup-node@v4
         with:

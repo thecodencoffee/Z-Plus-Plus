@@ -1,4 +1,4 @@
-# Z++ English computation core — 0.2 alpha
+# Hydrogen English computation core — 0.2 alpha
 
 Authority: the owner's general-purpose directive of 2026-09-11. Implement
 user-written programs using English constructs and mathematical expressions.

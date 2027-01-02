@@ -11,12 +11,12 @@ return routes, assemble application lists and construct response records.
 
 Resolve callbacks to numbered functions in HIR. Carry the target through
 ownership IR Call, whose arguments are dropped after the call. LLVM passes
-the function address directly. Add v1 C symbols alongside ABI 2 without
+the function address directly. Add v1 C symbols alongside ABI 3 without
 renumbering builtins. Keep application lists and route descriptors in opaque
 Arc values. Requests are borrowed for one synchronous call, compiled function
 entry retains parameters and return transfers one reference to the bridge.
 Never pass Rust containers by value across the ABI. Null means nothing.
-Keep exact arithmetic inside Z++, with an explicit JSON conversion boundary.
+Keep exact arithmetic inside Hydrogen, with an explicit JSON conversion boundary.
 
 Use an optional runtime feature. Axum 0.8 groups Hyper HTTP and Tower
 services with routing and extraction. Tokio 1 supports Windows and Linux
@@ -42,16 +42,16 @@ The virtual std:SwiftAPI and std:SwiftUI imports resolve qualified operations
 and nominal structures without adding reserved words. The semantic call
 targets Route, Callback, Serve, Lookup and Store travel through ordinary IR Call nodes.
 Only modules using the optional calls emit their external declarations.
-All v1 operations use the ABI 2 ownership rule. Each except callback takes a final u32 source line.
+All v1 operations use the ABI 3 ownership rule. Each except callback takes a final u32 source line.
 Each returns one owned opaque value or null.
 
 | Symbol | Borrowed arguments before line |
 | --- | --- |
-| z_swift_callback_v1 | unary C function pointer only |
-| z_swift_route_v1 | method, path, C callback address, optional prototype |
-| z_swift_serve_v1 | route list, Application or Cluster, port, optional shared state |
-| z_swift_lookup_v1 | record, field name, fallback |
-| z_swift_store_v1 | StoreOp u32 followed by three handles with unused slots null |
+| hydrogen_swift_callback_v1 | unary C function pointer only |
+| hydrogen_swift_route_v1 | method, path, C callback address, optional prototype |
+| hydrogen_swift_serve_v1 | route list, Application or Cluster, port, optional shared state |
+| hydrogen_swift_lookup_v1 | record, field name, fallback |
+| hydrogen_swift_store_v1 | StoreOp u32 followed by three handles with unused slots null |
 
 Only the compiler creates callback addresses. Each callback accepts one
 borrowed request pointer and returns one owned pointer. The route retains its
@@ -112,7 +112,7 @@ shares external effects and fatal ABI errors.
 Network futures can be cancelled independently. Shutdown joins blocking work
 before releasing application dependencies in reverse listener order.
 
-input.rs uses the additive z_swift_input_v1 ABI and a one-slot channel.
+input.rs uses the additive hydrogen_swift_input_v1 ABI and a one-slot channel.
 multipart.rs uses bounded header parsing and verifies delimiter suffixes
 before extracting each field. It creates no temporary files.
 stream.rs uses futures-util (MIT or Apache-2.0) to request the next chunk
@@ -131,4 +131,4 @@ in the compiler and runtime. forms.rs and reactive.rs produce escaped markup
 and attach their respective browser scripts only when used. Graph operands
 refer to earlier definitions so evaluation order is explicit and acyclic.
 The browser updates only affected bindings. Server events use ordinary HTTP
-routes with separate Z++ body and response validation.
+routes with separate Hydrogen body and response validation.

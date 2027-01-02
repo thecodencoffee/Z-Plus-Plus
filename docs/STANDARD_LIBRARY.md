@@ -1,4 +1,4 @@
-# Standard library, ABI 2
+# Standard library, ABI 3
 
 Use `call name with argument, argument` in an expression or `Call name ... .`
 as a statement. Parenthesize nested calls and list/record constructors.
@@ -47,4 +47,4 @@ End if.
 List and record updates replace a binding with a modified copy; other values
 stay unchanged. Text indexing and iteration operate on Unicode scalar values,
 not grapheme clusters. Runtime primitives implement values and OS operations;
-sorting, graph search, scheduling, and other algorithms belong in Z++ libraries.
+sorting, graph search, scheduling, and other algorithms belong in Hydrogen libraries.

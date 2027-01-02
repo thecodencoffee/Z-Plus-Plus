@@ -1,9 +1,9 @@
-use std::{fs, process::Command};
-use zpp::{
+use hydrogen::{
     codegen::{Backend, WindowsLlvm},
     project::compile,
     source::SourceFile,
 };
+use std::{fs, process::Command};
 const HELLO: &str = include_str!("../examples/swiftapi/hello.z");
 
 #[test]
@@ -12,10 +12,11 @@ fn callback_is_resolved_before_execution() {
     let ir = project.compilation.unwrap().ir;
     let llvm = WindowsLlvm.emit(&ir);
     assert!(
-        llvm.lines()
-            .any(|l| l.contains("call ptr @z_swift_route_v1") && l.contains("ptr @function1"))
+        llvm.lines().any(
+            |l| l.contains("call ptr @hydrogen_swift_route_v1") && l.contains("ptr @function1")
+        )
     );
-    assert!(llvm.contains("call ptr @z_swift_serve_v1"));
+    assert!(llvm.contains("call ptr @hydrogen_swift_serve_v1"));
     for (old, new, code) in [
         ("\"GET\"", "\"MISSING\"", "Z2201"),
         ("\"/\"", "\"/{id}/{id}\"", "Z2202"),
@@ -34,12 +35,12 @@ fn callback_is_resolved_before_execution() {
 fn scaffold_is_valid_and_never_overwrites() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("demo");
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_zpp-driver"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_hydrogen"));
     cmd.arg("new").arg(&dir).args(["--template", "swiftapi"]);
     assert!(cmd.status().unwrap().success());
     let path = dir.join("main.z");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("check")
             .arg(&path)
             .status()

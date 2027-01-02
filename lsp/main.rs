@@ -1,13 +1,13 @@
 //! Minimal LSP 3.17 transport: incremental document synchronization and shared frontend diagnostics.
 mod swift;
 mod symbols;
+use hydrogen::source::{MAX_SOURCE_BYTES, SourceFile};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
 };
-use zpp::source::{MAX_SOURCE_BYTES, SourceFile};
 
 fn send(out: &mut impl Write, value: Value) -> io::Result<()> {
     let bytes = serde_json::to_vec(&value)?;
@@ -158,8 +158,10 @@ fn diagnostics(
         if checked.contains_key(&path) {
             continue;
         }
-        let project =
-            zpp::project::compile_with_overlays(SourceFile::new(0, &path, text.clone()), &overlays);
+        let project = hydrogen::project::compile_with_overlays(
+            SourceFile::new(0, &path, text.clone()),
+            &overlays,
+        );
         let Err(errors) = project.compilation else {
             checked.insert(path, project.sources.into_iter().map(|s| s.path).collect());
             continue;
@@ -225,7 +227,7 @@ fn run() -> io::Result<u8> {
                 index.initialize(params);
                 send(
                     &mut out,
-                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"renameProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
+                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"renameProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Hydrogen","version":env!("CARGO_PKG_VERSION")}}}),
                 )?;
             }
             "textDocument/completion"
@@ -324,7 +326,7 @@ fn main() {
     match run() {
         Ok(code) => std::process::exit(code.into()),
         Err(e) => {
-            eprintln!("Z++ language server: {e}");
+            eprintln!("Hydrogen language server: {e}");
             std::process::exit(2);
         }
     }

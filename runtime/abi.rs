@@ -1,4 +1,4 @@
-//! ABI 2 builtin identifiers shared by the compiler and native runtime.
+//! ABI 3 builtin identifiers shared by the compiler and native runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum Builtin {

@@ -1,7 +1,7 @@
-//! Explicit native gate: run with ZPP_CLANG and ZPP_KERNEL32_LIB configured.
+//! Explicit native gate: run with HYDROGEN_CLANG and HYDROGEN_KERNEL32_LIB configured.
 use std::{fs, path::Path, process::Command};
 fn driver() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+    Command::new(env!("CARGO_BIN_EXE_hydrogen"))
 }
 fn compile(source: &Path, output: &Path) {
     let r = driver()

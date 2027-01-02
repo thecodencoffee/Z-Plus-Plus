@@ -1,11 +1,11 @@
 [package]
-name = "zpp-runtime"
+name = "hydrogen-runtime"
 version = "0.2.0-alpha.1"
 edition = "2024"
 license = "MIT"
 
 [lib]
-name = "zpp_runtime"
+name = "hydrogen_runtime"
 path = "lib.rs"
 crate-type = ["cdylib", "rlib"]
 

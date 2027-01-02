@@ -4,7 +4,7 @@ use std::{
     process::{Command, Stdio},
 };
 #[test]
-#[ignore = "native ABI 2 gate"]
+#[ignore = "native ABI 3 gate"]
 fn compiled_review_program_uses_live_input_without_source() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("main.z");
@@ -12,7 +12,7 @@ fn compiled_review_program_uses_live_input_without_source() {
     fs::write(&source, include_str!("../examples/review/main.z")).unwrap();
     fs::write(&library, include_str!("../examples/review/algorithms.z")).unwrap();
     let executable = dir.path().join("review.exe");
-    let built = Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+    let built = Command::new(env!("CARGO_BIN_EXE_hydrogen"))
         .arg("build")
         .arg(&source)
         .arg("-o")

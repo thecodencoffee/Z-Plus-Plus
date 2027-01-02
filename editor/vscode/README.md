@@ -1,8 +1,8 @@
-# Z++ for Visual Studio Code
+# Hydrogen for Visual Studio Code
 
-Recognizes `.z` files as **Z++**, contributes the red Z language icon, highlights accepted tokens, and starts the Z++ language server for compiler diagnostics.
+Recognizes `.z` files as **Hydrogen**, contributes the red H language icon, highlights accepted tokens, and starts the Hydrogen language server for compiler diagnostics.
 
-Install the Z++ toolchain first. If it is not on PATH, configure `z-plus-plus.compilerPath` and `z-plus-plus.serverPath` in User Settings. Use **Z++: Run Current File** to run the actual native toolchain. Requires a trusted workspace.
+Install the Hydrogen toolchain first. If it is not on PATH, configure `hydrogen.compilerPath` and `hydrogen.serverPath` in User Settings. Use **Hydrogen: Run Current File** to run the actual native toolchain. Requires a trusted workspace.
 
 Version 0.2 supports English variables, loops, functions, lists, modules, records,
 and explicit results. Diagnostics use the compiler's project loader, including

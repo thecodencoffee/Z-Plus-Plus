@@ -571,6 +571,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "hydrogen-runtime"
+version = "0.2.0-alpha.1"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "futures-util",
+ "http-body-util",
+ "httparse",
+ "memchr",
+ "multer",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "parking_lot",
+ "postgres",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tower-http",
+]
+
+[[package]]
+name = "hydrogen-toolchain"
+version = "0.2.0-alpha.1"
+dependencies = [
+ "ctrlc",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "serde_json",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "hyper"
 version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1691,40 +1728,3 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[package]]
-name = "zpp-runtime"
-version = "0.2.0-alpha.1"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "futures-util",
- "http-body-util",
- "httparse",
- "memchr",
- "multer",
- "num-bigint",
- "num-rational",
- "num-traits",
- "parking_lot",
- "postgres",
- "rusqlite",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "tower-http",
-]
-
-[[package]]
-name = "zpp-toolchain"
-version = "0.2.0-alpha.1"
-dependencies = [
- "ctrlc",
- "num-bigint",
- "num-rational",
- "num-traits",
- "serde_json",
- "tempfile",
- "ureq",
-]

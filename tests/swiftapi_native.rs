@@ -43,7 +43,7 @@ fn exchange(
     result.split_once("\r\n\r\n").unwrap().1.into()
 }
 #[test]
-#[ignore = "requires SwiftAPI runtime and ZPP_LLC on Linux or ZPP_CLANG on Windows"]
+#[ignore = "requires SwiftAPI runtime and HYDROGEN_LLC on Linux or HYDROGEN_CLANG on Windows"]
 fn native_http() {
     let build_start = std::time::Instant::now();
     let tmp = tempfile::tempdir().unwrap();
@@ -55,7 +55,7 @@ fn native_http() {
     )
     .unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("build")
             .arg(src)
             .arg("-o")
@@ -75,7 +75,7 @@ fn native_http() {
         .trim()
         .strip_prefix("SwiftAPI listening on http://")
         .expect(&startup);
-    if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
+    if std::env::var_os("HYDROGEN_SWIFT_BENCH").is_some() {
         eprintln!(
             "catalog compile={compile:?} executable={bytes} bytes startup={:?}",
             launch.elapsed()
@@ -109,7 +109,7 @@ fn native_http() {
     );
     assert!(request(addr, "GET", "/docs", "", 200).contains("Send request"));
     request(addr, "GET", "/redoc", "", 200);
-    if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
+    if std::env::var_os("HYDROGEN_SWIFT_BENCH").is_some() {
         for path in ["/items/profile", "/items/42", "/openapi.json"] {
             bench(addr, "GET", path, "", 1);
         }
@@ -156,7 +156,7 @@ fn persistent_products() {
             .replace("app, 8000,", "app, 0,")
             .replace(
                 "products.db",
-                if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+                if std::env::var_os("HYDROGEN_TEST_POSTGRES").is_some() {
                     "postgres:products"
                 } else {
                     "products.db"
@@ -165,7 +165,7 @@ fn persistent_products() {
     )
     .unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("build")
             .arg(src)
             .arg("-o")
@@ -206,7 +206,7 @@ fn persistent_products() {
         } else {
             assert!(request(addr, "GET", "/products", "", 200).contains(item));
             assert!(request(addr, "GET", &item_path, "", 200).contains(item));
-            if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
+            if std::env::var_os("HYDROGEN_SWIFT_BENCH").is_some() {
                 bench(addr, "GET", &item_path, "", 1)
             }
             let replacement = r#"{"name":"Lamp","quantity":1}"#;
@@ -217,7 +217,7 @@ fn persistent_products() {
             assert_eq!(request(addr, "GET", "/products", "", 200), "[]");
         }
     }
-    if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+    if std::env::var_os("HYDROGEN_TEST_POSTGRES").is_some() {
         postgres_query();
     }
 }
@@ -250,7 +250,7 @@ Let app be list of watched, check,"#,
     fs::write(tmp.path().join("guide.txt"), "streamed bytes").unwrap();
     let build = |exe: &std::path::Path| {
         assert!(
-            Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            Command::new(env!("CARGO_BIN_EXE_hydrogen"))
                 .arg("build")
                 .arg(&src)
                 .arg("-o")
@@ -263,10 +263,10 @@ Let app be list of watched, check,"#,
     build(&exe);
     let mut server = Server(
         Command::new(&exe)
-            .env("ZPP_SWIFT_ASSETS", tmp.path())
-            .env("ZPP_SWIFT_BODY_BYTES", "1024")
-            .env("ZPP_SWIFT_GZIP", "1")
-            .env("ZPP_SWIFT_ORIGIN", "https://example.org")
+            .env("HYDROGEN_SWIFT_ASSETS", tmp.path())
+            .env("HYDROGEN_SWIFT_BODY_BYTES", "1024")
+            .env("HYDROGEN_SWIFT_GZIP", "1")
+            .env("HYDROGEN_SWIFT_ORIGIN", "https://example.org")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -548,7 +548,7 @@ fn independent_listeners() {
     .unwrap();
     let exe = tmp.path().join("listeners.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("build")
             .arg(&src)
             .arg("-o")
@@ -559,7 +559,7 @@ fn independent_listeners() {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("HYDROGEN_SWIFT_CONTROL", tmp.path())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap(),
@@ -614,7 +614,7 @@ Call serve from web with (list of dependency, hooks, route), 0.
     .unwrap();
     let exe = tmp.path().join("failure.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .args(["build"])
             .arg(&source)
             .arg("-o")
@@ -654,7 +654,7 @@ Call serve from web with (list of dependency, guarded), 0.
     .unwrap();
     let exe = tmp.path().join("request_failure.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .args(["build"])
             .arg(&source)
             .arg("-o")
@@ -709,7 +709,7 @@ Call serve from web with cluster, 0, nothing.
     .unwrap();
     let exe = tmp.path().join("cluster_failure.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("build")
             .arg(&source)
             .arg("-o")
@@ -738,7 +738,7 @@ fn incoming_stream_processes_before_body_completes() {
     .unwrap();
     let exe = tmp.path().join("stream.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("build")
             .arg(&src)
             .arg("-o")
@@ -830,7 +830,7 @@ fn relational_storage() {
     let exe = tmp.path().join("relations.exe");
     let src = tmp.path().join("relations.z");
     let mut source = include_str!("../examples/swiftapi/relations.z").to_owned();
-    if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+    if std::env::var_os("HYDROGEN_TEST_POSTGRES").is_some() {
         let suffix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -848,7 +848,7 @@ fn relational_storage() {
     }
     fs::write(&src, source).unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("build")
             .arg(&src)
             .arg("-o")
@@ -862,7 +862,7 @@ fn relational_storage() {
         let mut server = Server(
             Command::new(&exe)
                 .current_dir(tmp.path())
-                .env("ZPP_SWIFT_PORT", "0")
+                .env("HYDROGEN_SWIFT_PORT", "0")
                 .stderr(Stdio::piped())
                 .spawn()
                 .unwrap(),
@@ -883,7 +883,7 @@ fn relational_storage() {
             let created: serde_json::Value =
                 serde_json::from_str(&request(addr, "POST", "/tasks", task, 201)).unwrap();
             task_id = created["id"].as_u64().unwrap() as usize;
-            if std::env::var_os("ZPP_TEST_POSTGRES").is_none() {
+            if std::env::var_os("HYDROGEN_TEST_POSTGRES").is_none() {
                 assert_eq!(task_id, 1);
             }
         }
@@ -950,7 +950,7 @@ fn concurrent_streams_are_bounded_and_shutdown_releases_readers() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("concurrent.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .args(["build", "examples/swiftapi/concurrent_streams.z", "-o"])
             .arg(&exe)
             .status()
@@ -959,8 +959,8 @@ fn concurrent_streams_are_bounded_and_shutdown_releases_readers() {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
-            .env("ZPP_SWIFT_DRAIN_SECONDS", "2")
+            .env("HYDROGEN_SWIFT_CONTROL", tmp.path())
+            .env("HYDROGEN_SWIFT_DRAIN_SECONDS", "2")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -1067,7 +1067,7 @@ fn multipart_network_fragmentation_and_binary_uploads() {
     fs::create_dir_all(&work_dir).unwrap();
     let exe = build_dir.join("multipart.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .args(["build", "examples/swiftapi/multipart.z", "-o"])
             .arg(&exe)
             .status()
@@ -1187,7 +1187,7 @@ Call serve from web with (list of {}, work), 0."#,
     ));
     fs::write(&source, program).unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("build")
             .arg(source)
             .arg("-o")
@@ -1199,7 +1199,7 @@ Call serve from web with (list of {}, work), 0."#,
     let log = tmp.path().join("events");
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("HYDROGEN_SWIFT_CONTROL", tmp.path())
             .stdout(fs::File::create(&log).unwrap())
             .stderr(Stdio::piped())
             .spawn()
@@ -1241,7 +1241,7 @@ fn postgres_query() {
     )
     .unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg("build")
             .arg(&src)
             .arg("-o")
@@ -1305,7 +1305,7 @@ fn request_deadline_cancels_input_and_releases_admission() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("deadline.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .args(["build", "examples/swiftapi/concurrent_streams.z", "-o"])
             .arg(&exe)
             .status()
@@ -1314,8 +1314,8 @@ fn request_deadline_cancels_input_and_releases_admission() {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_REQUEST_SECONDS", "1")
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("HYDROGEN_SWIFT_REQUEST_SECONDS", "1")
+            .env("HYDROGEN_SWIFT_CONTROL", tmp.path())
             .stderr(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -1359,7 +1359,7 @@ fn admission_saturation_disconnect_and_buffered_shutdown() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("catalog.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .args(["build", "examples/swiftapi/catalog.z", "-o"])
             .arg(&exe)
             .status()
@@ -1368,9 +1368,9 @@ fn admission_saturation_disconnect_and_buffered_shutdown() {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
-            .env("ZPP_SWIFT_PORT", "0")
-            .env("ZPP_SWIFT_DRAIN_SECONDS", "2")
+            .env("HYDROGEN_SWIFT_CONTROL", tmp.path())
+            .env("HYDROGEN_SWIFT_PORT", "0")
+            .env("HYDROGEN_SWIFT_DRAIN_SECONDS", "2")
             .stderr(Stdio::piped())
             .spawn()
             .unwrap(),
@@ -1425,7 +1425,7 @@ fn named_table_migration_is_transactional_and_idempotent() {
         let exe = tmp.path().join(format!("{name}.exe"));
         fs::write(&file, source).unwrap();
         assert!(
-            Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            Command::new(env!("CARGO_BIN_EXE_hydrogen"))
                 .arg("build")
                 .arg(file)
                 .arg("-o")
@@ -1443,7 +1443,7 @@ Let store be call openStore from web with "tasks.db", model.
 Call insert from web with store, (new OldTask with "First").
 Call insert from web with store, (new OldTask with "Second").
 "#;
-    let postgres = std::env::var_os("ZPP_TEST_POSTGRES").is_some();
+    let postgres = std::env::var_os("HYDROGEN_TEST_POSTGRES").is_some();
     let path = if postgres {
         format!("postgres:tasks_{}", std::process::id())
     } else {
@@ -1496,7 +1496,7 @@ Call insert from web with store, (new OldTask with "Second").
 fn stream_server(tmp: &tempfile::TempDir, example: &str) -> (Server, String) {
     let exe = tmp.path().join("streams.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .args(["build", example, "-o"])
             .arg(&exe)
             .status()
@@ -1505,7 +1505,7 @@ fn stream_server(tmp: &tempfile::TempDir, example: &str) -> (Server, String) {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("HYDROGEN_SWIFT_CONTROL", tmp.path())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()

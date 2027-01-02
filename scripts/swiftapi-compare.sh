@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Optional local baseline comparison. Requires uv, rustc and LLVM tools.
 set -euo pipefail
-export ZPP_LLC="${ZPP_LLC:-$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc}"
+export HYDROGEN_LLC="${HYDROGEN_LLC:-$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc}"
 dir=$(mktemp -d)
 child=
 cleanup() {
@@ -9,9 +9,9 @@ cleanup() {
     rm -rf -- "$dir"
 }
 trap cleanup EXIT
-cargo build --release --workspace --locked --features zpp-runtime/sqlite
-cargo build --release --locked -p zpp-runtime --features sqlite --example axum-baseline
-target/release/zpp-driver build examples/swiftapi/catalog.z -o "$dir/catalog"
+cargo build --release --workspace --locked --features hydrogen-runtime/sqlite
+cargo build --release --locked -p hydrogen-runtime --features sqlite --example axum-baseline
+target/release/hydrogen build examples/swiftapi/catalog.z -o "$dir/catalog"
 rustc --edition=2024 -O benchmarks/swiftapi/measure.rs -o "$dir/measure"
 uv venv "$dir/venv"
 uv pip install --python "$dir/venv/bin/python" fastapi==0.115.14 uvicorn==0.34.3
@@ -35,8 +35,8 @@ measure() {
     wait "$child" || true
     child=
 }
-export ZPP_SWIFT_PORT=0
-unset ZPP_SWIFT_LOG ZPP_SWIFT_GZIP ZPP_SWIFT_ORIGIN
+export HYDROGEN_SWIFT_PORT=0
+unset HYDROGEN_SWIFT_LOG HYDROGEN_SWIFT_GZIP HYDROGEN_SWIFT_ORIGIN
 measure SwiftAPI "$dir/catalog"
 measure Axum target/release/examples/axum-baseline
 measure FastAPI "$dir/venv/bin/python" benchmarks/swiftapi/baseline.py

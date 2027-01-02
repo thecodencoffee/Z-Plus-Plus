@@ -181,7 +181,7 @@ impl Parser<'_> {
     fn period(&mut self) -> Result<Span, Diagnostic> {
         if self.peek().kind != Kind::Period {
             let mut e = self.error("Z1001", "expected '.' at the end of the statement");
-            e.help = Some("every executable Z++ line must end with a full stop".into());
+            e.help = Some("every executable Hydrogen line must end with a full stop".into());
             return Err(e);
         }
         let t = self.take();

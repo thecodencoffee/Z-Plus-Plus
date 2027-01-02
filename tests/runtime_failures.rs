@@ -1,6 +1,6 @@
 use std::{fs, process::Command};
 #[test]
-#[ignore = "native ABI 2 gate"]
+#[ignore = "native ABI 3 gate"]
 fn native_runtime_rejects_invalid_operations_and_resource_exhaustion() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("invalid-operation.z");
@@ -22,7 +22,7 @@ fn native_runtime_rejects_invalid_operations_and_resource_exhaustion() {
         ),
     ] {
         fs::write(&source, code).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        let out = Command::new(env!("CARGO_BIN_EXE_hydrogen"))
             .arg(&source)
             .output()
             .unwrap();

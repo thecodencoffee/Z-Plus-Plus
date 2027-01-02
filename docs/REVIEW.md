@@ -5,7 +5,7 @@ Give a reviewer `examples/review/main.z`, `examples/review/algorithms.z`,
 form one program and should stay together.
 
 ```powershell
-z++ examples\review\main.z
+hydrogen examples\review\main.z
 # Enter 1, 2, or invalid when asked for processing capacity.
 ```
 
@@ -13,7 +13,7 @@ It computes Dijkstra shortest paths and reconstructs vertices, handles unreachab
 routes, changes a copied graph, stably sorts records, schedules jobs using exact
 arithmetic, validates live input with structured results, writes/reads a report,
 generates primes, and computes GCD recursively. It writes
-`zpp-review-report.txt` in the current working directory for valid capacity.
+`hydrogen-review-report.txt` in the current working directory for valid capacity.
 
 Expected graph distance is 20 through [0, 2, 5, 4]; changing the copied graph gives
 3 while the original remains 20. Capacity 1 gives elapsed 18, four late jobs,
@@ -22,7 +22,7 @@ Invalid numeric input is recovered as NumberError. GCD is 21.
 
 Suggested review request:
 
-> Audit this native programming-language implementation. Trace my Z++ code from
+> Audit this native programming-language implementation. Trace my Hydrogen code from
 > tokenization through parsing, semantics, control-flow lowering, machine-code
 > generation, and native runtime calls. Invent new names, inputs, functions,
 > algorithms, and malformed programs. Check scope, ownership, short circuit,

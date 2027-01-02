@@ -1,6 +1,6 @@
 //! Discover module aliases from the shared parser, including unsaved buffers.
 use super::*;
-use zpp::{
+use hydrogen::{
     lexer::{Kind, lex},
     parser::parse,
     swift::{FUNCTIONS, RECORDS},

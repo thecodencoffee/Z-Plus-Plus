@@ -121,7 +121,7 @@ division/remainder, addition/subtraction, one comparison, `not`, `and`, `or`.
 Arithmetic is left-associative; `and` and `or` short-circuit left to right.
 Comparisons cannot chain. Boolean literals are `true` and `false`.
 
-Names use ASCII `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive. Keywords, type names,
+Names use ASCII `[A-Za-hydrogen_][A-Za-z0-9_]*`, case-sensitive. Keywords, type names,
 and builtin names are reserved at their specified spellings. Unicode is supported
 in text, titles, paths, and input; broader identifier rules require a decision.
 

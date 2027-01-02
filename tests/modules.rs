@@ -1,10 +1,10 @@
 use std::{fs, process::Command};
-fn check(root: &str, module: &str) -> zpp::project::Project {
+fn check(root: &str, module: &str) -> hydrogen::project::Project {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("helper.z"), module).unwrap();
     let path = dir.path().join("root.z");
     fs::write(&path, root).unwrap();
-    zpp::project::compile(zpp::source::SourceFile::new(0, path, root.into()))
+    hydrogen::project::compile(hydrogen::source::SourceFile::new(0, path, root.into()))
 }
 #[test]
 fn module_visibility_cycles_and_invalid_programs() {
@@ -34,7 +34,7 @@ fn imported_errors_preserve_source_identity() {
     assert_eq!(project.sources[1].position(errors[0].span.start).0, 1);
 }
 #[test]
-#[ignore = "native ABI 2 gate"]
+#[ignore = "native ABI 3 gate"]
 fn diamond_import_initializes_once_and_names_are_local() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("base.z"),"Print \"initialized\".\nExport invented.\nFunction initializer.\nReturn 0.\nEnd function.\nFunction invented using x.\nReturn x * x + 3.\nEnd function.").unwrap();
@@ -43,7 +43,7 @@ fn diamond_import_initializes_once_and_names_are_local() {
     }
     let root = dir.path().join("main.z");
     fs::write(&root,"Use \"left.z\" as a.\nUse \"right.z\" as b.\nPrint (call calculate from a with 4) + (call calculate from b with 5).").unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+    let result = Command::new(env!("CARGO_BIN_EXE_hydrogen"))
         .arg(root)
         .output()
         .unwrap();

@@ -45,8 +45,8 @@ impl Drop for Worker {
     }
 }
 fn configuration() -> Result<postgres::Config, String> {
-    let settings = std::env::var("ZPP_SWIFT_POSTGRES")
-        .map_err(|_| "set ZPP_SWIFT_POSTGRES to a local connection configuration")?;
+    let settings = std::env::var("HYDROGEN_SWIFT_POSTGRES")
+        .map_err(|_| "set HYDROGEN_SWIFT_POSTGRES to a local connection configuration")?;
     let mut config = settings
         .parse::<postgres::Config>()
         .map_err(|_| "invalid PostgreSQL configuration")?;

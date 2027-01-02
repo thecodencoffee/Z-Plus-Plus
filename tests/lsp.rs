@@ -9,7 +9,7 @@ fn shared_diagnostics_lifecycle() {
     let messages = vec![
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
         json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
-        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///test.z","languageId":"z-plus-plus","version":1,"text":"# 🚀\nFind inequalities of x>0"}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///test.z","languageId":"hydrogen","version":1,"text":"# 🚀\nFind inequalities of x>0"}}}),
         json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///test.z","version":2},"contentChanges":[{"text":"# 🚀\nFind inequalities of x>0."}]}}),
         json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///test.z"}}}),
         json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
@@ -17,9 +17,10 @@ fn shared_diagnostics_lifecycle() {
     ];
     let replies = exchange(messages);
     assert_eq!(replies.len(), 5);
-    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "Z++");
-    let source = zpp::source::SourceFile::new(0, "test.z", "# 🚀\nFind inequalities of x>0".into());
-    let diagnostic = zpp::compile(&source).unwrap_err()[0].json(&source);
+    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "Hydrogen");
+    let source =
+        hydrogen::source::SourceFile::new(0, "test.z", "# 🚀\nFind inequalities of x>0".into());
+    let diagnostic = hydrogen::compile(&source).unwrap_err()[0].json(&source);
     assert_eq!(replies[1]["params"]["diagnostics"][0], diagnostic);
     assert_eq!(replies[2]["params"]["diagnostics"], json!([]));
     assert_eq!(replies[3]["params"]["diagnostics"], json!([]));
@@ -128,7 +129,7 @@ fn field_completion_uses_the_visible_record_constructor() {
 }
 
 fn exchange(messages: Vec<Value>) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_zpp-lsp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hydrogen-lsp"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

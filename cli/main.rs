@@ -1,15 +1,15 @@
 mod client;
 mod linux;
 mod web;
+use hydrogen::{
+    codegen::{Backend, WindowsLlvm},
+    source::{MAX_SOURCE_BYTES, SourceFile},
+};
 use std::{
     env, fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
-};
-use zpp::{
-    codegen::{Backend, WindowsLlvm},
-    source::{MAX_SOURCE_BYTES, SourceFile},
 };
 
 fn main() -> ExitCode {
@@ -63,14 +63,14 @@ fn run() -> Result<u8, String> {
     }
     if args.len() == 1 && args[0] == "--version" {
         println!(
-            "Z++ {} (English computation core; runtime ABI 2)",
+            "Hydrogen {} (English computation core; runtime ABI 3)",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(0);
     }
     if args.is_empty() || args[0] == "--help" {
         println!(
-            "Z++\n  z++ new <directory> --template swiftapi\n  z++ bundle <file.z> <new-directory> [assets-directory]\n  z++ export-site <file.z> <paths.json> <new-directory>\n  z++ dev|test|docs|client|client-types|export|run [file.z]\n  z++ <file.z>\n  z++ check <file.z> [--json]\n  z++ build <file.z> -o <program.exe>\n  z++ dump <tokens|ast|hir|ir|llvm> <file.z>\n  z++ --version"
+            "Hydrogen\n  hydrogen new <directory> --template swiftapi\n  hydrogen bundle <file.z> <new-directory> [assets-directory]\n  hydrogen export-site <file.z> <paths.json> <new-directory>\n  hydrogen dev|test|docs|client|client-types|export|run [file.z]\n  hydrogen <file.z>\n  hydrogen check <file.z> [--json]\n  hydrogen build <file.z> -o <program.exe>\n  hydrogen dump <tokens|ast|hir|ir|llvm> <file.z>\n  hydrogen --version"
         );
         return Ok(0);
     }
@@ -113,7 +113,7 @@ fn run() -> Result<u8, String> {
         _ => false,
     };
     if !valid {
-        return Err("invalid arguments; use z++ --help".into());
+        return Err("invalid arguments; use hydrogen --help".into());
     }
     let file = fs::File::open(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
     let mut data = Vec::new();
@@ -125,7 +125,7 @@ fn run() -> Result<u8, String> {
     }
     let text = String::from_utf8(data).map_err(|_| "source must be valid UTF-8")?;
     let source = SourceFile::new(0, &path, text);
-    let project = zpp::project::compile(source);
+    let project = hydrogen::project::compile(source);
     let compilation = match project.compilation {
         Ok(c) => c,
         Err(errors) => {
@@ -161,7 +161,7 @@ fn run() -> Result<u8, String> {
         return Ok(0);
     }
     if cfg!(all(target_os = "linux", target_arch = "x86_64"))
-        && let Some(llc) = env::var_os("ZPP_LLC")
+        && let Some(llc) = env::var_os("HYDROGEN_LLC")
     {
         let output = (mode == "build").then(|| PathBuf::from(&args[3]));
         return linux::compile(
@@ -179,8 +179,8 @@ fn run() -> Result<u8, String> {
     let exe = temp.path().join("program.exe");
     fs::write(&ll, llvm).map_err(|e| e.to_string())?;
     link(&ll, &exe)?;
-    let runtime = runtime_dir()?.join("zpp_runtime.dll");
-    fs::copy(&runtime, temp.path().join("zpp_runtime.dll"))
+    let runtime = runtime_dir()?.join("hydrogen_runtime.dll");
+    fs::copy(&runtime, temp.path().join("hydrogen_runtime.dll"))
         .map_err(|e| format!("cannot stage native runtime: {e}"))?;
     if mode == "build" {
         let output = PathBuf::from(&args[3]);
@@ -193,12 +193,13 @@ fn run() -> Result<u8, String> {
         let destination = output
             .parent()
             .unwrap_or(Path::new("."))
-            .join("zpp_runtime.dll");
+            .join("hydrogen_runtime.dll");
         let bytes = fs::read(&runtime).map_err(|e| e.to_string())?;
         if destination.exists() {
             if fs::read(&destination).map_err(|e| e.to_string())? != bytes {
                 return Err(
-                    "a different zpp_runtime.dll already exists beside the build output".into(),
+                    "a different hydrogen_runtime.dll already exists beside the build output"
+                        .into(),
                 );
             }
         } else {
@@ -234,12 +235,12 @@ fn link(ll: &Path, exe: &Path) -> Result<(), String> {
         .parent()
         .ok_or("missing compiler directory")?
         .to_path_buf();
-    let clang = env::var_os("ZPP_CLANG")
+    let clang = env::var_os("HYDROGEN_CLANG")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join("toolchain/clang.exe"));
-    let lib = runtime_dir()?.join("zpp_runtime.dll.lib");
+    let lib = runtime_dir()?.join("hydrogen_runtime.dll.lib");
     if !clang.is_file() || !lib.is_file() {
-        return Err("LLVM backend or ABI 2 runtime import library missing. Build the workspace or install the full Z++ distribution (see docs/BUILDING.md).".into());
+        return Err("LLVM backend or ABI 3 runtime import library missing. Build the workspace or install the full Hydrogen distribution (see docs/BUILDING.md).".into());
     }
     let result = Command::new(&clang)
         .args([
@@ -247,7 +248,7 @@ fn link(ll: &Path, exe: &Path) -> Result<(), String> {
             "-O2",
             "-nostdlib",
             "-fuse-ld=lld",
-            "-Wl,/entry:zpp_entry,/subsystem:console,/timestamp:0,/nodefaultlib",
+            "-Wl,/entry:hydrogen_entry,/subsystem:console,/timestamp:0,/nodefaultlib",
         ])
         .arg(ll)
         .arg(lib)
@@ -264,7 +265,7 @@ fn link(ll: &Path, exe: &Path) -> Result<(), String> {
     Ok(())
 }
 fn runtime_dir() -> Result<PathBuf, String> {
-    if let Some(path) = env::var_os("ZPP_RUNTIME_DIR") {
+    if let Some(path) = env::var_os("HYDROGEN_RUNTIME_DIR") {
         return Ok(path.into());
     }
     env::current_exe()

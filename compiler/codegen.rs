@@ -1,4 +1,4 @@
-//! LLVM native backend for Z++ control-flow IR and runtime ABI 2.
+//! LLVM native backend for Hydrogen control-flow IR and runtime ABI 3.
 use crate::{ir::*, semantic::Callee};
 mod future;
 pub trait Backend {
@@ -23,7 +23,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
     } else {
         "x86_64-unknown-linux-gnu"
     };
-    let mut text = format!("; Z++ runtime ABI 2\ntarget triple = \"{triple}\"\n");
+    let mut text = format!("; Hydrogen runtime ABI 3\ntarget triple = \"{triple}\"\n");
     text.push_str(include_str!("../runtime/declarations.ll"));
     if module
         .functions
@@ -42,7 +42,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
             )
         })
     {
-        text.push_str("declare dllimport ptr @z_swift_callback_v1(ptr)\ndeclare dllimport ptr @z_swift_lookup_v1(ptr, ptr, ptr, i32)\ndeclare dllimport ptr @z_swift_route_v1(ptr, ptr, ptr, ptr, i32)\ndeclare dllimport ptr @z_swift_serve_v1(ptr, ptr, ptr, i32)\n");
+        text.push_str("declare dllimport ptr @hydrogen_swift_callback_v1(ptr)\ndeclare dllimport ptr @hydrogen_swift_lookup_v1(ptr, ptr, ptr, i32)\ndeclare dllimport ptr @hydrogen_swift_route_v1(ptr, ptr, ptr, ptr, i32)\ndeclare dllimport ptr @hydrogen_swift_serve_v1(ptr, ptr, ptr, i32)\n");
     }
     if module
         .functions
@@ -51,13 +51,13 @@ fn emit_native(module: &Module, windows: bool) -> String {
         .flat_map(|b| &b.instructions)
         .any(|i| matches!(i, Instruction::Call(_, Callee::Store(_), _, _)))
     {
-        text.push_str("declare dllimport ptr @z_swift_store_v1(i32, ptr, ptr, ptr, i32)\n");
+        text.push_str("declare dllimport ptr @hydrogen_swift_store_v1(i32, ptr, ptr, ptr, i32)\n");
     }
     for version in [1, 2] {
         if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
             .any(|i| matches!(i, Instruction::Call(_, Callee::InputStream(op), _, _) if input_version(*op) == version))
         {
-            text.push_str(&format!("declare dllimport ptr @z_swift_input_v{version}(i32, ptr, ptr, i32)\n"));
+            text.push_str(&format!("declare dllimport ptr @hydrogen_swift_input_v{version}(i32, ptr, ptr, i32)\n"));
         }
     }
     if module
@@ -78,7 +78,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
                 )
             })
         {
-            text.push_str("declare dllimport ptr @z_swift_callback_async_v1(ptr)\ndeclare dllimport ptr @z_swift_route_async_v1(ptr, ptr, ptr, ptr, i32)\n");
+            text.push_str("declare dllimport ptr @hydrogen_swift_callback_async_v1(ptr)\ndeclare dllimport ptr @hydrogen_swift_route_async_v1(ptr, ptr, ptr, ptr, i32)\n");
         }
         if module.functions.iter().flat_map(|f| &f.blocks).any(|b| {
             matches!(
@@ -89,7 +89,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
                 }
             )
         }) {
-            text.push_str("declare dllimport ptr @z_swift_read_async_v1(ptr)\n");
+            text.push_str("declare dllimport ptr @hydrogen_swift_read_async_v1(ptr)\n");
         }
     }
     if !windows {
@@ -124,7 +124,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
             .collect::<Vec<_>>()
             .join(", ");
         text.push_str(&format!(
-            "define ptr @function{f}({parameters}) {{\nentry:\n  call void @z_enter(i32 {})\n",
+            "define ptr @function{f}({parameters}) {{\nentry:\n  call void @hydrogen_enter(i32 {})\n",
             function.line
         ));
         for slot in 0..function.slots {
@@ -134,7 +134,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
         }
         for p in 0..function.parameters {
             text.push_str(&format!(
-                "  %arg{p} = call ptr @z_retain(ptr %p{p})\n  store ptr %arg{p}, ptr %slot{p}\n"
+                "  %arg{p} = call ptr @hydrogen_retain(ptr %p{p})\n  store ptr %arg{p}, ptr %slot{p}\n"
             ));
         }
         // Fixed argument buffers live in the entry block, never grow the stack in loops.
@@ -161,19 +161,19 @@ fn emit_native(module: &Module, windows: bool) -> String {
             for instruction in &block.instructions {
                 match instruction {
                     Instruction::Load(r, slot) => {
-                        text.push_str(&format!("  %s{scratch} = load ptr, ptr %slot{slot}\n  %r{r} = call ptr @z_retain(ptr %s{scratch})\n"));
+                        text.push_str(&format!("  %s{scratch} = load ptr, ptr %slot{slot}\n  %r{r} = call ptr @hydrogen_retain(ptr %s{scratch})\n"));
                         scratch += 1;
                     }
                     Instruction::Store(slot, r) => {
-                        text.push_str(&format!("  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @z_drop(ptr %s{scratch})\n  store ptr %r{r}, ptr %slot{slot}\n"));
+                        text.push_str(&format!("  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydrogen_drop(ptr %s{scratch})\n  store ptr %r{r}, ptr %slot{slot}\n"));
                         scratch += 1;
                     }
                     Instruction::Clear(slot) => {
-                        text.push_str(&format!("  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @z_drop(ptr %s{scratch})\n  store ptr null, ptr %slot{slot}\n"));
+                        text.push_str(&format!("  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydrogen_drop(ptr %s{scratch})\n  store ptr null, ptr %slot{slot}\n"));
                         scratch += 1;
                     }
                     Instruction::Drop(r) => {
-                        text.push_str(&format!("  call void @z_drop(ptr %r{r})\n"))
+                        text.push_str(&format!("  call void @hydrogen_drop(ptr %r{r})\n"))
                     }
                     Instruction::Phi(r, inputs) => text.push_str(&format!(
                         "  %r{r} = phi ptr {}\n",
@@ -184,7 +184,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
                             .join(", ")
                     )),
                     Instruction::Next(r, iterator, item, line) => {
-                        text.push_str(&format!("  %it{r} = load ptr, ptr %slot{iterator}\n  %old{r} = load ptr, ptr %slot{item}\n  call void @z_drop(ptr %old{r})\n  %ready{r} = call i32 @z_next(ptr %it{r}, ptr %slot{item}, i32 {line})\n  %r{r} = call ptr @z_bool(i32 %ready{r})\n"));
+                        text.push_str(&format!("  %it{r} = load ptr, ptr %slot{iterator}\n  %old{r} = load ptr, ptr %slot{item}\n  call void @hydrogen_drop(ptr %old{r})\n  %ready{r} = call i32 @hydrogen_next(ptr %it{r}, ptr %slot{item}, i32 {line})\n  %r{r} = call ptr @hydrogen_bool(i32 %ready{r})\n"));
                     }
                     _ => emit_value(&mut text, f, instruction, &mut scratch, |reg| {
                         format!("%r{reg}")
@@ -194,15 +194,15 @@ fn emit_native(module: &Module, windows: bool) -> String {
             match &block.terminator {
                 Terminator::Jump(target) => text.push_str(&format!("  br label %b{target}\n")),
                 Terminator::Branch(r, yes, no, line) => {
-                    text.push_str(&format!("  %s{scratch} = call i32 @z_truth(ptr %r{r}, i32 {line})\n  call void @z_drop(ptr %r{r})\n  %test{b} = icmp ne i32 %s{scratch}, 0\n  br i1 %test{b}, label %b{yes}, label %b{no}\n"));
+                    text.push_str(&format!("  %s{scratch} = call i32 @hydrogen_truth(ptr %r{r}, i32 {line})\n  call void @hydrogen_drop(ptr %r{r})\n  %test{b} = icmp ne i32 %s{scratch}, 0\n  br i1 %test{b}, label %b{yes}, label %b{no}\n"));
                     scratch += 1;
                 }
                 Terminator::Return(r) => {
                     for slot in 0..function.slots {
-                        text.push_str(&format!("  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @z_drop(ptr %s{scratch})\n"));
+                        text.push_str(&format!("  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydrogen_drop(ptr %s{scratch})\n"));
                         scratch += 1;
                     }
-                    text.push_str(&format!("  call void @z_leave()\n  ret ptr %r{r}\n"));
+                    text.push_str(&format!("  call void @hydrogen_leave()\n  ret ptr %r{r}\n"));
                 }
                 Terminator::Suspend { .. } => unreachable!("synchronous function cannot suspend"),
                 Terminator::Unreachable => text.push_str("  unreachable\n"),
@@ -211,11 +211,11 @@ fn emit_native(module: &Module, windows: bool) -> String {
         text.push_str("}\n");
     }
     text.push_str(if windows {
-        "define void @zpp_entry"
+        "define void @hydrogen_entry"
     } else {
         "define i32 @main"
     });
-    text.push_str("() noreturn {\nentry:\n  %result = call ptr @function0()\n  call void @z_drop(ptr %result)\n  call void @z_exit(i32 0)\n  unreachable\n}\n");
+    text.push_str("() noreturn {\nentry:\n  %result = call ptr @function0()\n  call void @hydrogen_drop(ptr %result)\n  call void @hydrogen_exit(i32 0)\n  unreachable\n}\n");
     text
 }
 
@@ -223,7 +223,7 @@ fn input_version(op: u32) -> u32 {
     if op < 4 { 1 } else { 2 }
 }
 
-// Both calling conventions use the same ABI 2 operations. Only the source
+// Both calling conventions use the same ABI 3 operations. Only the source
 // of borrowed operands and the destination ownership differ.
 fn emit_value(
     text: &mut String,
@@ -233,35 +233,35 @@ fn emit_value(
     mut reg: impl FnMut(Register) -> String,
 ) {
     match instruction {
-                Instruction::Constant(r,value,line)=>match value{Constant::Number(s)|Constant::Text(s)=>text.push_str(&format!("  %r{r} = call ptr @{}(ptr @c{f}_{r}, i64 {}, i32 {line})\n",if matches!(value,Constant::Number(_)){"z_number"}else{"z_text"},s.len())),Constant::Boolean(v)=>text.push_str(&format!("  %r{r} = call ptr @z_bool(i32 {})\n",u32::from(*v))),Constant::Nothing=>text.push_str(&format!("  %r{r} = call ptr @z_retain(ptr null)\n"))},
-                Instruction::Unary(r,op,a,line)=>text.push_str(&format!("  %r{r} = call ptr @z_unary(i32 {}, ptr {}, i32 {line})\n",*op as u32,reg(*a))),
-                Instruction::Binary(r,op,a,c,line)=>text.push_str(&format!("  %r{r} = call ptr @z_binary(i32 {}, ptr {}, ptr {}, i32 {line})\n",*op as u32,reg(*a),reg(*c))),
+                Instruction::Constant(r,value,line)=>match value{Constant::Number(s)|Constant::Text(s)=>text.push_str(&format!("  %r{r} = call ptr @{}(ptr @c{f}_{r}, i64 {}, i32 {line})\n",if matches!(value,Constant::Number(_)){"hydrogen_number"}else{"hydrogen_text"},s.len())),Constant::Boolean(v)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_bool(i32 {})\n",u32::from(*v))),Constant::Nothing=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_retain(ptr null)\n"))},
+                Instruction::Unary(r,op,a,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_unary(i32 {}, ptr {}, i32 {line})\n",*op as u32,reg(*a))),
+                Instruction::Binary(r,op,a,c,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_binary(i32 {}, ptr {}, ptr {}, i32 {line})\n",*op as u32,reg(*a),reg(*c))),
                 Instruction::Call(r,Callee::Store(op),args,line)=>{
                     let mut arg=|i:usize|args.get(i).map_or("null".to_owned(),|a|reg(*a));
-                    text.push_str(&format!("  %r{r} = call ptr @z_swift_store_v1(i32 {}, ptr {}, ptr {}, ptr {}, i32 {line})\n",*op as u32,arg(0),arg(1),arg(2)))
+                    text.push_str(&format!("  %r{r} = call ptr @hydrogen_swift_store_v1(i32 {}, ptr {}, ptr {}, ptr {}, i32 {line})\n",*op as u32,arg(0),arg(1),arg(2)))
                 },
                 Instruction::Call(r,Callee::InputStream(op),args,line)=>{
                     let mut arg=|i:usize|args.get(i).map_or("null".to_owned(),|a|reg(*a));
                     let version = input_version(*op);
-                    text.push_str(&format!("  %r{r} = call ptr @z_swift_input_v{version}(i32 {op}, ptr {}, ptr {}, i32 {line})\n",arg(0),arg(1)))
+                    text.push_str(&format!("  %r{r} = call ptr @hydrogen_swift_input_v{version}(i32 {op}, ptr {}, ptr {}, i32 {line})\n",arg(0),arg(1)))
                 },
-                Instruction::Call(r,Callee::AsyncCallback(id),_,_)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_callback_async_v1(ptr @function{id})\n")),
-                Instruction::Call(r,Callee::AsyncRoute(id),args,line)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_route_async_v1(ptr {}, ptr {}, ptr @function{id}, ptr {}, i32 {line})\n",reg(args[0]),reg(args[1]),args.get(2).map_or("null".to_owned(),|a|reg(*a)))) ,
-                Instruction::Call(r,Callee::Callback(id),_,_)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_callback_v1(ptr @function{id})\n")),
-                Instruction::Call(r,Callee::Route(id),args,line)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_route_v1(ptr {}, ptr {}, ptr @function{id}, ptr {}, i32 {line})\n",reg(args[0]),reg(args[1]),args.get(2).map_or("null".to_owned(),|a|reg(*a)))),
-                Instruction::Call(r,Callee::Lookup,args,line)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_lookup_v1(ptr {}, ptr {}, ptr {}, i32 {line})\n",reg(args[0]),reg(args[1]),reg(args[2]))),
-                Instruction::Call(r,Callee::Serve,args,line)=>text.push_str(&format!("  %r{r} = call ptr @z_swift_serve_v1(ptr {}, ptr {}, ptr {}, i32 {line})\n",reg(args[0]),reg(args[1]),args.get(2).map_or("null".to_owned(),|a|reg(*a)))),
+                Instruction::Call(r,Callee::AsyncCallback(id),_,_)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_swift_callback_async_v1(ptr @function{id})\n")),
+                Instruction::Call(r,Callee::AsyncRoute(id),args,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_swift_route_async_v1(ptr {}, ptr {}, ptr @function{id}, ptr {}, i32 {line})\n",reg(args[0]),reg(args[1]),args.get(2).map_or("null".to_owned(),|a|reg(*a)))) ,
+                Instruction::Call(r,Callee::Callback(id),_,_)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_swift_callback_v1(ptr @function{id})\n")),
+                Instruction::Call(r,Callee::Route(id),args,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_swift_route_v1(ptr {}, ptr {}, ptr @function{id}, ptr {}, i32 {line})\n",reg(args[0]),reg(args[1]),args.get(2).map_or("null".to_owned(),|a|reg(*a)))),
+                Instruction::Call(r,Callee::Lookup,args,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_swift_lookup_v1(ptr {}, ptr {}, ptr {}, i32 {line})\n",reg(args[0]),reg(args[1]),reg(args[2]))),
+                Instruction::Call(r,Callee::Serve,args,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_swift_serve_v1(ptr {}, ptr {}, ptr {}, i32 {line})\n",reg(args[0]),reg(args[1]),args.get(2).map_or("null".to_owned(),|a|reg(*a)))),
                 Instruction::Call(r,Callee::User(id),args,_)=>{let args=args.iter().map(|a|format!("ptr {}",reg(*a))).collect::<Vec<_>>().join(", ");text.push_str(&format!("  %r{r} = call ptr @function{id}({args})\n"));},
                 Instruction::Call(r,Callee::Builtin(_),args,_)|Instruction::List(r,args,_)=>{
                     for (i,a) in args.iter().enumerate(){text.push_str(&format!("  %s{scratch} = getelementptr [{} x ptr], ptr %args{r}, i64 0, i64 {i}\n  store ptr {}, ptr %s{scratch}\n",args.len(),reg(*a)));*scratch+=1;}
                     let pointer=if args.is_empty(){"null".to_owned()}else{format!("%args{r}")};
-                    match instruction{Instruction::Call(_,Callee::Builtin(builtin),_,line)=>text.push_str(&format!("  %r{r} = call ptr @z_builtin(i32 {}, ptr {pointer}, i64 {}, i32 {line})\n",*builtin as u32,args.len())),Instruction::List(_,_,line)=>text.push_str(&format!("  %r{r} = call ptr @z_list(ptr {pointer}, i64 {}, i32 {line})\n",args.len())),_=>unreachable!()}
+                    match instruction{Instruction::Call(_,Callee::Builtin(builtin),_,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_builtin(i32 {}, ptr {pointer}, i64 {}, i32 {line})\n",*builtin as u32,args.len())),Instruction::List(_,_,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_list(ptr {pointer}, i64 {}, i32 {line})\n",args.len())),_=>unreachable!()}
                 },
-                Instruction::Item(r,c,i,line)=>text.push_str(&format!("  %r{r} = call ptr @z_item(ptr {}, ptr {}, i32 {line})\n",reg(*c),reg(*i))),
-                Instruction::SetItem(r,c,i,v,line)=>text.push_str(&format!("  %r{r} = call ptr @z_set_item(ptr {}, ptr {}, ptr {}, i32 {line})\n",reg(*c),reg(*i),reg(*v))),
-                Instruction::Print(r,line)=>text.push_str(&format!("  call void @z_print(ptr {}, i32 {line})\n",reg(*r))),
-                Instruction::Boolean(r,a,line)=>{text.push_str(&format!("  %s{scratch} = call i32 @z_truth(ptr {}, i32 {line})\n  %r{r} = call ptr @z_bool(i32 %s{scratch})\n",reg(*a)));*scratch+=1;},
-                    Instruction::Iterator(r,value,line)=>text.push_str(&format!("  %r{r} = call ptr @z_iterator(ptr {}, i32 {line})\n",reg(*value))),
+                Instruction::Item(r,c,i,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_item(ptr {}, ptr {}, i32 {line})\n",reg(*c),reg(*i))),
+                Instruction::SetItem(r,c,i,v,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_set_item(ptr {}, ptr {}, ptr {}, i32 {line})\n",reg(*c),reg(*i),reg(*v))),
+                Instruction::Print(r,line)=>text.push_str(&format!("  call void @hydrogen_print(ptr {}, i32 {line})\n",reg(*r))),
+                Instruction::Boolean(r,a,line)=>{text.push_str(&format!("  %s{scratch} = call i32 @hydrogen_truth(ptr {}, i32 {line})\n  %r{r} = call ptr @hydrogen_bool(i32 %s{scratch})\n",reg(*a)));*scratch+=1;},
+                    Instruction::Iterator(r,value,line)=>text.push_str(&format!("  %r{r} = call ptr @hydrogen_iterator(ptr {}, i32 {line})\n",reg(*value))),
         _=>unreachable!("ownership instruction handled by the function emitter"),
     }
 }

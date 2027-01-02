@@ -30,11 +30,11 @@ impl Build {
     fn launch(self, dev: bool) -> Result<Running> {
         let path = self.0.path();
         let mut cmd = Command::new(path.join("app.exe"));
-        cmd.env("ZPP_SWIFT_CONTROL", path);
+        cmd.env("HYDROGEN_SWIFT_CONTROL", path);
         if !dev {
-            cmd.env("ZPP_SWIFT_PORT", "0").stdout(Stdio::null());
+            cmd.env("HYDROGEN_SWIFT_PORT", "0").stdout(Stdio::null());
         } else {
-            cmd.env("ZPP_SWIFT_LOG", "1");
+            cmd.env("HYDROGEN_SWIFT_LOG", "1");
         }
         let child = cmd.spawn()?;
         let mut running = Running {
@@ -314,7 +314,7 @@ pub fn bundle(source: &Path, dest: &Path, assets: Option<&Path>) -> Result<()> {
         return Err("bundle build failed".into());
     }
     if cfg!(target_os = "linux") {
-        let runtime = "libzpp_runtime.so";
+        let runtime = "libhydrogen_runtime.so";
         fs::copy(runtime_dir()?.join(runtime), stage.path().join(runtime))?;
     }
     if let Some(dir) = assets {

@@ -4,16 +4,16 @@ const fs = require('node:fs/promises');
 const vscode = require('vscode');
 
 exports.run = async function () {
-  const folder = process.env.ZPP_EDITOR_TEST_DIR;
+  const folder = process.env.HYDROGEN_EDITOR_TEST_DIR;
   const file = path.join(folder, 'diagnostic-test.z');
   await fs.writeFile(file, '# Editor test\nLet amount be 7.\nPrint amount * 6');
-  const config = vscode.workspace.getConfiguration('z-plus-plus');
-  await config.update('serverPath', process.env.ZPP_EDITOR_LSP, vscode.ConfigurationTarget.Global);
-  await config.update('compilerPath', process.env.ZPP_EDITOR_COMPILER, vscode.ConfigurationTarget.Global);
+  const config = vscode.workspace.getConfiguration('hydrogen');
+  await config.update('serverPath', process.env.HYDROGEN_EDITOR_LSP, vscode.ConfigurationTarget.Global);
+  await config.update('compilerPath', process.env.HYDROGEN_EDITOR_COMPILER, vscode.ConfigurationTarget.Global);
   const doc = await vscode.workspace.openTextDocument(file);
-  assert.equal(doc.languageId, 'z-plus-plus');
+  assert.equal(doc.languageId, 'hydrogen');
   await vscode.window.showTextDocument(doc);
-  const extension = vscode.extensions.getExtension('z-plus-plus.z-plus-plus');
+  const extension = vscode.extensions.getExtension('hydrogen.hydrogen');
   assert(extension);
   await extension.activate();
   async function waitFor(predicate, label) {
@@ -48,18 +48,18 @@ exports.run = async function () {
   assert.deepEqual(fields.items.map(item => item.label).sort(), ['age', 'name']);
   await vscode.window.showTextDocument(doc);
   const manifest = extension.packageJSON;
-  assert.deepEqual(manifest.contributes.languages[0].aliases, ['Z++']);
-  assert.equal(manifest.contributes.languages[0].icon.dark, './icons/red-z.svg');
+  assert.deepEqual(manifest.contributes.languages[0].aliases, ['Hydrogen']);
+  assert.equal(manifest.contributes.languages[0].icon.dark, './icons/red-h.svg');
   const finished = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { listener.dispose(); reject(new Error('Run Z++ task timed out')); }, 20000);
+    const timer = setTimeout(() => { listener.dispose(); reject(new Error('Run Hydrogen task timed out')); }, 20000);
     const listener = vscode.tasks.onDidEndTaskProcess(event => {
-      if (event.execution.task.definition.type === 'z-plus-plus') {
+      if (event.execution.task.definition.type === 'hydrogen') {
         clearTimeout(timer); listener.dispose(); resolve(event.exitCode);
       }
     });
   });
-  await vscode.commands.executeCommand('z-plus-plus.run');
+  await vscode.commands.executeCommand('hydrogen.run');
   assert.equal(await finished, 0);
   await fs.writeFile(path.join(folder, 'result.json'), JSON.stringify({ language: doc.languageId, code: 'Z1001', column: 16, clearedAfterEdit: true, iconContribution: true, runTaskExitCode: 0 }, null, 2));
-  console.log('Z++ extension-host acceptance passed');
+  console.log('Hydrogen extension-host acceptance passed');
 };

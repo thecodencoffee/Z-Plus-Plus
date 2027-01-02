@@ -1,12 +1,12 @@
 use std::{fs, process::Command};
 fn driver() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+    Command::new(env!("CARGO_BIN_EXE_hydrogen"))
 }
 #[test]
 fn version() {
     let result = driver().arg("--version").output().unwrap();
     assert!(result.status.success());
-    assert!(String::from_utf8_lossy(&result.stdout).starts_with("Z++ 0.2.0-alpha.1"));
+    assert!(String::from_utf8_lossy(&result.stdout).starts_with("Hydrogen 0.2.0-alpha.1"));
 }
 #[test]
 fn no_partial_execution() {
@@ -52,4 +52,17 @@ fn json_diagnostics() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(json["diagnostics"][0]["code"], "Z1001");
+}
+
+#[test]
+fn existing_source_targets_hydrogen_runtime() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("legacy.z");
+    fs::write(&file, "Print 42.\n").unwrap();
+    let output = driver().args(["dump", "llvm"]).arg(file).output().unwrap();
+    assert!(output.status.success());
+    let ir = String::from_utf8(output.stdout).unwrap();
+    assert!(ir.contains("call void @hydrogen_print("));
+    assert!(ir.contains("runtime ABI 3"));
+    assert!(!ir.contains("@z_"));
 }

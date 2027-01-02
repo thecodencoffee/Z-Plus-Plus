@@ -10,7 +10,7 @@ permissions:
   issues: write
   statuses: write
 concurrency:
-  group: zpp-license-${{ github.event.issue.number || github.event.pull_request.number }}
+  group: hydrogen-license-${{ github.event.issue.number || github.event.pull_request.number }}
   cancel-in-progress: false
 jobs:
   acknowledgement:
@@ -22,7 +22,7 @@ jobs:
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
-            const text = 'I have read the Z++ contributor acknowledgement v1 and agree to license my contributions under the MIT License.';
+            const text = 'I have read the Hydrogen contributor acknowledgement v1 and agree to license my contributions under the MIT License.';
             // A comment is data, never executable input. Do not check out PR code.
             if (context.eventName === 'issue_comment') {
               const comment = context.payload.comment;
@@ -50,9 +50,9 @@ jobs:
             const signed = new Set(comments.filter(c => c.user?.type === 'User' && c.body.trim() === text).map(c => c.user.id));
             const missing = [...required].filter(([id]) => !signed.has(id)).map(([,login]) => '@' + login);
             const ok = missing.length === 0 && !manual;
-            const marker = '<!-- zpp-license-v1 -->';
+            const marker = '<!-- hydrogen-license-v1 -->';
             const url = 'https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/blob/' + pr.base.sha + '/CLA.md';
-            const body = [marker, '### Z++ contribution license', '',
+            const body = [marker, '### Hydrogen contribution license', '',
               ok ? 'All identifiable contributors have acknowledged the MIT contribution terms.' :
                 'Before merge, please read the [contribution acknowledgement](' + url + ') and post this exact comment:',
               ...(ok ? [] : ['', '> ' + text, '', missing.length ? 'Awaiting: ' + missing.join(', ') : '', manual ? 'Some commit authors or co-authors need manual maintainer review.' : '']),
@@ -67,7 +67,7 @@ jobs:
             await github.rest.repos.createCommitStatus({
               ...context.repo, sha: pr.head.sha,
               state: ok ? 'success' : 'pending',
-              context: 'Z++ / MIT contribution acknowledgement',
+              context: 'Hydrogen / MIT contribution acknowledgement',
               description: ok ? 'Contributor acknowledgements recorded' : 'Awaiting acknowledgement or maintainer review',
               target_url: pr.html_url
             });

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Linux development workflow including bad-edit recovery and process cleanup.
 set -euo pipefail
-driver="$(pwd)/target/debug/zpp-driver"
+driver="$(pwd)/target/debug/hydrogen"
 project=$(mktemp -d)
 "$driver" new "$project/demo" --template swiftapi
 cd "$project/demo"
@@ -10,7 +10,7 @@ cd "$project/demo"
 "$driver" export > index.html
 grep -q "Explore the catalog" index.html
 grep -q '/items/{id}' openapi.json
-ZPP_SWIFT_PORT=0 "$driver" dev >dev.log 2>&1 &
+HYDROGEN_SWIFT_PORT=0 "$driver" dev >dev.log 2>&1 &
 supervisor=$!
 trap 'kill -INT "$supervisor" 2>/dev/null || true' EXIT
 wait_for_line() {
