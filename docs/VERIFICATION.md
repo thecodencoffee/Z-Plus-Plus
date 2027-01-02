@@ -1,10 +1,24 @@
-# Local verification - 2026-09-11
+# Verify Hydrogen
+
+Start with the [build instructions](BUILDING.md). Run these checks from the repository root.
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features
+```
+
+Native tests require a separate run. On Windows use `scripts/acceptance.ps1` with `HYDRO_CLANG` set. On Linux x86-64 set `HYDRO_LLC` and run `bash scripts/swiftapi-verify.sh` with Node, Playwright, Chromium, curl and uvx available. Run `bash scripts/test-hydro-migration.sh` against the resulting SQLite build. For PostgreSQL use `bash scripts/swiftapi-postgres.sh` with the server utilities on PATH.
+
+## Historical Windows run · 2026-09-11
+
+This record predates the current naming and ABI. It does not verify the current Windows package.
 
 Version 0.2.0-alpha.1. Windows x86-64, Rust 1.94.1, LLVM 20.1.8.
 This report records local execution, not remote CI or production certification.
 The historical 0.1 report is retained under history/.
 
-Passed for the current compiler and statically linked CRT configuration:
+Passed for the compiler tested at that time and statically linked CRT configuration:
 
 - cargo fmt --check.
 - cargo clippy --all-targets -- -D warnings.

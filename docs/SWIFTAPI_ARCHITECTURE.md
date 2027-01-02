@@ -132,3 +132,7 @@ and attach their respective browser scripts only when used. Graph operands
 refer to earlier definitions so evaluation order is explicit and acyclic.
 The browser updates only affected bindings. Server events use ordinary HTTP
 routes with separate Hydrogen body and response validation.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [SwiftAPI guide](SWIFTAPI.md)

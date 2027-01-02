@@ -242,3 +242,7 @@ networking, GUI/graphics, concurrency, platform libraries, mobile/WASM targets,
 and debugging require further implementation and any needed language decisions.
 The core above permits arbitrary user algorithms within available resources;
 it does not justify claiming all application categories are already supported.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Accepted Hydrogen syntax](../accepted/language.md)

@@ -8,3 +8,7 @@ Invalid source must never execute. No AI, source eval, sentence lookup, or gener
 Run cargo fmt --check, cargo clippy --all-targets -- -D warnings, cargo test, and scripts/acceptance.ps1.
 Public installations must expose hydro.exe; Rust's internal crate/bin identifier is hydro.
 Describe implemented, experimental, and planned capabilities honestly.
+
+---
+
+[Hydrogen](README.md) · [Verification instructions](docs/VERIFICATION.md)

@@ -1,4 +1,14 @@
-# SwiftAPI catalog
+# Hydrogen SwiftAPI catalog
+
+From this generated project folder, check the entry point, run the HTTP tests and start the development server.
+
+```sh
+hydro check main.hydro
+hydro test
+hydro dev
+```
+
+Stop the server with Ctrl+C before running another example on the same port.
 
 Use a SwiftAPI-enabled Hydrogen runtime. Run `hydro main.hydro` in a generated project
 or `hydro examples/swiftapi/catalog.hydro` from the repository. Open

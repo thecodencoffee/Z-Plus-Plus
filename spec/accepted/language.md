@@ -114,3 +114,7 @@ Compatibility: `Find inequalities of expression.` remains supported for the
 original single-variable exact affine subset. It uses the same expression AST
 and parser, with numeric coefficient adjacency only in that specialized context.
 Its symbols do not resolve runtime variables. No new variations are being added.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Hydrogen language status](../STATUS.md)

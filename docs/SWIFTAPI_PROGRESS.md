@@ -164,3 +164,7 @@ derived DOM output. It excludes paint and network time. Median batch mean was
 target/release/hydro build examples/swiftapi/estimate.hydro -o /tmp/estimate
 CHROMIUM=/usr/bin/chromium HYDRO_SWIFT_BENCH=1 node scripts/swiftui-browser.cjs /tmp/estimate estimate
 ```
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [SwiftAPI guide](SWIFTAPI.md)

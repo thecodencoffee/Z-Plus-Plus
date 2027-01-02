@@ -48,3 +48,7 @@ List and record updates replace a binding with a modified copy; other values
 stay unchanged. Text indexing and iteration operate on Unicode scalar values,
 not grapheme clusters. Runtime primitives implement values and OS operations;
 sorting, graph search, scheduling, and other algorithms belong in Hydrogen libraries.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Command line](CLI.md)

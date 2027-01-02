@@ -34,3 +34,7 @@ No parser-only experimental feature is advertised as executable. Future work
 must maintain the native gates and extend general primitives rather than add
 application-specific compiler commands. Production hardening, performance work,
 long-running fuzzing, signed releases, and broad external use are still required.
+
+---
+
+[Hydrogen CLI](../docs/CLI.md) · [Accepted Hydrogen syntax](accepted/language.md)

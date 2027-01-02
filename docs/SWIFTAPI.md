@@ -669,3 +669,7 @@ and Download read from the assets folder beside the executable when
 HYDRO_SWIFT_ASSETS is unset. The environment setting takes precedence.
 Databases and other state are not copied. The target machine still needs
 a compatible operating system, architecture and system libraries.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [SwiftAPI implementation status](SWIFTAPI_ADVANCED_STATUS.md)

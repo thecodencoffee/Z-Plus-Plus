@@ -34,3 +34,7 @@ Suggested review request:
 same executable with different stdin values and an empty environment. Native
 acceptance also includes generated programmer-defined identifiers and independent
 expected arithmetic results. These are useful evidence, not proof of maturity.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Compiler architecture](COMPILER_ARCHITECTURE.md)

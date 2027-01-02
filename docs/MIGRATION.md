@@ -40,3 +40,7 @@ FROM swift_relations
 \gexec
 COMMIT;
 ```
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Build instructions](BUILDING.md)

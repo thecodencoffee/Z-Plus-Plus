@@ -33,3 +33,7 @@ Release-mode frontend benchmark: 1,000 statements, 20 iterations. Average per it
 ## Limits
 
 Only the accepted exact affine mathematics subset is implemented. Closed symbolic expressions are solved during compilation; native programs perform output through runtime ABI 1. No runtime variables, functions, loops, modules, public FFI, application libraries, or other native targets. No persistent compilation cache, source-level debugger, language formatter, or public signed release. File-icon themes can override the VS Code language icon. Further language grammar requires owner approval.
+
+---
+
+[Hydrogen language guide](../../spec/accepted/language.md) · [Verification](../VERIFICATION.md)

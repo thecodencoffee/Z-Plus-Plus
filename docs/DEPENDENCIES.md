@@ -7,3 +7,7 @@ LLVM 20.1.8 clang and LLD provide Windows code generation/linking under Apache-2
 The Microsoft Windows SDK is needed to build the Rust workspace from source. Installed Hydrogen does not redistribute SDK files. Cargo produces the ABI 4 native runtime DLL and its import library. ABI 1's historical kernel32.def is no longer used by packaging or linking.
 
 VS Code integration uses `vscode-languageclient` 9.0.1 (MIT); `@vscode/vsce` is development packaging tooling. package-lock.json pins the graph. The compiler does not depend on Node; VS Code supplies its extension host.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Build instructions](BUILDING.md)

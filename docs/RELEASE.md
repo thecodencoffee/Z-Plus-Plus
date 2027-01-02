@@ -14,3 +14,7 @@ The upgrader verifies all inputs, preserves edited source, refuses other modifie
 file collisions, backs up replacements, and retains registry/PATH ownership.
 Releases are local unsigned alpha artifacts. Remote CI and signing must not be
 claimed without actual evidence.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Verification](VERIFICATION.md)

@@ -16,3 +16,7 @@ After field, the server offers fields from visible record constructors.
 With an existing receiver it offers the field names alone. Before the
 receiver is written it offers expressions such as name of person. The
 server stops using the original shape after reassignment.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Command line](CLI.md)

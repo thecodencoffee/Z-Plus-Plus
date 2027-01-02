@@ -238,3 +238,7 @@ The authoritative version of this policy is maintained in the official Hydrogen 
 **Project:** Hydrogen Programming Language<br>
 **Maintainer:** [thecodencoffee](https://github.com/thecodencoffee)  
 **License:** MIT
+
+---
+
+[Hydrogen](README.md) · [Release procedure](docs/RELEASE.md)

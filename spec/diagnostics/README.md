@@ -17,3 +17,7 @@
 | H3001 | CLI input, filesystem, or backend failure |
 
 Frontend diagnostics have byte spans with source IDs. Terminal positions use Unicode scalar columns; LSP ranges use UTF-16 code units. LSP and CLI use the same frontend records. Missing-period diagnostics include a deterministic help message. Recovery occurs at a physical newline. Text alignment with tabs/wide glyphs is not yet display-width aware.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Accepted Hydrogen syntax](../accepted/language.md)

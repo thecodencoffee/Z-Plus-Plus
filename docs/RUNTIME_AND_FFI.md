@@ -29,3 +29,7 @@ diagnostics with exit status 3. Results do not imply exception unwinding.
 The internal ABI is not yet a supported user FFI or stable third-party binary
 contract. Distribute applications with the runtime DLL produced by their build.
 They execute machine code and contain no program-source interpreter.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Migration guide](MIGRATION.md)

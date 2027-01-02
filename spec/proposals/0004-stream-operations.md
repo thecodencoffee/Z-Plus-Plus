@@ -1,4 +1,4 @@
-# SwiftAPI input operations · proposal for owner review
+# SwiftAPI input operations · approved proposal
 
 Approved by the language owner on 2026-12-27. Use existing qualified calls and records. These proposed
 operations would require new versioned runtime symbols. Keep existing
@@ -45,3 +45,7 @@ the producer on request teardown and never keep pointers into network frames.
 Require native tests for split UTF-8, invalid input, interleaved consumers,
 body and part cancellation, fragmented boundaries, partial uploads and
 concurrent progress. The existing materialized endpoints remain available.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Accepted Hydrogen syntax](../accepted/language.md)

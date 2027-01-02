@@ -23,3 +23,7 @@ Functions need a defined parameter/result model, recursion policy, call grammar,
 Loops require exact entry/exit and break/continue semantics. Define lexical scope and resource lifetime before concurrency or native handles. Imports need module identity, visibility, cycles, and duplicate-name rules before package resolution.
 
 For each accepted proposal, require grammar productions, positive/negative examples, ambiguity analysis, semantic rules, diagnostic codes, compatibility notes, tests, and documentation. The next engineering step is typed runtime value/CFG design once the owner selects these rules.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Accepted Hydrogen syntax](../accepted/language.md)

@@ -187,3 +187,7 @@ one recursion test. The default release build of paired_example.main printed
 were 1.285 ms for Blood and 2.343 ms for Hydrogen. Hydrogen wall-time sample
 variance was 93.64 ms². These noisy startup observations do not establish
 a general speed ratio. Both programs were timed after compilation.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Verification](VERIFICATION.md)

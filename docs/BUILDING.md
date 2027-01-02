@@ -1,4 +1,21 @@
-# Build from source
+# Build Hydrogen from source
+
+## Linux x86-64
+
+Install stable Rust with Cargo, LLVM with `llc`, and a C toolchain providing `cc`. Run these commands from the repository root. If your distribution uses a versioned LLVM executable, set `HYDRO_LLC` to its absolute path.
+
+```sh
+cargo build --workspace --release --locked
+export HYDRO_LLC="$(command -v llc)"
+export PATH="$PWD/target/release:$PATH"
+hydro --version
+hydro check main.hydro
+hydro main.hydro
+```
+
+The example prints `153`. Keep `libhydro_runtime.so` beside the compiler. The default runtime supports the language core. For HTTP and database examples, follow the [SwiftAPI build instructions](SWIFTAPI.md).
+
+## Windows x64
 
 Verified development tools: Rust 1.94.1 MSVC x64, Visual Studio C++ build tools,
 Windows SDK, and LLVM 20.1.8 clang/LLD. Run in Developer PowerShell:

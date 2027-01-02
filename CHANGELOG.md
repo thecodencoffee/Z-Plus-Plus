@@ -1,4 +1,9 @@
-# Changelog
+# Hydrogen changelog
+
+## Unreleased · toolchain migration
+
+- Source files now use `.hydro`. Run them with `hydro` and configure editors to use `hydro-lsp`.
+- Rebuild native applications for ABI 4. Follow the [migration guide](docs/MIGRATION.md) to move named SQLite and PostgreSQL tables safely.
 
 ## 0.2.0-alpha.1 — 2026-12-17 (unreleased update)
 

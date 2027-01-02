@@ -544,3 +544,7 @@ cancellation still aborts delivery.
 passed three tests. The Linux gates passed with 55 default tests,
 80 all-feature tests and 34 separately run tests including 19 native
 SwiftAPI tests. Both strict Clippy checks and formatting passed.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [SwiftAPI guide](SWIFTAPI.md)

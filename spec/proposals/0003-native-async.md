@@ -1,4 +1,4 @@
-# Native asynchronous functions in Hydrogen · proposal for owner review
+# Native asynchronous functions in Hydrogen · approved proposal
 
 Approved by the language owner on 2026-12-27. Existing ABI 4 imports remain supported.
 
@@ -94,3 +94,7 @@ Exercise cancellation before first poll, during registration, after wake,
 during dependency initialization, during stream delivery and during shutdown.
 Verify exactly-once cleanup and bounded queues under load. Compare synchronous
 baseline results and ABI exports on Linux and Windows before acceptance.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Accepted Hydrogen syntax](../accepted/language.md)

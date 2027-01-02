@@ -11,7 +11,9 @@
 <a href="docs/EDITOR.md"><img src="branding/platforms/vscode.svg" alt="VS Code setup" width="32" height="32" /></a>&nbsp;&nbsp;&nbsp;
 <a href="https://discord.gg/zTd5um68Js"><img src="branding/platforms/discord.svg" alt="Hydrogen Discord" width="40" height="32" /></a>
 
-**Write programs in English and compile them to native code.**
+**Hydrogen compiles English-like statements into native programs.**
+
+Use the `hydro` command with `.hydro` source files.
 
 **Project leader: thecodencoffee** · **Compiler: 0.2.0-alpha.1** · [MIT License](LICENSE)
 
@@ -19,7 +21,9 @@
 
 </div>
 
-## Getting started
+## Run your first program
+
+If you are upgrading, follow the [migration guide](docs/MIGRATION.md) before opening an existing database or deploying a rebuilt program. This alpha uses **runtime ABI 4**.
 
 Hydrogen supports functions, loops, records, modules and exact arithmetic. Install the [Windows x64 toolchain](docs/INSTALLATION.md) or [build from source](docs/BUILDING.md). Save this as `hello.hydro`.
 
@@ -28,6 +32,17 @@ Let name be "World".
 Print "Hello, " + name.
 ```
 
+From the folder containing the file, run:
+
+```sh
+hydro check hello.hydro
+hydro hello.hydro
+```
+
+The check succeeds silently. The second command prints `Hello, World`. Each statement ends with a period.
+
+## Compiler commands
+
 | Command | What it does |
 | --- | --- |
 | `hydro hello.hydro` | Compile and run the program |
@@ -35,6 +50,13 @@ Print "Hello, " + name.
 | `hydro build hello.hydro -o hello.exe` | Build a Windows executable with its runtime DLL |
 | `hydro --version` | Show the compiler version |
 | `hydro --help` | List commands |
+
+## Explore the language
+
+- [Accepted syntax](spec/accepted/language.md) covers functions, modules and control flow.
+- [Exact arithmetic](spec/semantics/mathematics.md) explains how numbers and inequalities work.
+- [Diagnostic codes](spec/diagnostics/README.md) explain compiler errors such as `H1001`, a missing period.
+- [Compiler architecture](docs/COMPILER_ARCHITECTURE.md) follows a source file through native code generation.
 
 ## SwiftAPI · experimental
 
