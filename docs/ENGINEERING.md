@@ -168,3 +168,19 @@ do not establish compiler or arithmetic throughput.
   passed. Windows installer, registry, MSVC, PowerShell and macOS were not
   exercised on this Linux worker. Earlier Windows CI for the byte escape
   experiment does not cover the renamed artifacts.
+
+## Pinned Blood follow-up
+
+The default compiler self-build hit the 8 GiB cgroup limit (exit 137).
+With the staged checkout, `BLOOD_JOBS=1 blood build --dev blood.drive.main
+-o /tmp/blood-dev-new` succeeded at 98fbaff2ec81bf4e3448f64cf2a6ee19dee3e4c8
+with 3,511,484 KiB peak RSS. Upstream dev subsequently moved to
+08e7f618a019ba6ec29015acbf91a1658c72fb74, which was fetched but not built.
+
+The resulting compiler identified as 2027.1.1. A separate workspace with
+members std (pinned source) and app (comparison package) passed check and
+one recursion test. The default release build of paired_example.main printed
+153. With the same native comparison protocol, [pinned observations](../benchmarks/blood/pinned.json)
+were 1.285 ms for Blood and 2.343 ms for Hydrogen. Hydrogen wall-time sample
+variance was 93.64 ms². These noisy startup observations do not establish
+a general speed ratio. Both programs were timed after compilation.
