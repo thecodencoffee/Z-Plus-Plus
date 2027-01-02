@@ -36,7 +36,7 @@ features = ["bundled"]
 optional = true
 
 [dependencies.tower-http]
-version = "0.6"
+version = "0.7"
 optional = true
 features = ["compression-gzip","cors","limit"]
 
