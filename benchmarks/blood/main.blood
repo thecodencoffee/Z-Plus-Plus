@@ -1,0 +1,17 @@
+namespace paired_example
+
+fn factorial(n: i64) -> i64 {
+    if n <= 1 { return 1 }
+    n * factorial(n - 1)
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let total: i64 = 0
+    for n in 1..6 { total += factorial(n.to_i64()) }
+    std.sys.Stdio.write_out("$total\n")?
+}
+
+test "factorial base and recursion" {
+    assert factorial(1) == 1
+    assert factorial(5) == 120
+}
