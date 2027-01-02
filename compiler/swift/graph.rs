@@ -69,7 +69,7 @@ impl<'a> Graph<'a> {
                     .or_insert_with(|| (path.clone(), HashSet::new(), e.span));
                 if first != &path || !methods.insert(method) {
                     return Err(Diagnostic::new(
-                        "Z2204",
+                        "H2204",
                         format!(
                             "conflicting route {method} {path}. Use matching parameter names and one registration per method for {first}. First registration in source {} at byte {}",
                             origin.source, origin.start
@@ -88,7 +88,7 @@ impl<'a> Graph<'a> {
                         };
                         if self.services.insert(key, service).is_some() {
                             return Err(Diagnostic::new(
-                                "Z2208",
+                                "H2208",
                                 format!(
                                     "duplicate service '{key}'. Use Override to replace its factory"
                                 ),
@@ -123,7 +123,7 @@ impl<'a> Graph<'a> {
         stack: &mut Vec<&'a str>,
         done: &mut HashMap<&'a str, usize>,
     ) -> Result<usize, Diagnostic> {
-        let err = |msg: String| Diagnostic::new("Z2208", msg, span);
+        let err = |msg: String| Diagnostic::new("H2208", msg, span);
         if stack.contains(&key) {
             return Err(err(format!(
                 "circular dependency {} -> {key}. Remove one dependency",
@@ -157,7 +157,7 @@ impl<'a> Graph<'a> {
                 )
             {
                 return Err(Diagnostic::new(
-                    "Z2208",
+                    "H2208",
                     format!(
                         "application service '{key}' needs an application-scoped service instead of '{dep}'"
                     ),
@@ -182,7 +182,7 @@ fn parameter(e: &Expr, request: &str, path: &str) -> Result<(), Diagnostic> {
             .any(|part| part.strip_prefix('{').and_then(|p| p.strip_suffix('}')) == Some(key))
     {
         return Err(Diagnostic::new(
-            "Z2209",
+            "H2209",
             format!(
                 "route {path} has no parameter '{key}'. Use a name from the path or add {{{key}}}"
             ),

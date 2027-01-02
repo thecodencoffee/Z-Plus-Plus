@@ -1,6 +1,6 @@
 # Native asynchronous functions in Hydrogen · proposal for owner review
 
-Approved by the language owner on 2026-12-27. Existing ABI 3 imports remain supported.
+Approved by the language owner on 2026-12-27. Existing ABI 4 imports remain supported.
 
 ## Syntax and checking
 
@@ -30,7 +30,7 @@ consumes it once and yields the payload. An async return of a Hydrogen result
 preserves its success or failure variant. Await performs no implicit unwrap,
 exception conversion or retry. Existing If, succeeded, unwrap and Return
 remain the recovery and propagation mechanism. Runtime type errors retain
-ABI 3 fatal behavior until separately approved. A cancellable operation
+ABI 4 fatal behavior until separately approved. A cancellable operation
 that reports an ordinary operational error returns a result with an error
 code. Cancellation of the enclosing task ends its execution without running
 additional user statements.

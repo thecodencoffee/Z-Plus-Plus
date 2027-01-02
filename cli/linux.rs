@@ -1,6 +1,6 @@
 //! Opt-in Linux x64 development link using rustup's LLVM tools.
 use super::*;
-use hydrogen::codegen::LinuxLlvm;
+use hydro::codegen::LinuxLlvm;
 
 fn run_tool(cmd: &mut Command) -> Result<(), String> {
     let result = cmd
@@ -13,7 +13,7 @@ fn run_tool(cmd: &mut Command) -> Result<(), String> {
     }
 }
 pub(super) fn compile(
-    ir: &hydrogen::ir::Module,
+    ir: &hydro::ir::Module,
     llc: &Path,
     output: Option<PathBuf>,
     portable: bool,
@@ -31,7 +31,7 @@ pub(super) fn compile(
             .arg(&obj),
     )?;
     let dir = runtime_dir()?.canonicalize().map_err(|e| e.to_string())?;
-    if !dir.join("libhydrogen_runtime.so").is_file() {
+    if !dir.join("libhydro_runtime.so").is_file() {
         return Err("build the native runtime with cargo build --workspace".into());
     }
     run_tool(
@@ -39,7 +39,7 @@ pub(super) fn compile(
             .arg(obj)
             .arg("-L")
             .arg(&dir)
-            .arg("-lhydrogen_runtime")
+            .arg("-lhydro_runtime")
             .args(["-Xlinker", "-rpath", "-Xlinker"])
             .arg(if portable {
                 Path::new("$ORIGIN")

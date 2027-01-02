@@ -1,4 +1,4 @@
-//! LLVM native backend for Hydrogen control-flow IR and runtime ABI 3.
+//! LLVM native backend for Hydrogen control-flow IR and runtime ABI 4.
 use crate::{ir::*, semantic::Callee};
 use std::fmt::Write;
 mod future;
@@ -42,7 +42,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
     } else {
         "x86_64-unknown-linux-gnu"
     };
-    let mut text = format!("; Hydrogen runtime ABI 3\ntarget triple = \"{triple}\"\n");
+    let mut text = format!("; Hydrogen runtime ABI 4\ntarget triple = \"{triple}\"\n");
     text.push_str(include_str!("../runtime/declarations.ll"));
     if module
         .functions
@@ -61,7 +61,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
             )
         })
     {
-        text.push_str("declare dllimport ptr @hydrogen_swift_callback_v1(ptr)\ndeclare dllimport ptr @hydrogen_swift_lookup_v1(ptr, ptr, ptr, i32)\ndeclare dllimport ptr @hydrogen_swift_route_v1(ptr, ptr, ptr, ptr, i32)\ndeclare dllimport ptr @hydrogen_swift_serve_v1(ptr, ptr, ptr, i32)\n");
+        text.push_str("declare dllimport ptr @hydro_swift_callback_v1(ptr)\ndeclare dllimport ptr @hydro_swift_lookup_v1(ptr, ptr, ptr, i32)\ndeclare dllimport ptr @hydro_swift_route_v1(ptr, ptr, ptr, ptr, i32)\ndeclare dllimport ptr @hydro_swift_serve_v1(ptr, ptr, ptr, i32)\n");
     }
     if module
         .functions
@@ -70,13 +70,13 @@ fn emit_native(module: &Module, windows: bool) -> String {
         .flat_map(|b| &b.instructions)
         .any(|i| matches!(i, Instruction::Call(_, Callee::Store(_), _, _)))
     {
-        text.push_str("declare dllimport ptr @hydrogen_swift_store_v1(i32, ptr, ptr, ptr, i32)\n");
+        text.push_str("declare dllimport ptr @hydro_swift_store_v1(i32, ptr, ptr, ptr, i32)\n");
     }
     for version in [1, 2] {
         if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
             .any(|i| matches!(i, Instruction::Call(_, Callee::InputStream(op), _, _) if input_version(*op) == version))
         {
-            emit!(text, "declare dllimport ptr @hydrogen_swift_input_v{version}(i32, ptr, ptr, i32)\n");
+            emit!(text, "declare dllimport ptr @hydro_swift_input_v{version}(i32, ptr, ptr, i32)\n");
         }
     }
     if module
@@ -97,7 +97,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
                 )
             })
         {
-            text.push_str("declare dllimport ptr @hydrogen_swift_callback_async_v1(ptr)\ndeclare dllimport ptr @hydrogen_swift_route_async_v1(ptr, ptr, ptr, ptr, i32)\n");
+            text.push_str("declare dllimport ptr @hydro_swift_callback_async_v1(ptr)\ndeclare dllimport ptr @hydro_swift_route_async_v1(ptr, ptr, ptr, ptr, i32)\n");
         }
         if module.functions.iter().flat_map(|f| &f.blocks).any(|b| {
             matches!(
@@ -108,7 +108,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
                 }
             )
         }) {
-            text.push_str("declare dllimport ptr @hydrogen_swift_read_async_v1(ptr)\n");
+            text.push_str("declare dllimport ptr @hydro_swift_read_async_v1(ptr)\n");
         }
     }
     if !windows {
@@ -143,7 +143,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
             .join(", ");
         emit!(
             text,
-            "define ptr @function{f}({parameters}) {{\nentry:\n  call void @hydrogen_enter(i32 {})\n",
+            "define ptr @function{f}({parameters}) {{\nentry:\n  call void @hydro_enter(i32 {})\n",
             function.line
         );
         for slot in 0..function.slots {
@@ -155,7 +155,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
         for p in 0..function.parameters {
             emit!(
                 text,
-                "  %arg{p} = call ptr @hydrogen_retain(ptr %p{p})\n  store ptr %arg{p}, ptr %slot{p}\n"
+                "  %arg{p} = call ptr @hydro_retain(ptr %p{p})\n  store ptr %arg{p}, ptr %slot{p}\n"
             );
         }
         // Fixed argument buffers live in the entry block, never grow the stack in loops.
@@ -185,26 +185,26 @@ fn emit_native(module: &Module, windows: bool) -> String {
                     Instruction::Load(r, slot) => {
                         emit!(
                             text,
-                            "  %s{scratch} = load ptr, ptr %slot{slot}\n  %r{r} = call ptr @hydrogen_retain(ptr %s{scratch})\n"
+                            "  %s{scratch} = load ptr, ptr %slot{slot}\n  %r{r} = call ptr @hydro_retain(ptr %s{scratch})\n"
                         );
                         scratch += 1;
                     }
                     Instruction::Store(slot, r) => {
                         emit!(
                             text,
-                            "  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydrogen_drop(ptr %s{scratch})\n  store ptr %r{r}, ptr %slot{slot}\n"
+                            "  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydro_drop(ptr %s{scratch})\n  store ptr %r{r}, ptr %slot{slot}\n"
                         );
                         scratch += 1;
                     }
                     Instruction::Clear(slot) => {
                         emit!(
                             text,
-                            "  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydrogen_drop(ptr %s{scratch})\n  store ptr null, ptr %slot{slot}\n"
+                            "  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydro_drop(ptr %s{scratch})\n  store ptr null, ptr %slot{slot}\n"
                         );
                         scratch += 1;
                     }
                     Instruction::Drop(r) => {
-                        emit!(text, "  call void @hydrogen_drop(ptr %r{r})\n")
+                        emit!(text, "  call void @hydro_drop(ptr %r{r})\n")
                     }
                     Instruction::Phi(r, inputs) => emit!(
                         text,
@@ -218,7 +218,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
                     Instruction::Next(r, iterator, item, line) => {
                         emit!(
                             text,
-                            "  %it{r} = load ptr, ptr %slot{iterator}\n  %old{r} = load ptr, ptr %slot{item}\n  call void @hydrogen_drop(ptr %old{r})\n  %ready{r} = call i32 @hydrogen_next(ptr %it{r}, ptr %slot{item}, i32 {line})\n  %r{r} = call ptr @hydrogen_bool(i32 %ready{r})\n"
+                            "  %it{r} = load ptr, ptr %slot{iterator}\n  %old{r} = load ptr, ptr %slot{item}\n  call void @hydro_drop(ptr %old{r})\n  %ready{r} = call i32 @hydro_next(ptr %it{r}, ptr %slot{item}, i32 {line})\n  %r{r} = call ptr @hydro_bool(i32 %ready{r})\n"
                         );
                     }
                     _ => emit_value(&mut text, f, instruction, &mut scratch, |reg| {
@@ -231,7 +231,7 @@ fn emit_native(module: &Module, windows: bool) -> String {
                 Terminator::Branch(r, yes, no, line) => {
                     emit!(
                         text,
-                        "  %s{scratch} = call i32 @hydrogen_truth(ptr %r{r}, i32 {line})\n  call void @hydrogen_drop(ptr %r{r})\n  %test{b} = icmp ne i32 %s{scratch}, 0\n  br i1 %test{b}, label %b{yes}, label %b{no}\n"
+                        "  %s{scratch} = call i32 @hydro_truth(ptr %r{r}, i32 {line})\n  call void @hydro_drop(ptr %r{r})\n  %test{b} = icmp ne i32 %s{scratch}, 0\n  br i1 %test{b}, label %b{yes}, label %b{no}\n"
                     );
                     scratch += 1;
                 }
@@ -239,11 +239,11 @@ fn emit_native(module: &Module, windows: bool) -> String {
                     for slot in 0..function.slots {
                         emit!(
                             text,
-                            "  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydrogen_drop(ptr %s{scratch})\n"
+                            "  %s{scratch} = load ptr, ptr %slot{slot}\n  call void @hydro_drop(ptr %s{scratch})\n"
                         );
                         scratch += 1;
                     }
-                    emit!(text, "  call void @hydrogen_leave()\n  ret ptr %r{r}\n");
+                    emit!(text, "  call void @hydro_leave()\n  ret ptr %r{r}\n");
                 }
                 Terminator::Suspend { .. } => unreachable!("synchronous function cannot suspend"),
                 Terminator::Unreachable => text.push_str("  unreachable\n"),
@@ -252,11 +252,11 @@ fn emit_native(module: &Module, windows: bool) -> String {
         text.push_str("}\n");
     }
     text.push_str(if windows {
-        "define void @hydrogen_entry"
+        "define void @hydro_entry"
     } else {
         "define i32 @main"
     });
-    text.push_str("() noreturn {\nentry:\n  %result = call ptr @function0()\n  call void @hydrogen_drop(ptr %result)\n  call void @hydrogen_exit(i32 0)\n  unreachable\n}\n");
+    text.push_str("() noreturn {\nentry:\n  %result = call ptr @function0()\n  call void @hydro_drop(ptr %result)\n  call void @hydro_exit(i32 0)\n  unreachable\n}\n");
     text
 }
 
@@ -264,7 +264,7 @@ fn input_version(op: u32) -> u32 {
     if op < 4 { 1 } else { 2 }
 }
 
-// Both calling conventions use the same ABI 3 operations. Only the source
+// Both calling conventions use the same ABI 4 operations. Only the source
 // of borrowed operands and the destination ownership differ.
 fn emit_value(
     text: &mut String,
@@ -279,28 +279,28 @@ fn emit_value(
                 text,
                 "  %r{r} = call ptr @{}(ptr @c{f}_{r}, i64 {}, i32 {line})\n",
                 if matches!(value, Constant::Number(_)) {
-                    "hydrogen_number"
+                    "hydro_number"
                 } else {
-                    "hydrogen_text"
+                    "hydro_text"
                 },
                 s.len()
             ),
             Constant::Boolean(v) => emit!(
                 text,
-                "  %r{r} = call ptr @hydrogen_bool(i32 {})\n",
+                "  %r{r} = call ptr @hydro_bool(i32 {})\n",
                 u32::from(*v)
             ),
-            Constant::Nothing => emit!(text, "  %r{r} = call ptr @hydrogen_retain(ptr null)\n"),
+            Constant::Nothing => emit!(text, "  %r{r} = call ptr @hydro_retain(ptr null)\n"),
         },
         Instruction::Unary(r, op, a, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_unary(i32 {}, ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_unary(i32 {}, ptr {}, i32 {line})\n",
             *op as u32,
             reg(*a)
         ),
         Instruction::Binary(r, op, a, c, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_binary(i32 {}, ptr {}, ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_binary(i32 {}, ptr {}, ptr {}, i32 {line})\n",
             *op as u32,
             reg(*a),
             reg(*c)
@@ -309,7 +309,7 @@ fn emit_value(
             let mut arg = |i: usize| args.get(i).map_or("null".to_owned(), |a| reg(*a));
             emit!(
                 text,
-                "  %r{r} = call ptr @hydrogen_swift_store_v1(i32 {}, ptr {}, ptr {}, ptr {}, i32 {line})\n",
+                "  %r{r} = call ptr @hydro_swift_store_v1(i32 {}, ptr {}, ptr {}, ptr {}, i32 {line})\n",
                 *op as u32,
                 arg(0),
                 arg(1),
@@ -321,43 +321,43 @@ fn emit_value(
             let version = input_version(*op);
             emit!(
                 text,
-                "  %r{r} = call ptr @hydrogen_swift_input_v{version}(i32 {op}, ptr {}, ptr {}, i32 {line})\n",
+                "  %r{r} = call ptr @hydro_swift_input_v{version}(i32 {op}, ptr {}, ptr {}, i32 {line})\n",
                 arg(0),
                 arg(1)
             )
         }
         Instruction::Call(r, Callee::AsyncCallback(id), _, _) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_swift_callback_async_v1(ptr @function{id})\n"
+            "  %r{r} = call ptr @hydro_swift_callback_async_v1(ptr @function{id})\n"
         ),
         Instruction::Call(r, Callee::AsyncRoute(id), args, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_swift_route_async_v1(ptr {}, ptr {}, ptr @function{id}, ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_swift_route_async_v1(ptr {}, ptr {}, ptr @function{id}, ptr {}, i32 {line})\n",
             reg(args[0]),
             reg(args[1]),
             args.get(2).map_or("null".to_owned(), |a| reg(*a))
         ),
         Instruction::Call(r, Callee::Callback(id), _, _) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_swift_callback_v1(ptr @function{id})\n"
+            "  %r{r} = call ptr @hydro_swift_callback_v1(ptr @function{id})\n"
         ),
         Instruction::Call(r, Callee::Route(id), args, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_swift_route_v1(ptr {}, ptr {}, ptr @function{id}, ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_swift_route_v1(ptr {}, ptr {}, ptr @function{id}, ptr {}, i32 {line})\n",
             reg(args[0]),
             reg(args[1]),
             args.get(2).map_or("null".to_owned(), |a| reg(*a))
         ),
         Instruction::Call(r, Callee::Lookup, args, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_swift_lookup_v1(ptr {}, ptr {}, ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_swift_lookup_v1(ptr {}, ptr {}, ptr {}, i32 {line})\n",
             reg(args[0]),
             reg(args[1]),
             reg(args[2])
         ),
         Instruction::Call(r, Callee::Serve, args, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_swift_serve_v1(ptr {}, ptr {}, ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_swift_serve_v1(ptr {}, ptr {}, ptr {}, i32 {line})\n",
             reg(args[0]),
             reg(args[1]),
             args.get(2).map_or("null".to_owned(), |a| reg(*a))
@@ -388,13 +388,13 @@ fn emit_value(
             match instruction {
                 Instruction::Call(_, Callee::Builtin(builtin), _, line) => emit!(
                     text,
-                    "  %r{r} = call ptr @hydrogen_builtin(i32 {}, ptr {pointer}, i64 {}, i32 {line})\n",
+                    "  %r{r} = call ptr @hydro_builtin(i32 {}, ptr {pointer}, i64 {}, i32 {line})\n",
                     *builtin as u32,
                     args.len()
                 ),
                 Instruction::List(_, _, line) => emit!(
                     text,
-                    "  %r{r} = call ptr @hydrogen_list(ptr {pointer}, i64 {}, i32 {line})\n",
+                    "  %r{r} = call ptr @hydro_list(ptr {pointer}, i64 {}, i32 {line})\n",
                     args.len()
                 ),
                 _ => unreachable!(),
@@ -402,33 +402,33 @@ fn emit_value(
         }
         Instruction::Item(r, c, i, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_item(ptr {}, ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_item(ptr {}, ptr {}, i32 {line})\n",
             reg(*c),
             reg(*i)
         ),
         Instruction::SetItem(r, c, i, v, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_set_item(ptr {}, ptr {}, ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_set_item(ptr {}, ptr {}, ptr {}, i32 {line})\n",
             reg(*c),
             reg(*i),
             reg(*v)
         ),
         Instruction::Print(r, line) => emit!(
             text,
-            "  call void @hydrogen_print(ptr {}, i32 {line})\n",
+            "  call void @hydro_print(ptr {}, i32 {line})\n",
             reg(*r)
         ),
         Instruction::Boolean(r, a, line) => {
             emit!(
                 text,
-                "  %s{scratch} = call i32 @hydrogen_truth(ptr {}, i32 {line})\n  %r{r} = call ptr @hydrogen_bool(i32 %s{scratch})\n",
+                "  %s{scratch} = call i32 @hydro_truth(ptr {}, i32 {line})\n  %r{r} = call ptr @hydro_bool(i32 %s{scratch})\n",
                 reg(*a)
             );
             *scratch += 1;
         }
         Instruction::Iterator(r, value, line) => emit!(
             text,
-            "  %r{r} = call ptr @hydrogen_iterator(ptr {}, i32 {line})\n",
+            "  %r{r} = call ptr @hydro_iterator(ptr {}, i32 {line})\n",
             reg(*value)
         ),
         _ => unreachable!("ownership instruction handled by the function emitter"),

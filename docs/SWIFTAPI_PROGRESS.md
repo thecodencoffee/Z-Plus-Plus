@@ -42,17 +42,17 @@ tools. Built Hydrogen applications require their matching native runtime.
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-export HYDROGEN_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
+export HYDRO_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
 CHROMIUM=/usr/bin/chromium bash scripts/swiftapi-verify.sh
 # Optional, with initdb, pg_ctl and psql on PATH as an unprivileged user
 bash scripts/swiftapi-postgres.sh
-cargo build --workspace --features hydrogen-runtime/sqlite --release --locked
-HYDROGEN_SWIFT_BENCH=1 cargo test --locked --release --test swiftapi_native -- --ignored --nocapture --test-threads=1
+cargo build --workspace --features hydro-runtime/sqlite --release --locked
+HYDRO_SWIFT_BENCH=1 cargo test --locked --release --test swiftapi_native -- --ignored --nocapture --test-threads=1
 ```
 
 The [verification script](../scripts/swiftapi-verify.sh) runs the all-feature
 suite, native tests, CLI workflow, schema validator and browser tests.
-Set HYDROGEN_EVIDENCE to an existing absolute directory to capture new screenshots.
+Set HYDRO_EVIDENCE to an existing absolute directory to capture new screenshots.
 The [dev test](../scripts/swiftapi-cli.sh) verifies the last valid application
 survives failed compilation, successful edits restart it, and stopping the
 supervisor releases its port.
@@ -61,7 +61,7 @@ On Windows, use an x64 MSVC developer shell and stable Rust with Clang and
 LLD on PATH. Run the existing [Windows gate](../scripts/acceptance.ps1).
 
 ```powershell
-$env:HYDROGEN_CLANG = (Get-Command clang.exe).Source
+$env:HYDRO_CLANG = (Get-Command clang.exe).Source
 ./scripts/acceptance.ps1
 ```
 
@@ -113,7 +113,7 @@ estimate used no rubric and is not directly comparable.
 ## Limits and benchmark interpretation
 
 The server binds to loopback. It has no application authentication or TLS
-termination. ABI 3 errors such as missing fields can exit the whole program.
+termination. ABI 4 errors such as missing fields can exit the whole program.
 Callbacks cannot be forcibly interrupted safely. The network deadline does
 not bound a nonterminating native handler. Document migrations operate one version at a time. SQLite named tables
 share a file and enforce foreign keys. Their schema must match on reopen.
@@ -161,6 +161,6 @@ derived DOM output. It excludes paint and network time. Median batch mean was
 14 µs per update across 100 batches of 100 changes, after ten warmup batches.
 
 ```sh
-target/release/hydrogen build examples/swiftapi/estimate.z -o /tmp/estimate
-CHROMIUM=/usr/bin/chromium HYDROGEN_SWIFT_BENCH=1 node scripts/swiftui-browser.cjs /tmp/estimate estimate
+target/release/hydro build examples/swiftapi/estimate.hydro -o /tmp/estimate
+CHROMIUM=/usr/bin/chromium HYDRO_SWIFT_BENCH=1 node scripts/swiftui-browser.cjs /tmp/estimate estimate
 ```

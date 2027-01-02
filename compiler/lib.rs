@@ -27,7 +27,7 @@ pub struct Compilation {
 pub fn compile(source: &SourceFile) -> Result<Compilation, Vec<Diagnostic>> {
     if source.text.len() > source::MAX_SOURCE_BYTES {
         return Err(vec![Diagnostic::new(
-            "Z0003",
+            "H0003",
             "source exceeds 1 MiB limit",
             source.span(0, 0),
         )]);
@@ -40,7 +40,7 @@ pub fn compile(source: &SourceFile) -> Result<Compilation, Vec<Diagnostic>> {
     }
     if let Some(import) = ast.imports.first() {
         return Err(vec![Diagnostic::new(
-            "Z2101",
+            "H2101",
             "imports require project::compile with a filesystem source path",
             import.span,
         )]);

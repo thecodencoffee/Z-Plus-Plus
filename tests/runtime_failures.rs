@@ -1,9 +1,9 @@
 use std::{fs, process::Command};
 #[test]
-#[ignore = "native ABI 3 gate"]
+#[ignore = "native ABI 4 gate"]
 fn native_runtime_rejects_invalid_operations_and_resource_exhaustion() {
     let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("invalid-operation.z");
+    let source = dir.path().join("invalid-operation.hydro");
     for (code, expected) in [
         ("Print 1 / 0.", "division by zero"),
         ("Print item 2 of (list of 1).", "index"),
@@ -22,7 +22,7 @@ fn native_runtime_rejects_invalid_operations_and_resource_exhaustion() {
         ),
     ] {
         fs::write(&source, code).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_hydrogen"))
+        let out = Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg(&source)
             .output()
             .unwrap();

@@ -1,7 +1,7 @@
 //! Minimal LSP 3.17 transport: incremental document synchronization and shared frontend diagnostics.
 mod swift;
 mod symbols;
-use hydrogen::source::{MAX_SOURCE_BYTES, SourceFile};
+use hydro::source::{MAX_SOURCE_BYTES, SourceFile};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -158,7 +158,7 @@ fn diagnostics(
         if checked.contains_key(&path) {
             continue;
         }
-        let project = hydrogen::project::compile_with_overlays(
+        let project = hydro::project::compile_with_overlays(
             SourceFile::new(0, &path, text.clone()),
             &overlays,
         );
@@ -337,13 +337,13 @@ mod tests {
     #[test]
     fn unsaved_imports_and_uri_roundtrip() {
         let dir = tempfile::tempdir().unwrap();
-        let dependency = dir.path().join("helper with spaces.z");
+        let dependency = dir.path().join("helper with spaces.hydro");
         std::fs::write(
             &dependency,
             "Export transform.\nFunction transform using n.\nReturn n.\nEnd function.",
         )
         .unwrap();
-        let root = dir.path().join("root.z");
+        let root = dir.path().join("root.hydro");
         std::fs::write(&root, "").unwrap();
         let root_uri = file_uri(&root);
         let dependency_uri = file_uri(&dependency);
@@ -355,14 +355,15 @@ mod tests {
             root_uri.clone(),
             (
                 1,
-                "Use \"helper with spaces.z\" as h.\nPrint call transform from h with 7.".into(),
+                "Use \"helper with spaces.hydro\" as h.\nPrint call transform from h with 7."
+                    .into(),
             ),
         )]);
         let mut published = HashSet::new();
         let mut checked = Checked::new();
         let mut out = Vec::new();
         diagnostics(&mut out, &docs, &mut published, &mut checked).unwrap();
-        assert!(!String::from_utf8(out).unwrap().contains("Z2001"));
+        assert!(!String::from_utf8(out).unwrap().contains("H2001"));
         checked.retain(|_, sources| !sources.contains(&dependency));
         docs.insert(
             dependency_uri.clone(),
@@ -375,7 +376,7 @@ mod tests {
         let mut out = Vec::new();
         diagnostics(&mut out, &docs, &mut published, &mut checked).unwrap();
         let output = String::from_utf8(out).unwrap();
-        assert!(output.contains("Z2001"));
+        assert!(output.contains("H2001"));
         assert!(output.contains(&dependency_uri));
     }
 }

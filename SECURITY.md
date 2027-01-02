@@ -75,9 +75,7 @@ The absence of an unimplemented security capability does not independently const
 
 ## 6. Reporting a Vulnerability
 
-Vulnerabilities should be submitted privately through the official Hydrogen repository's GitHub Security Advisory interface:
-
-https://github.com/thecodencoffee/Z-Plus-Plus/security/advisories/new
+Vulnerabilities should be submitted privately through the official Hydrogen repository's GitHub Security Advisory interface. In the repository, open **Security**, then **Report a vulnerability**.
 
 Public issues, pull requests, discussions, and contribution channels must not be used to disclose unresolved security-sensitive information.
 
@@ -96,7 +94,7 @@ A complete report should contain:
 - The affected Hydrogen release, Git commit, or development revision.
 - Operating system, architecture, compiler configuration, and runtime feature selection.
 - Relevant environmental prerequisites and attack conditions.
-- A minimal reproducible `.z` program, request payload, configuration, or test case.
+- A minimal reproducible `.hydro` program, request payload, configuration, or test case.
 - The expected behavior and observed behavior.
 - An explanation of the potential security impact.
 - Relevant diagnostic output, stack traces, or execution evidence.
@@ -239,5 +237,4 @@ The authoritative version of this policy is maintained in the official Hydrogen 
 
 **Project:** Hydrogen Programming Language<br>
 **Maintainer:** [thecodencoffee](https://github.com/thecodencoffee)  
-**Repository:** https://github.com/thecodencoffee/Z-Plus-Plus  
 **License:** MIT

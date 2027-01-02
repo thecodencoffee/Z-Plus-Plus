@@ -1,0 +1,15 @@
+{
+  "scopeName": "source.hydro",
+  "patterns": [
+    {"name":"support.function.swiftapi.hydro","match":"\\b(route|serve|lookup|openStore|entries|fetch|insert|replace|remove|Application|Response|Page|Grid|Card|Heading|Text|Counter|Link|Collection)(?=\\s+from\\b)"},
+    {"name":"markup.heading.hydro","match":"^\\s*#.*$"},
+    {"name":"string.quoted.double.hydro","begin":"\"","end":"\"|$","patterns":[{"name":"constant.character.escape.hydro","match":"\\\\."}]},
+    {"name":"keyword.control.hydro","match":"\\b(Async\\s+function|await(?=\\s*(?:\\(|call\\b)))"},
+    {"name":"keyword.control.hydro","match":"\\b(Let|Set|Print|If|Else|End|While|For|each|in|Function|using|Return|Break|Continue|Call|call|with|be|to|Use|as|Export|from|Structure|new|field|list|empty|item|of|Find|inequalities)\\b"},
+    {"name":"constant.language.hydro","match":"\\b(true|false|nothing)\\b"},
+    {"name":"keyword.operator.word.hydro","match":"\\b(is|equal|not|greater|less|than|at|least|most|and|or)\\b"},
+    {"name":"constant.numeric.hydro","match":"[0-9]+(?:\\.[0-9]+)?"},
+    {"name":"keyword.operator.hydro","match":"[+*/%<>=!-]=?"},
+    {"name":"punctuation.terminator.hydro","match":"\\."}
+  ]
+}

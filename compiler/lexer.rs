@@ -92,7 +92,7 @@ pub fn lex(source: &SourceFile) -> (Vec<Token>, Vec<Diagnostic>) {
                 }
                 if i - start > 1024 {
                     errors.push(Diagnostic::new(
-                        "Z0003",
+                        "H0003",
                         "numeric literal exceeds 1024 bytes",
                         source.span(start, i),
                     ));
@@ -119,13 +119,13 @@ pub fn lex(source: &SourceFile) -> (Vec<Token>, Vec<Diagnostic>) {
                 }
                 if !closed {
                     errors.push(Diagnostic::new(
-                        "Z0002",
+                        "H0002",
                         "unterminated quoted text",
                         source.span(start, i),
                     ));
                 } else if serde_json::from_str::<String>(&s[start..i]).is_err() {
                     errors.push(Diagnostic::new(
-                        "Z0002",
+                        "H0002",
                         "invalid text escape or control character",
                         source.span(start, i),
                     ));
@@ -151,7 +151,7 @@ pub fn lex(source: &SourceFile) -> (Vec<Token>, Vec<Diagnostic>) {
                     ('!', true) => Kind::NotEqual,
                     _ => {
                         errors.push(Diagnostic::new(
-                            "Z0001",
+                            "H0001",
                             "use English assignment or a complete comparison operator",
                             source.span(start, i),
                         ));
@@ -175,7 +175,7 @@ pub fn lex(source: &SourceFile) -> (Vec<Token>, Vec<Diagnostic>) {
             }
             _ => {
                 errors.push(Diagnostic::new(
-                    "Z0001",
+                    "H0001",
                     format!("invalid source character {c:?}"),
                     source.span(start, i),
                 ));

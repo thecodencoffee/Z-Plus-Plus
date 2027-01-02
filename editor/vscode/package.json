@@ -1,25 +1,25 @@
 {
-  "name": "hydrogen",
+  "name": "hydro",
   "displayName": "Hydrogen",
   "description": "Official Hydrogen language support and shared compiler diagnostics",
   "version": "0.2.0",
-  "publisher": "hydrogen",
+  "publisher": "hydro",
   "license": "MIT",
   "engines": {"vscode": "^1.85.0"},
   "categories": ["Programming Languages"],
   "main": "./extension.js",
-  "activationEvents": ["onLanguage:hydrogen"],
+  "activationEvents": ["onLanguage:hydro"],
   "capabilities": {"untrustedWorkspaces": {"supported": false}},
   "contributes": {
-    "languages": [{"id": "hydrogen", "aliases": ["Hydrogen"], "extensions": [".z"], "configuration": "./language-configuration.json", "icon": {"light": "./icons/red-h.svg", "dark": "./icons/red-h.svg"}}],
-    "snippets": [{"language": "hydrogen", "path": "./snippets/swiftapi.json"}],
-    "grammars": [{"language": "hydrogen", "scopeName": "source.hydrogen", "path": "./syntaxes/hydrogen.tmLanguage.json"}],
-    "commands": [{"command": "hydrogen.run", "title": "Hydrogen: Run Current File"}],
+    "languages": [{"id": "hydro", "aliases": ["Hydrogen"], "extensions": [".hydro"], "configuration": "./language-configuration.json", "icon": {"light": "./icons/red-h.svg", "dark": "./icons/red-h.svg"}}],
+    "snippets": [{"language": "hydro", "path": "./snippets/swiftapi.json"}],
+    "grammars": [{"language": "hydro", "scopeName": "source.hydro", "path": "./syntaxes/hydro.tmLanguage.json"}],
+    "commands": [{"command": "hydro.run", "title": "Hydrogen: Run Current File"}],
     "configuration": {
       "title": "Hydrogen",
       "properties": {
-        "hydrogen.compilerPath": {"type": "string", "default": "hydrogen", "scope": "machine", "description": "Path to the installed Hydrogen compiler executable."},
-        "hydrogen.serverPath": {"type": "string", "default": "hydrogen-lsp", "scope": "machine", "description": "Path to the installed Hydrogen language server executable."}
+        "hydro.compilerPath": {"type": "string", "default": "hydro", "scope": "machine", "description": "Path to the installed Hydrogen compiler executable."},
+        "hydro.serverPath": {"type": "string", "default": "hydro-lsp", "scope": "machine", "description": "Path to the installed Hydrogen language server executable."}
       }
     }
   },

@@ -1,7 +1,7 @@
 mod client;
 mod linux;
 mod web;
-use hydrogen::{
+use hydro::{
     codegen::{Backend, WindowsLlvm},
     source::{MAX_SOURCE_BYTES, SourceFile},
 };
@@ -16,7 +16,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => ExitCode::from(code),
         Err(message) => {
-            eprintln!("error[Z3001]: {message}");
+            eprintln!("error[H3001]: {message}");
             ExitCode::from(2)
         }
     }
@@ -27,8 +27,8 @@ fn run() -> Result<u8, String> {
         let root = PathBuf::from(&args[1]);
         fs::create_dir(&root).map_err(|e| e.to_string())?;
         fs::write(
-            root.join("main.z"),
-            include_str!("../examples/swiftapi/catalog.z"),
+            root.join("main.hydro"),
+            include_str!("../examples/swiftapi/catalog.hydro"),
         )
         .map_err(|e| e.to_string())?;
         fs::write(
@@ -63,14 +63,14 @@ fn run() -> Result<u8, String> {
     }
     if args.len() == 1 && args[0] == "--version" {
         println!(
-            "Hydrogen {} (English computation core; runtime ABI 3)",
+            "Hydrogen {} (English computation core; runtime ABI 4)",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(0);
     }
     if args.is_empty() || args[0] == "--help" {
         println!(
-            "Hydrogen\n  hydrogen new <directory> --template swiftapi\n  hydrogen bundle <file.z> <new-directory> [assets-directory]\n  hydrogen export-site <file.z> <paths.json> <new-directory>\n  hydrogen dev|test|docs|client|client-types|export|run [file.z]\n  hydrogen <file.z>\n  hydrogen check <file.z> [--json]\n  hydrogen build <file.z> -o <program.exe>\n  hydrogen dump <tokens|ast|hir|ir|llvm> <file.z>\n  hydrogen --version"
+            "Hydrogen\n  hydro new <directory> --template swiftapi\n  hydro bundle <file.hydro> <new-directory> [assets-directory]\n  hydro export-site <file.hydro> <paths.json> <new-directory>\n  hydro dev|test|docs|client|client-types|export|run [file.hydro]\n  hydro <file.hydro>\n  hydro check <file.hydro> [--json]\n  hydro build <file.hydro> -o <program.exe>\n  hydro dump <tokens|ast|hir|ir|llvm> <file.hydro>\n  hydro --version"
         );
         return Ok(0);
     }
@@ -83,7 +83,7 @@ fn run() -> Result<u8, String> {
         let source = args
             .get(1)
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("main.z"));
+            .unwrap_or_else(|| PathBuf::from("main.hydro"));
         if args[0] != "run" {
             return web::command(args[0].to_str().unwrap(), &source)
                 .map(|_| 0)
@@ -99,9 +99,9 @@ fn run() -> Result<u8, String> {
     } else {
         ("run", 0)
     };
-    let path = PathBuf::from(args.get(index).ok_or("missing .z source path")?);
-    if path.extension().and_then(|e| e.to_str()) != Some("z") {
-        return Err("source files must use the .z extension".into());
+    let path = PathBuf::from(args.get(index).ok_or("missing .hydro source path")?);
+    if path.extension().and_then(|e| e.to_str()) != Some("hydro") {
+        return Err("source files must use the .hydro extension".into());
     }
     let valid = match mode {
         "run" => args.len() == 1,
@@ -113,7 +113,7 @@ fn run() -> Result<u8, String> {
         _ => false,
     };
     if !valid {
-        return Err("invalid arguments; use hydrogen --help".into());
+        return Err("invalid arguments; use hydro --help".into());
     }
     let file = fs::File::open(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
     let mut data = Vec::new();
@@ -125,7 +125,7 @@ fn run() -> Result<u8, String> {
     }
     let text = String::from_utf8(data).map_err(|_| "source must be valid UTF-8")?;
     let source = SourceFile::new(0, &path, text);
-    let project = hydrogen::project::compile(source);
+    let project = hydro::project::compile(source);
     let compilation = match project.compilation {
         Ok(c) => c,
         Err(errors) => {
@@ -161,7 +161,7 @@ fn run() -> Result<u8, String> {
         return Ok(0);
     }
     if cfg!(all(target_os = "linux", target_arch = "x86_64"))
-        && let Some(llc) = env::var_os("HYDROGEN_LLC")
+        && let Some(llc) = env::var_os("HYDRO_LLC")
     {
         let output = (mode == "build").then(|| PathBuf::from(&args[3]));
         return linux::compile(
@@ -179,8 +179,8 @@ fn run() -> Result<u8, String> {
     let exe = temp.path().join("program.exe");
     fs::write(&ll, llvm).map_err(|e| e.to_string())?;
     link(&ll, &exe)?;
-    let runtime = runtime_dir()?.join("hydrogen_runtime.dll");
-    fs::copy(&runtime, temp.path().join("hydrogen_runtime.dll"))
+    let runtime = runtime_dir()?.join("hydro_runtime.dll");
+    fs::copy(&runtime, temp.path().join("hydro_runtime.dll"))
         .map_err(|e| format!("cannot stage native runtime: {e}"))?;
     if mode == "build" {
         let output = PathBuf::from(&args[3]);
@@ -193,13 +193,12 @@ fn run() -> Result<u8, String> {
         let destination = output
             .parent()
             .unwrap_or(Path::new("."))
-            .join("hydrogen_runtime.dll");
+            .join("hydro_runtime.dll");
         let bytes = fs::read(&runtime).map_err(|e| e.to_string())?;
         if destination.exists() {
             if fs::read(&destination).map_err(|e| e.to_string())? != bytes {
                 return Err(
-                    "a different hydrogen_runtime.dll already exists beside the build output"
-                        .into(),
+                    "a different hydro_runtime.dll already exists beside the build output".into(),
                 );
             }
         } else {
@@ -235,12 +234,12 @@ fn link(ll: &Path, exe: &Path) -> Result<(), String> {
         .parent()
         .ok_or("missing compiler directory")?
         .to_path_buf();
-    let clang = env::var_os("HYDROGEN_CLANG")
+    let clang = env::var_os("HYDRO_CLANG")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join("toolchain/clang.exe"));
-    let lib = runtime_dir()?.join("hydrogen_runtime.dll.lib");
+    let lib = runtime_dir()?.join("hydro_runtime.dll.lib");
     if !clang.is_file() || !lib.is_file() {
-        return Err("LLVM backend or ABI 3 runtime import library missing. Build the workspace or install the full Hydrogen distribution (see docs/BUILDING.md).".into());
+        return Err("LLVM backend or ABI 4 runtime import library missing. Build the workspace or install the full Hydrogen distribution (see docs/BUILDING.md).".into());
     }
     let result = Command::new(&clang)
         .args([
@@ -248,7 +247,7 @@ fn link(ll: &Path, exe: &Path) -> Result<(), String> {
             "-O2",
             "-nostdlib",
             "-fuse-ld=lld",
-            "-Wl,/entry:hydrogen_entry,/subsystem:console,/timestamp:0,/nodefaultlib",
+            "-Wl,/entry:hydro_entry,/subsystem:console,/timestamp:0,/nodefaultlib",
         ])
         .arg(ll)
         .arg(lib)
@@ -265,7 +264,7 @@ fn link(ll: &Path, exe: &Path) -> Result<(), String> {
     Ok(())
 }
 fn runtime_dir() -> Result<PathBuf, String> {
-    if let Some(path) = env::var_os("HYDROGEN_RUNTIME_DIR") {
+    if let Some(path) = env::var_os("HYDRO_RUNTIME_DIR") {
         return Ok(path.into());
     }
     env::current_exe()

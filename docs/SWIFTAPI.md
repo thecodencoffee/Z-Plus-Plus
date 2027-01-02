@@ -1,61 +1,61 @@
 # SwiftAPI for Hydrogen · experimental
 
-Start from [hello.z](../examples/swiftapi/hello.z). Use an existing Hydrogen checkout
-with stable Rust. The development driver is named hydrogen. Installed Windows
-distributions use hydrogen. Use the matching runtime built below. An older DLL
+Start from [hello.hydro](../examples/swiftapi/hello.hydro). Use an existing Hydrogen checkout
+with stable Rust. The development driver is named hydro. Installed Windows
+distributions use hydro. Use the matching runtime built below. An older DLL
 does not contain the versioned SwiftAPI symbols.
 
 ```sh
-cargo build --workspace --locked --features hydrogen-runtime/sqlite
+cargo build --workspace --locked --features hydro-runtime/sqlite
 ```
 
-Use hydrogen-runtime/swiftapi instead for HTTP and UI without SQLite. Without
+Use hydro-runtime/swiftapi instead for HTTP and UI without SQLite. Without
 either feature the runtime omits the web stack. Cargo still builds the
 compiler's project checks. On Windows x64 use a Visual Studio developer
-shell with HYDROGEN_CLANG pointing to clang.exe as in docs/BUILDING.md. On Linux
+shell with HYDRO_CLANG pointing to clang.exe as in docs/BUILDING.md. On Linux
 x86-64 opt into the experimental development linker with cc on PATH and
 
 ```sh
 rustup component add llvm-tools-preview
-export HYDROGEN_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
+export HYDRO_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
 ```
 
 Run from a writable directory. The listener example uses two ports.
 
 ```sh
-target/debug/hydrogen new demo --template swiftapi
-target/debug/hydrogen check demo/main.z
-target/debug/hydrogen demo/main.z
+target/debug/hydro new demo --template swiftapi
+target/debug/hydro check demo/main.hydro
+target/debug/hydro demo/main.hydro
 ```
 
 Open /docs on the printed loopback address. Send requests from the explorer,
 read /redoc for a simple reference or fetch /openapi.json. Stop with Ctrl+C.
-Use build demo/main.z -o server.exe to keep an executable. Windows builds
-stage hydrogen_runtime.dll with the executable. The Linux development link embeds
-the absolute runtime directory and requires libhydrogen_runtime.so there.
+Use build demo/main.hydro -o server.exe to keep an executable. Windows builds
+stage hydro_runtime.dll with the executable. The Linux development link embeds
+the absolute runtime directory and requires libhydro_runtime.so there.
 Pages, styles and browser scripts are embedded in the runtime.
 
 ## Examples
 
-Replace demo/main.z with any of these files. The examples use port 8000 except concurrent_streams.z, mixed_input.z, multipart.z and nested.z, which request ephemeral ports.
+Replace demo/main.hydro with any of these files. The examples use port 8000 except concurrent_streams.hydro, mixed_input.hydro, multipart.hydro and nested.hydro, which request ephemeral ports.
 
 | Source under examples/swiftapi | What to try |
 | --- | --- |
-| multipart.z | POST multipart fields title, note and attachment to /submit |
-| concurrent_streams.z | POST /upload with two bytes and GET /ready while the body is paused |
-| mixed_input.z | Await the first byte and read the second in a synchronous helper |
-| hello.z | GET / returns a text greeting |
-| catalog.z | GET /items/42, GET /items/profile and POST /items with {"name":"Desk","quantity":2} |
-| products.z | POST the same object to /products. Use its id at /products/{id} with GET, PUT or DELETE. GET /products lists up to 100 rows |
-| dashboard.z | Open / and use the two independent counters. Reload to clear them |
-| contracts.z | Query /v1/search?page=2 or POST /v1/items with {"title":"Desk","quantity":2} |
-| tasks.z | Open / to add tasks, change completion and delete tasks. Open a second tab to watch saved rows update |
-| contact.z | Customize a form. Enter "test" as the message to trigger server validation. The example does not deliver mail |
-| nested.z | Submit nested profile fields and repeated tags, then preview a record |
-| estimate.z | Change quantities and use Enter or Calculate delivery. Each quote has separate signals |
-| relations.z | Create a project, then a task referencing its id. Deleting the project with a task attached returns 409 |
-| listeners.z | Compare the response and documentation at ports 8000 and 8001 |
-| site.z | Export two linked pages with a stylesheet using the command below |
+| multipart.hydro | POST multipart fields title, note and attachment to /submit |
+| concurrent_streams.hydro | POST /upload with two bytes and GET /ready while the body is paused |
+| mixed_input.hydro | Await the first byte and read the second in a synchronous helper |
+| hello.hydro | GET / returns a text greeting |
+| catalog.hydro | GET /items/42, GET /items/profile and POST /items with {"name":"Desk","quantity":2} |
+| products.hydro | POST the same object to /products. Use its id at /products/{id} with GET, PUT or DELETE. GET /products lists up to 100 rows |
+| dashboard.hydro | Open / and use the two independent counters. Reload to clear them |
+| contracts.hydro | Query /v1/search?page=2 or POST /v1/items with {"title":"Desk","quantity":2} |
+| tasks.hydro | Open / to add tasks, change completion and delete tasks. Open a second tab to watch saved rows update |
+| contact.hydro | Customize a form. Enter "test" as the message to trigger server validation. The example does not deliver mail |
+| nested.hydro | Submit nested profile fields and repeated tags, then preview a record |
+| estimate.hydro | Change quantities and use Enter or Calculate delivery. Each quote has separate signals |
+| relations.hydro | Create a project, then a task referencing its id. Deleting the project with a task attached returns 409 |
+| listeners.hydro | Compare the response and documentation at ports 8000 and 8001 |
+| site.hydro | Export two linked pages with a stylesheet using the command below |
 
 The database examples use products.db, tasks.db and board.db relative to
 the process working directory. Use a new, dedicated directory for each.
@@ -84,7 +84,7 @@ a function that constructs a route to one of its local handlers.
   cookies, body and state with ordinary field expressions. Header keys are lowercase.
   Query values are text unless Endpoint declares a query model. Use `call lookup from web with field query of request, "page", "1"`
   for potentially absent fields. Empty strings stay empty. Direct reads of
-  missing fields are fatal in ABI 3. Use lookup for untrusted optional input.
+  missing fields are fatal in ABI 4. Use lookup for untrusted optional input.
 - A body prototype is a sample, not a default. Text, Boolean, integral
   numbers, fractional numbers, nested records and one-element lists describe
   the expected shape. Unwrapped properties are required. Extra properties fail.
@@ -109,10 +109,10 @@ a function that constructs a route to one of its local handlers.
   takes label and a local path. Counter takes label and integer. Collection
   takes a local endpoint and flat record prototype with Boolean, text or
   integer fields. It expects the entries, insert, replace and remove HTTP
-  conventions demonstrated in tasks.z. The list loads in the browser.
+  conventions demonstrated in tasks.hydro. The list loads in the browser.
   Only interactive pages include hydration scripts. Counters are page-local.
   A form submission updates the affected row after the server confirms it.
-- X-Request-Id and Server-Timing are generated per response. Set HYDROGEN_SWIFT_LOG
+- X-Request-Id and Server-Timing are generated per response. Set HYDRO_SWIFT_LOG
   to enable JSON request summaries on stderr. Across one server or cluster, up to 32 requests enter
   extraction and dispatch. Four callbacks or native polls can run concurrently
   on Tokio blocking workers. At most three synchronous incoming stream handlers
@@ -130,19 +130,19 @@ See [architecture](SWIFTAPI_ARCHITECTURE.md) and [progress](SWIFTAPI_PROGRESS.md
 ## Development workflow
 
 From a generated project directory, use the following commands. Each accepts
-an optional source path and otherwise uses main.z. Each **executes the native
+an optional source path and otherwise uses main.hydro. Each **executes the native
 application**, including file operations and startup hooks. Use trusted
 projects and disposable databases when testing. Only check is compile-only.
 
 | Command | Behavior |
 | --- | --- |
-| `hydrogen run` | Run the entry point |
-| `hydrogen dev` | Watch .z file timestamps under the entry directory. Rebuild before replacing the current server |
-| `hydrogen test` | Start on an ephemeral loopback port and check GET paths, status and optional text in tests.json next to the source |
-| `hydrogen client-types` | Print TypeScript declarations for the generated ES module |
-| `hydrogen client` | Print a JavaScript module generated from the running server contract |
-| `hydrogen docs` | Print the server's OpenAPI document as JSON |
-| `hydrogen export` | Print HTML from GET /. Live collections, forms and event endpoints are excluded. Linked pages and backend routes are separate |
+| `hydro run` | Run the entry point |
+| `hydro dev` | Watch .hydro file timestamps under the entry directory. Rebuild before replacing the current server |
+| `hydro test` | Start on an ephemeral loopback port and check GET paths, status and optional text in tests.json next to the source |
+| `hydro client-types` | Print TypeScript declarations for the generated ES module |
+| `hydro client` | Print a JavaScript module generated from the running server contract |
+| `hydro docs` | Print the server's OpenAPI document as JSON |
+| `hydro export` | Print HTML from GET /. Live collections, forms and event endpoints are excluded. Linked pages and backend routes are separate |
 
 Dev skips hidden directories, target, node_modules and symlinks. A build
 error leaves the old process running. A failed launch after a successful build
@@ -151,7 +151,7 @@ supervisor allows five seconds before forcibly stopping its child.
 
 ## Generated HTTP client
 
-Run `hydrogen client examples/swiftapi/contracts.z > client.mjs` to build the
+Run `hydro client examples/swiftapi/contracts.hydro > client.mjs` to build the
 application and retrieve its effective OpenAPI document. Generation executes
 startup hooks. Use a trusted project. The generated ES module exports the
 contract, createClient and SwiftAPIError. It requires a browser or a Node
@@ -180,14 +180,14 @@ For MultipartStream, use a record of named string, Blob or Uint8Array
 parts. The client checks the UTF-8 or binary byte count against the
 declared part and total limits. The server also counts multipart framing.
 Null optional form fields are omitted from multipart and URL-encoded bodies.
-Run `hydrogen client-types examples/swiftapi/contracts.z > client.d.mts` next to
+Run `hydro client-types examples/swiftapi/contracts.hydro > client.d.mts` next to
 client.mjs for TypeScript overloads. The declarations describe methods,
 path and query parameters, required bodies, media types and known outputs.
 Dynamic responses are typed as unknown.
 
 ## Contracts and grouping
 
-The [contracts example](../examples/swiftapi/contracts.z) binds actual
+The [contracts example](../examples/swiftapi/contracts.hydro) binds actual
 functions to the following records. Use `new Name from web with ...` with
 the fields in the listed order.
 
@@ -215,8 +215,8 @@ the fields in the listed order.
 | Stream | Content type and producer callback. A zero-based index requests each nonempty text or BinaryChunk value up to 16 MiB. Return nothing for EOF |
 | BinaryChunk | Base64 text for one binary stream chunk. The runtime decodes it before sending bytes |
 | OnStream | Route or group and callback receiving complete, cancelled or error. Tracks the producer lifecycle, without confirming remote receipt |
-| Asset | Filename under HYDROGEN_SWIFT_ASSETS. Inline CSS, PNG, JPEG, WebP, AVIF, GIF, ICO or WOFF, WOFF2 and TTF. Shared cache lifetime is one hour |
-| Download | Single filename under HYDROGEN_SWIFT_ASSETS. Streams a regular file as an attachment |
+| Asset | Filename under HYDRO_SWIFT_ASSETS. Inline CSS, PNG, JPEG, WebP, AVIF, GIF, ICO or WOFF, WOFF2 and TTF. Shared cache lifetime is one hour |
+| Download | Single filename under HYDRO_SWIFT_ASSETS. Streams a regular file as an attachment |
 
 Query and form fields convert according to the declared scalar type. JSON
 values use strict types unless a field opts into Coerce. Unknown fields fail validation. Optional query fields
@@ -227,12 +227,12 @@ HEAD because the browser fetch API cannot send those bodies.
 
 ## Incoming request streams
 
-[incoming_stream.z](../examples/swiftapi/incoming_stream.z) is a compiled Hydrogen
+[incoming_stream.hydro](../examples/swiftapi/incoming_stream.hydro) is a compiled Hydrogen
 byte-count and checksum application. Declare `new IncomingStream from web with
 chunkBytes, totalBytes` as the fourth argument to `call route from web`. The
 handler receives the stream at `field body of request`. This is exclusive of
 JSON, form and upload extraction for that route. Existing buffered routes keep
-their previous extraction behavior and `HYDROGEN_SWIFT_BODY_BYTES` limit.
+their previous extraction behavior and `HYDRO_SWIFT_BODY_BYTES` limit.
 
 `call readChunk from web with stream` returns a Hydrogen result. A successful
 result contains opaque bytes or `nothing` at normal end of body. A failed
@@ -250,9 +250,9 @@ returns nonempty text, `nothing` at clean EOF or a `STREAM` error. It carries
 up to three bytes across reads to complete a scalar. Both preserve a leading
 BOM and embedded zero. Malformed or incomplete UTF-8 fails. The first read
 selects binary or text mode for the handle. Mixing modes fails without consuming
-input. These operations use `hydrogen_swift_input_v2`.
+input. These operations use `hydro_swift_input_v2`.
 
-The additive `hydrogen_swift_input_v1` native symbol borrows its arguments and returns
+The additive `hydro_swift_input_v1` native symbol borrows its arguments and returns
 one owned runtime value. The stream handle retains a one-slot channel and its
 body producer. The producer splits received data into chunks no larger than
 `chunkBytes`, up to 16 KiB. A blocked Hydrogen read runs on a blocking
@@ -277,14 +277,14 @@ transport failure. Shutdown closes admission and wakes blocked readers.
 
 ## Native asynchronous functions
 
-[async_input.z](../examples/swiftapi/async_input.z) uses `Async function`
+[async_input.hydro](../examples/swiftapi/async_input.hydro) uses `Async function`
 handlers and services. `await (call readChunkAsync from web with stream)`
 returns the same result as readChunk for IncomingStream. An awaited call to
 an async function returns its ordinary value, preserving result wrappers.
 Await requires an immediate async call in an async body. The compiler rejects
 unawaited calls and awaiting synchronous expressions. Ordinary functions
 can still be called from async bodies and can block their current worker.
-The mixed_input.z example awaits the first byte and calls a synchronous
+The mixed_input.hydro example awaits the first byte and calls a synchronous
 helper for the second. Blocking input in an async route shares the three
 reader slots with synchronous routes. A buffered read needs no slot.
 If a read must wait and all slots are occupied, the stream ends with
@@ -314,7 +314,7 @@ The current records materialize completed fields and base64 file values
 before calling the handler. This can retain the full validated form, with
 additional allocations for encoding, validation and the response.
 
-[stream_parts.z](../examples/swiftapi/stream_parts.z) uses `new MultipartStream
+[stream_parts.hydro](../examples/swiftapi/stream_parts.hydro) uses `new MultipartStream
 from web with chunkBytes, totalBytes, partBytes` as a route body prototype.
 The chunk and total limits follow IncomingStream. Each part may contain up
 to 16 MiB within the total limit. The framing, header, count and aggregate
@@ -376,14 +376,14 @@ general exception mechanism.
 
 | Variable | Effect |
 | --- | --- |
-| HYDROGEN_SWIFT_PORT | Override the declared port, including zero for an ephemeral port |
-| HYDROGEN_SWIFT_REQUEST_SECONDS | Admission through response construction, 1–3600 seconds, default 90. A queued or running request can return 504. Buffered extraction deadlines return 408 |
-| HYDROGEN_SWIFT_DRAIN_SECONDS | Network drain deadline from 1 to 3600 seconds. Native workers still join before cleanup |
-| HYDROGEN_SWIFT_BODY_BYTES | Body limit from 1 byte to 16 MiB |
-| HYDROGEN_SWIFT_ORIGIN | Allow a single HTTP or HTTPS browser origin |
-| HYDROGEN_SWIFT_GZIP | Presence enables negotiated gzip compression |
-| HYDROGEN_SWIFT_LOG | Presence enables JSON method, status, timing and request ID logs |
-| HYDROGEN_SWIFT_ASSETS | Trusted directory of regular files for Asset and Download responses |
+| HYDRO_SWIFT_PORT | Override the declared port, including zero for an ephemeral port |
+| HYDRO_SWIFT_REQUEST_SECONDS | Admission through response construction, 1–3600 seconds, default 90. A queued or running request can return 504. Buffered extraction deadlines return 408 |
+| HYDRO_SWIFT_DRAIN_SECONDS | Network drain deadline from 1 to 3600 seconds. Native workers still join before cleanup |
+| HYDRO_SWIFT_BODY_BYTES | Body limit from 1 byte to 16 MiB |
+| HYDRO_SWIFT_ORIGIN | Allow a single HTTP or HTTPS browser origin |
+| HYDRO_SWIFT_GZIP | Presence enables negotiated gzip compression |
+| HYDRO_SWIFT_LOG | Presence enables JSON method, status, timing and request ID logs |
+| HYDRO_SWIFT_ASSETS | Trusted directory of regular files for Asset and Download responses |
 
 The server buffers binary data up to the smaller of the route and application
 limits. Base64 expands its size. Treat upload metadata as untrusted. The
@@ -406,7 +406,7 @@ in rollback. Keep upgrade functions free of external side effects.
 
 ## SwiftUI components
 
-[dashboard.z](../examples/swiftapi/dashboard.z) demonstrates the display
+[dashboard.hydro](../examples/swiftapi/dashboard.hydro) demonstrates the display
 records. Each accepts its children as a list where applicable.
 
 - Row, Column and Navigation group controls. Columns takes desktop, tablet
@@ -450,13 +450,13 @@ their existing API. A repeated create request can insert another record.
 
 ## Named tables and PostgreSQL
 
-[relations.z](../examples/swiftapi/relations.z) passes a Table to openStore.
+[relations.hydro](../examples/swiftapi/relations.hydro) passes a Table to openStore.
 Table takes a name, record prototype and list of Reference records. Each
 Reference takes an integer field name and a target table name. Open the
 target first in the same SQLite file. IDs are generated. Each table supports
 1–50 scalar fields, including optional values. Names begin with an ASCII
 letter and contain up to 63 letters, digits and underscores. SQLite table
-names are prefixed with zpp_. Column names must be distinct ignoring case.
+names are prefixed with hydro_. Column names must be distinct ignoring case.
 The id column is reserved. A constraint conflict returns 409. The ordinary
 CRUD and batch operations work with these stores. Nested records belong in
 document stores. Named tables require a matching schema on reopen.
@@ -470,7 +470,7 @@ references must match. The callback receives the previous record and must
 return a valid updated record preserving all prior values. The table must
 exist and the version must advance by one. A successful replay verifies
 both history entries and skips the callback. SQLite commits the schema,
-rows and history together. See table_migration.z.
+rows and history together. See table_migration.hydro.
 
 SQLite allows 32 live connections per process, including idle connections.
 Each file-backed handle starts with one and can lease up to four under
@@ -485,7 +485,7 @@ a replaced database. Reopen the store after replacing a database file.
 
 ### Structured queries
 
-The relations.z example serves GET /tasks/by-title/{title}. It uses
+The relations.hydro example serves GET /tasks/by-title/{title}. It uses
 `call query from web with store, search` where search is a Query record
 with columns, filter, order, limit, offset and join. The operation returns
 a Response containing projected Row records. It supports named tables on
@@ -505,7 +505,7 @@ SQLite document stores return 422 for this operation.
   Each step takes left or inner. Prefix projected fields with parent_ or
   child_ for each step. A left join preserves missing rows as nothing.
   Reverse joins return one row per match. Ambiguous names fail validation.
-  The relations.z example includes /projects/tasks and /tasks/1/siblings.
+  The relations.hydro example includes /projects/tasks and /tasks/1/siblings.
 
 The runtime validates names against table metadata, binds values and
 pagination separately, checks physical foreign keys and performs all
@@ -517,17 +517,17 @@ and result text each have an aggregate 16 MiB limit.
 PostgreSQL JSONB collections use scalar extraction and typed comparisons
 within the selected collection. Their join argument must be nothing. The id name is
 reserved for the generated identifier. SQL null ordering and collation
-follow the backend. The [offers example](../examples/swiftapi/postgres_query.z)
+follow the backend. The [offers example](../examples/swiftapi/postgres_query.hydro)
 filters by title, stock and availability and projects an optional category.
 
 For local PostgreSQL build with the optional feature.
 
 ```sh
-cargo build --workspace --locked --features hydrogen-runtime/postgres
-export HYDROGEN_SWIFT_POSTGRES="host=/var/run/postgresql dbname=swiftapp"
+cargo build --workspace --locked --features hydro-runtime/postgres
+export HYDRO_SWIFT_POSTGRES="host=/var/run/postgresql dbname=swiftapp"
 ```
 
-Use a database you control. In products.z replace "products.db" with
+Use a database you control. In products.hydro replace "products.db" with
 "postgres:products". Only a Unix socket or numeric loopback address is
 supported. This driver uses no TLS. It creates swift_models, swift_documents
 and a lookup index. Each named JSONB collection stores one schema and uses
@@ -549,7 +549,7 @@ inserts can consume IDs. Named tables use the same relationship paths as
 SQLite. The PostgreSQL feature supports both storage models.
 
 Named PostgreSQL tables accept the same additive Migration as SQLite.
-Use "postgres:tasks" in table_migration.z after creating the original
+Use "postgres:tasks" in table_migration.hydro after creating the original
 table. A transaction-scoped advisory lock serializes startup. Existing
 tables receive a version-one baseline on first validated open. Each
 upgrade checks the prior model, reads one row at a time, validates the
@@ -573,8 +573,8 @@ Image takes a local path and alternative text. Serve these files from
 explicit routes using Asset. Assets are never directory listings.
 
 ```sh
-export HYDROGEN_SWIFT_ASSETS="$PWD/examples/swiftapi/assets"
-target/debug/hydrogen export-site examples/swiftapi/site.z examples/swiftapi/paths.json public
+export HYDRO_SWIFT_ASSETS="$PWD/examples/swiftapi/assets"
+target/debug/hydro export-site examples/swiftapi/site.hydro examples/swiftapi/paths.json public
 ```
 
 The output directory must be new. The JSON manifest lists every local GET
@@ -586,13 +586,13 @@ collections and Event bindings. It does not crawl links or package API routes.
 
 ## Forms, expressions and event handlers
 
-[contact.z](../examples/swiftapi/contact.z) uses SubmitForm with a local
+[contact.hydro](../examples/swiftapi/contact.hydro) uses SubmitForm with a local
 POST endpoint, record prototype, ordered Field list, button text and
 success message. Field takes the model key, label, placeholder, hint and
 control. Use auto, email, tel, date, textarea or radio for a choice.
 Use dotted keys for nested record leaves. Lists of scalar values render
 repeatable controls, with up to 100 entries and the declared bounds.
-The roster.z example uses repeated records with dotted field names such as
+The roster.hydro example uses repeated records with dotted field names such as
 people.name. Each row has independent controls and validation feedback.
 A list inside another repeated group is unsupported. Wrap an optional
 scalar Field in When with a Boolean field name and the Field record.
@@ -603,7 +603,7 @@ and validation messages. The server must validate
 the same prototype independently. A 422 field error preserves the inputs
 and focuses the affected field. A successful submission resets the form.
 
-[estimate.z](../examples/swiftapi/estimate.z) shows a reusable Reactive
+[estimate.hydro](../examples/swiftapi/estimate.hydro) shows a reusable Reactive
 component. Give it an ordered definition list and a child list. Signal takes
 a name and an initial value. It supports integers, text, Booleans and
 JSON-compatible records and lists. Read displays structured values as JSON.
@@ -623,7 +623,7 @@ validate its shape before updating dependent outputs. Derived also accepts
 choose with a Boolean left signal and a two-element list of signal names
 for true and false. Both choices must have the same value shape. The
 selected value follows the active branch. A graph accepts up to 256
-definitions. The nested.z example demonstrates both operations.
+definitions. The nested.hydro example demonstrates both operations.
 
 Event takes source signal, button label, event, local POST path and target
 signal. Click creates a button. Use lowercase click, enter, load, input,
@@ -638,7 +638,7 @@ executed on the server. Use idempotent handlers for frequent updates.
 
 ### Shared signals
 
-[shared.z](../examples/swiftapi/shared.z) uses a versioned SQLite entry
+[shared.hydro](../examples/swiftapi/shared.hydro) uses a versioned SQLite entry
 for authoritative stock. Shared takes a name, the Entry and a local GET
 endpoint for the same record. Read can display its fields. On connection,
 reconnection and live invalidation, the browser fetches the current entry.
@@ -656,7 +656,7 @@ The shared example requires one existing record and a fixed value shape.
 ## Relocatable application bundles
 
 ```sh
-target/debug/hydrogen bundle examples/swiftapi/site.z site-bundle examples/swiftapi/assets
+target/debug/hydro bundle examples/swiftapi/site.hydro site-bundle examples/swiftapi/assets
 ```
 
 Choose a new directory. The bundle contains app on Linux or app.exe on
@@ -666,6 +666,6 @@ are copied. Include only public files and distribute the complete folder.
 Linux bundles use the executable directory as their runtime library path.
 Ordinary Linux build outputs retain their development runtime path. Asset
 and Download read from the assets folder beside the executable when
-HYDROGEN_SWIFT_ASSETS is unset. The environment setting takes precedence.
+HYDRO_SWIFT_ASSETS is unset. The environment setting takes precedence.
 Databases and other state are not copied. The target machine still needs
 a compatible operating system, architecture and system libraries.

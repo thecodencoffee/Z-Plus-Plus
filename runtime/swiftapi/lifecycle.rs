@@ -16,11 +16,11 @@ impl PartialEq for Callback {
     }
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hydrogen_swift_callback_v1(f: Handler) -> *const Value {
+unsafe extern "C" fn hydro_swift_callback_v1(f: Handler) -> *const Value {
     put(Data::Callback(Callback::Sync(f)), 0)
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hydrogen_swift_callback_async_v1(f: AsyncHandler) -> *const Value {
+unsafe extern "C" fn hydro_swift_callback_async_v1(f: AsyncHandler) -> *const Value {
     put(Data::Callback(Callback::Async(f)), 0)
 }
 impl Callback {

@@ -10,7 +10,7 @@ permissions:
   issues: write
   statuses: write
 concurrency:
-  group: hydrogen-license-${{ github.event.issue.number || github.event.pull_request.number }}
+  group: hydro-license-${{ github.event.issue.number || github.event.pull_request.number }}
   cancel-in-progress: false
 jobs:
   acknowledgement:
@@ -50,7 +50,7 @@ jobs:
             const signed = new Set(comments.filter(c => c.user?.type === 'User' && c.body.trim() === text).map(c => c.user.id));
             const missing = [...required].filter(([id]) => !signed.has(id)).map(([,login]) => '@' + login);
             const ok = missing.length === 0 && !manual;
-            const marker = '<!-- hydrogen-license-v1 -->';
+            const marker = '<!-- hydro-license-v1 -->';
             const url = 'https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/blob/' + pr.base.sha + '/CLA.md';
             const body = [marker, '### Hydrogen contribution license', '',
               ok ? 'All identifiable contributors have acknowledged the MIT contribution terms.' :

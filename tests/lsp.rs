@@ -9,9 +9,9 @@ fn shared_diagnostics_lifecycle() {
     let messages = vec![
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
         json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
-        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///test.z","languageId":"hydrogen","version":1,"text":"# 🚀\nFind inequalities of x>0"}}}),
-        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///test.z","version":2},"contentChanges":[{"text":"# 🚀\nFind inequalities of x>0."}]}}),
-        json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///test.z"}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///test.hydro","languageId":"hydro","version":1,"text":"# 🚀\nFind inequalities of x>0"}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///test.hydro","version":2},"contentChanges":[{"text":"# 🚀\nFind inequalities of x>0."}]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///test.hydro"}}}),
         json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
         json!({"jsonrpc":"2.0","method":"exit"}),
     ];
@@ -19,8 +19,8 @@ fn shared_diagnostics_lifecycle() {
     assert_eq!(replies.len(), 5);
     assert_eq!(replies[0]["result"]["serverInfo"]["name"], "Hydrogen");
     let source =
-        hydrogen::source::SourceFile::new(0, "test.z", "# 🚀\nFind inequalities of x>0".into());
-    let diagnostic = hydrogen::compile(&source).unwrap_err()[0].json(&source);
+        hydro::source::SourceFile::new(0, "test.hydro", "# 🚀\nFind inequalities of x>0".into());
+    let diagnostic = hydro::compile(&source).unwrap_err()[0].json(&source);
     assert_eq!(replies[1]["params"]["diagnostics"][0], diagnostic);
     assert_eq!(replies[2]["params"]["diagnostics"], json!([]));
     assert_eq!(replies[3]["params"]["diagnostics"], json!([]));
@@ -28,7 +28,7 @@ fn shared_diagnostics_lifecycle() {
 
 #[test]
 fn incremental_changes_are_ordered_atomic_and_versioned() {
-    let uri = "file:///incremental.z";
+    let uri = "file:///incremental.hydro";
     let change = |version, edits| {
         json!({"jsonrpc":"2.0","method":"textDocument/didChange",
         "params":{"textDocument":{"uri":uri,"version":version},"contentChanges":edits}})
@@ -66,8 +66,8 @@ fn incremental_changes_are_ordered_atomic_and_versioned() {
 
 #[test]
 fn unsaved_import_changes_recheck_the_importer() {
-    let root = "file:///importer.z";
-    let module = "file:///unsaved-helper.z";
+    let root = "file:///importer.hydro";
+    let module = "file:///unsaved-helper.hydro";
     let open = |uri, text| {
         json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
         "params":{"textDocument":{"uri":uri,"version":1,"text":text}}})
@@ -76,7 +76,7 @@ fn unsaved_import_changes_recheck_the_importer() {
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
         open(
             root,
-            "Use \"unsaved-helper.z\" as h.\nPrint call transform from h with 1.",
+            "Use \"unsaved-helper.hydro\" as h.\nPrint call transform from h with 1.",
         ),
         open(
             module,
@@ -97,7 +97,7 @@ fn unsaved_import_changes_recheck_the_importer() {
 
 #[test]
 fn field_completion_uses_the_visible_record_constructor() {
-    let uri = "file:///records.z";
+    let uri = "file:///records.hydro";
     let text = "Use \"std:SwiftUI\" as ui.\nStructure Person with name, age.\nLet card be new Person with \"Ada\", 4.\nIf true.\nLet card be new Heading from ui with \"Hello\".\nPrint field co of card.\nEnd if.\nPrint field na of card.\nSet card to 1.\nPrint field na of card.";
     let completion = |id, line| {
         json!({"jsonrpc":"2.0","id":id,"method":"textDocument/completion",
@@ -129,7 +129,7 @@ fn field_completion_uses_the_visible_record_constructor() {
 }
 
 fn exchange(messages: Vec<Value>) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_hydrogen-lsp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hydro-lsp"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -170,23 +170,23 @@ fn resolves_module_references_and_rejects_capturing_rename() {
         )
     };
     let helper = "Export transform.\nFunction transform using value.\nReturn value.\nEnd function.";
-    std::fs::write(dir.path().join("helper.z"), helper).unwrap();
-    std::fs::write(dir.path().join("other.z"), helper).unwrap();
-    let text = "Use \"helper.z\" as h.\nUse \"other.z\" as other.\nPrint call transform from h with 1.\nPrint call transform from other with 2.\nPrint \"transform\".\n# transform\nLet count be 1.\nIf true.\nLet otherCount be 2.\nPrint count.\nEnd if.";
-    let params = |line, character| json!({"textDocument":{"uri":uri("root.z")},"position":{"line":line,"character":character},"context":{"includeDeclaration":true}});
+    std::fs::write(dir.path().join("helper.hydro"), helper).unwrap();
+    std::fs::write(dir.path().join("other.hydro"), helper).unwrap();
+    let text = "Use \"helper.hydro\" as h.\nUse \"other.hydro\" as other.\nPrint call transform from h with 1.\nPrint call transform from other with 2.\nPrint \"transform\".\n# transform\nLet count be 1.\nIf true.\nLet otherCount be 2.\nPrint count.\nEnd if.";
+    let params = |line, character| json!({"textDocument":{"uri":uri("root.hydro")},"position":{"line":line,"character":character},"context":{"includeDeclaration":true}});
     let mut rename = params(2, 15);
     rename["newName"] = json!("convert");
     let mut capture = params(9, 8);
     capture["newName"] = json!("otherCount");
     let messages = vec![
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":uri("")}}),
-        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri("root.z"),"version":1,"text":text}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri("root.hydro"),"version":1,"text":text}}}),
         json!({"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":params(2,15)}),
         json!({"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":params(2,15)}),
         json!({"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":rename}),
         json!({"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":capture}),
         json!({"jsonrpc":"2.0","id":7,"method":"textDocument/completion","params":params(9,8)}),
-        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri("root.z"),"version":2},"contentChanges":[{"text":text.replace("Print count.","Print co")} ]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri("root.hydro"),"version":2},"contentChanges":[{"text":text.replace("Print count.","Print co")} ]}}),
         json!({"jsonrpc":"2.0","id":8,"method":"textDocument/completion","params":params(9,8)}),
         json!({"jsonrpc":"2.0","id":6,"method":"shutdown"}),
         json!({"jsonrpc":"2.0","method":"exit"}),

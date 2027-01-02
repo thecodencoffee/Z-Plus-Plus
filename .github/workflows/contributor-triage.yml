@@ -29,7 +29,7 @@ jobs:
             if (!current.assignees.some(a => a.login.toLowerCase() === maintainer)) {
               await github.rest.issues.addAssignees({ ...params, assignees: [maintainer] });
             }
-            const marker = '<!-- hydrogen-maintainer-triage-v1 -->';
+            const marker = '<!-- hydro-maintainer-triage-v1 -->';
             const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
             if (!comments.some(c => c.user.login === 'github-actions[bot]' && c.body.includes(marker))) {
               const message = isPR

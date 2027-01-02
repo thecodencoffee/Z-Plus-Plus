@@ -420,7 +420,7 @@ impl Store {
 
 // SAFETY: operation and live borrowed arguments are supplied by LLVM lowering.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hydrogen_swift_store_v1(
+unsafe extern "C" fn hydro_swift_store_v1(
     op: StoreOp,
     store: *const Value,
     a: *const Value,

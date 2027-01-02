@@ -4,16 +4,16 @@ const fs = require('node:fs/promises');
 const vscode = require('vscode');
 
 exports.run = async function () {
-  const folder = process.env.HYDROGEN_EDITOR_TEST_DIR;
-  const file = path.join(folder, 'diagnostic-test.z');
+  const folder = process.env.HYDRO_EDITOR_TEST_DIR;
+  const file = path.join(folder, 'diagnostic-test.hydro');
   await fs.writeFile(file, '# Editor test\nLet amount be 7.\nPrint amount * 6');
-  const config = vscode.workspace.getConfiguration('hydrogen');
-  await config.update('serverPath', process.env.HYDROGEN_EDITOR_LSP, vscode.ConfigurationTarget.Global);
-  await config.update('compilerPath', process.env.HYDROGEN_EDITOR_COMPILER, vscode.ConfigurationTarget.Global);
+  const config = vscode.workspace.getConfiguration('hydro');
+  await config.update('serverPath', process.env.HYDRO_EDITOR_LSP, vscode.ConfigurationTarget.Global);
+  await config.update('compilerPath', process.env.HYDRO_EDITOR_COMPILER, vscode.ConfigurationTarget.Global);
   const doc = await vscode.workspace.openTextDocument(file);
-  assert.equal(doc.languageId, 'hydrogen');
+  assert.equal(doc.languageId, 'hydro');
   await vscode.window.showTextDocument(doc);
-  const extension = vscode.extensions.getExtension('hydrogen.hydrogen');
+  const extension = vscode.extensions.getExtension('hydro.hydro');
   assert(extension);
   await extension.activate();
   async function waitFor(predicate, label) {
@@ -24,8 +24,8 @@ exports.run = async function () {
     }
     throw new Error(`Timed out: ${label}`);
   }
-  await waitFor(() => vscode.languages.getDiagnostics(doc.uri).some(d => String(d.code) === 'Z1001'), 'missing-period diagnostic');
-  const diagnostic = vscode.languages.getDiagnostics(doc.uri).find(d => String(d.code) === 'Z1001');
+  await waitFor(() => vscode.languages.getDiagnostics(doc.uri).some(d => String(d.code) === 'H1001'), 'missing-period diagnostic');
+  const diagnostic = vscode.languages.getDiagnostics(doc.uri).find(d => String(d.code) === 'H1001');
   assert.equal(diagnostic.range.start.line, 2);
   assert.equal(diagnostic.range.start.character, 16);
   const edit = new vscode.WorkspaceEdit();
@@ -40,7 +40,7 @@ exports.run = async function () {
   assert.equal(rename.get(doc.uri).length, 2);
   const choices = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, site);
   assert(choices.items.some(item => item.label === 'amount'));
-  const recordFile = path.join(folder, 'fields.z');
+  const recordFile = path.join(folder, 'fields.hydro');
   await fs.writeFile(recordFile, 'Structure Person with name, age.\nLet person be new Person with "Ada", 4.\nPrint field na of person.');
   const record = await vscode.workspace.openTextDocument(recordFile);
   await vscode.window.showTextDocument(record);
@@ -53,13 +53,13 @@ exports.run = async function () {
   const finished = new Promise((resolve, reject) => {
     const timer = setTimeout(() => { listener.dispose(); reject(new Error('Run Hydrogen task timed out')); }, 20000);
     const listener = vscode.tasks.onDidEndTaskProcess(event => {
-      if (event.execution.task.definition.type === 'hydrogen') {
+      if (event.execution.task.definition.type === 'hydro') {
         clearTimeout(timer); listener.dispose(); resolve(event.exitCode);
       }
     });
   });
-  await vscode.commands.executeCommand('hydrogen.run');
+  await vscode.commands.executeCommand('hydro.run');
   assert.equal(await finished, 0);
-  await fs.writeFile(path.join(folder, 'result.json'), JSON.stringify({ language: doc.languageId, code: 'Z1001', column: 16, clearedAfterEdit: true, iconContribution: true, runTaskExitCode: 0 }, null, 2));
+  await fs.writeFile(path.join(folder, 'result.json'), JSON.stringify({ language: doc.languageId, code: 'H1001', column: 16, clearedAfterEdit: true, iconContribution: true, runTaskExitCode: 0 }, null, 2));
   console.log('Hydrogen extension-host acceptance passed');
 };

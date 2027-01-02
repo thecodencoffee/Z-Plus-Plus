@@ -18,7 +18,7 @@ foreach ($entry in $manifest) {
         $hash=(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
         if ($hash -eq $entry.sha256) {continue}
         if (!$known.ContainsKey($entry.path) -or $hash -ne $known[$entry.path]) {
-            if ([IO.Path]::GetExtension($target) -eq '.z') {Write-Output "Preserving edited source: $($entry.path)";continue}
+            if ([IO.Path]::GetExtension($target) -eq '.hydro') {Write-Output "Preserving edited source: $($entry.path)";continue}
             throw "Existing file has local changes: $($entry.path). No files have been replaced."
         }
     }

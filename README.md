@@ -21,7 +21,7 @@
 
 ## Getting started
 
-Hydrogen supports functions, loops, records, modules and exact arithmetic. Install the [Windows x64 toolchain](docs/INSTALLATION.md) or [build from source](docs/BUILDING.md). Save this as `hello.z`.
+Hydrogen supports functions, loops, records, modules and exact arithmetic. Install the [Windows x64 toolchain](docs/INSTALLATION.md) or [build from source](docs/BUILDING.md). Save this as `hello.hydro`.
 
 ```text
 Let name be "World".
@@ -30,19 +30,19 @@ Print "Hello, " + name.
 
 | Command | What it does |
 | --- | --- |
-| `hydrogen hello.z` | Compile and run the program |
-| `hydrogen check hello.z` | Check for errors without running |
-| `hydrogen build hello.z -o hello.exe` | Build a Windows executable with its runtime DLL |
-| `hydrogen --version` | Show the compiler version |
-| `hydrogen --help` | List commands |
+| `hydro hello.hydro` | Compile and run the program |
+| `hydro check hello.hydro` | Check for errors without running |
+| `hydro build hello.hydro -o hello.exe` | Build a Windows executable with its runtime DLL |
+| `hydro --version` | Show the compiler version |
+| `hydro --help` | List commands |
 
 ## SwiftAPI · experimental
 
 Build HTTP APIs and interactive pages in Hydrogen. With a [SwiftAPI-enabled runtime](docs/SWIFTAPI.md), create and run a sample API.
 
 ```sh
-hydrogen new demo --template swiftapi
-hydrogen demo/main.z
+hydro new demo --template swiftapi
+hydro demo/main.hydro
 ```
 
 Open `http://127.0.0.1:8000/docs` to try the routes. Press Ctrl+C to stop.

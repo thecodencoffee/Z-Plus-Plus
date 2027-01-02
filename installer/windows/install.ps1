@@ -27,18 +27,18 @@ if ($AddToPath) {
     }
 }
 if ($RegisterFiles) {
-    $state.hadExtension=Test-Path "$classes\.z"
+    $state.hadExtension=Test-Path "$classes\.hydro"
     New-Item "$classes\$progid\DefaultIcon" -Force | Out-Null
     Set-Item "$classes\$progid" -Value 'Hydrogen Source File'
     Set-Item "$classes\$progid\DefaultIcon" -Value ('"'+(Join-Path $InstallPath 'red-h.ico')+'",0')
     New-Item "$classes\$progid\shell\open\command" -Force | Out-Null
     Set-Item "$classes\$progid\shell\open\command" -Value ('"'+(Join-Path $env:WINDIR 'System32\notepad.exe')+'" "%1"')
-    New-Item "$classes\.z\OpenWithProgids" -Force | Out-Null
-    New-ItemProperty "$classes\.z\OpenWithProgids" -Name $progid -Value '' -PropertyType String -Force | Out-Null
-    $current=(Get-Item "$classes\.z").GetValue('')
+    New-Item "$classes\.hydro\OpenWithProgids" -Force | Out-Null
+    New-ItemProperty "$classes\.hydro\OpenWithProgids" -Name $progid -Value '' -PropertyType String -Force | Out-Null
+    $current=(Get-Item "$classes\.hydro").GetValue('')
     $state.previousDefault=$current
-    $machineDefault=if (Test-Path 'Registry::HKEY_LOCAL_MACHINE\Software\Classes\.z') {(Get-Item 'Registry::HKEY_LOCAL_MACHINE\Software\Classes\.z').GetValue('')} else {$null}
-    if ($MakeDefault -or (!$current -and !$machineDefault)) { Set-Item "$classes\.z" -Value $progid; $state.setDefault=$true }
+    $machineDefault=if (Test-Path 'Registry::HKEY_LOCAL_MACHINE\Software\Classes\.hydro') {(Get-Item 'Registry::HKEY_LOCAL_MACHINE\Software\Classes\.hydro').GetValue('')} else {$null}
+    if ($MakeDefault -or (!$current -and !$machineDefault)) { Set-Item "$classes\.hydro" -Value $progid; $state.setDefault=$true }
     $state.registered=$true
 }
 $state | ConvertTo-Json | Set-Content (Join-Path $InstallPath 'install-state.json') -Encoding UTF8

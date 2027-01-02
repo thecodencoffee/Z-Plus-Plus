@@ -6,4 +6,4 @@
 *.vsix
 *.lib
 /editor/vscode/node_modules/
-hydrogen-review-report.txt
+hydro-review-report.txt

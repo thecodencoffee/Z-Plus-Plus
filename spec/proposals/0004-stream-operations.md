@@ -2,7 +2,7 @@
 
 Approved by the language owner on 2026-12-27. Use existing qualified calls and records. These proposed
 operations would require new versioned runtime symbols. Keep existing
-IncomingStream, Form, Upload and hydrogen_swift_input_v1 behavior.
+IncomingStream, Form, Upload and hydro_swift_input_v1 behavior.
 
 ## Explicit decoding
 

@@ -144,7 +144,7 @@ pub(crate) fn check_record(
         ExprKind::Number(n) => n.parse::<i64>().ok(),
         _ => None,
     };
-    let error = |i: usize, msg: &str| Diagnostic::new("Z2206", msg, args[i].span);
+    let error = |i: usize, msg: &str| Diagnostic::new("H2206", msg, args[i].span);
     match name {
         "!swift:IncomingStream" | "!swift:MultipartStream" => {
             if name == "!swift:MultipartStream"
@@ -263,7 +263,7 @@ pub(crate) fn check_record(
                             ))
                     {
                         return Err(Diagnostic::new(
-                            "Z2207",
+                            "H2207",
                             "use a display component here. Page is a root and Metric belongs in Report",
                             child.span,
                         ));

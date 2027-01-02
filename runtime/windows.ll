@@ -1,7 +1,7 @@
 
 ; ABI 1: write all bytes to inherited stdout. Return 0 on success, 3 on I/O failure.
 ; Handles short writes; never prints compiler data through a format string.
-define internal i32 @hydrogen_write_v1(ptr %data, i32 %length) {
+define internal i32 @hydro_write_v1(ptr %data, i32 %length) {
 entry:
   %written = alloca i32, align 4
   %handle = call ptr @GetStdHandle(i32 -11)

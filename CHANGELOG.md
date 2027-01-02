@@ -29,7 +29,7 @@
 - **SwiftAPI** compiles Hydrogen route handlers into native callbacks. The optional Rust runtime serves HTTP requests, validates JSON against record prototypes and generates OpenAPI documentation at `/docs`, `/redoc` and `/openapi.json`.
 - **SwiftUI** renders responsive pages with cards, grids, counters and forms. The browser updates interactive controls without reloading the page.
 - **SQLite storage** supports creating, reading, updating and deleting records in a single-model store.
-- **Developer tools** include `hydrogen new demo --template swiftapi`, VS Code snippets and an opt-in Linux x86-64 development linker.
+- **Developer tools** include `hydro new demo --template swiftapi`, VS Code snippets and an opt-in Linux x86-64 development linker.
 - **Examples and tests** cover a greeting, catalog API, product storage, dashboard and persistent task board.
 
 ### Changed

@@ -1,11 +1,11 @@
 # Review the actual language implementation
 
-Give a reviewer `examples/review/main.z`, `examples/review/algorithms.z`,
-`spec/accepted/language.md`, and the compiler/runtime source. The two .z files
+Give a reviewer `examples/review/main.hydro`, `examples/review/algorithms.hydro`,
+`spec/accepted/language.md`, and the compiler/runtime source. The two .hydro files
 form one program and should stay together.
 
 ```powershell
-hydrogen examples\review\main.z
+hydro examples\review\main.hydro
 # Enter 1, 2, or invalid when asked for processing capacity.
 ```
 
@@ -13,7 +13,7 @@ It computes Dijkstra shortest paths and reconstructs vertices, handles unreachab
 routes, changes a copied graph, stably sorts records, schedules jobs using exact
 arithmetic, validates live input with structured results, writes/reads a report,
 generates primes, and computes GCD recursively. It writes
-`hydrogen-review-report.txt` in the current working directory for valid capacity.
+`hydro-review-report.txt` in the current working directory for valid capacity.
 
 Expected graph distance is 20 through [0, 2, 5, 4]; changing the copied graph gives
 3 while the original remains 20. Capacity 1 gives elapsed 18, four late jobs,

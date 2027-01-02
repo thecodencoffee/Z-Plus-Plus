@@ -77,11 +77,11 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
         fail(line, "serve cannot run inside a SwiftAPI callback")
     }
     let port = port_number(port, line);
-    let port = std::env::var("HYDROGEN_SWIFT_PORT").map_or(port, |v| {
+    let port = std::env::var("HYDRO_SWIFT_PORT").map_or(port, |v| {
         v.parse::<u16>()
-            .unwrap_or_else(|_| fail(line, "invalid HYDROGEN_SWIFT_PORT"))
+            .unwrap_or_else(|_| fail(line, "invalid HYDRO_SWIFT_PORT"))
     });
-    let control = std::env::var_os("HYDROGEN_SWIFT_CONTROL").map(std::path::PathBuf::from);
+    let control = std::env::var_os("HYDRO_SWIFT_CONTROL").map(std::path::PathBuf::from);
     let seconds = |name: &str, default: u64| {
         std::env::var(name).map_or(default, |s| {
             s.parse::<u64>()
@@ -91,7 +91,7 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
         })
     };
     let scheduler = scheduler::Scheduler::new(std::time::Duration::from_secs(seconds(
-        "HYDROGEN_SWIFT_REQUEST_SECONDS",
+        "HYDRO_SWIFT_REQUEST_SECONDS",
         90,
     )));
     let mut sites = vec![];
@@ -131,7 +131,7 @@ pub(super) fn run(app: &Value, port: &Value, state: Arc<Value>, line: u32) {
         .enable_all()
         .build()
         .unwrap_or_else(|e| fail(line, e));
-    let drain = seconds("HYDROGEN_SWIFT_DRAIN_SECONDS", 30);
+    let drain = seconds("HYDRO_SWIFT_DRAIN_SECONDS", 30);
 
     let cleanup = scheduler.cleanup.clone();
     let shutdown = cleanup.clone();

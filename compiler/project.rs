@@ -57,7 +57,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
             for function in &functions {
                 if crate::abi::Builtin::from_name(&function.name).is_some() {
                     graph.errors.push(Diagnostic::new(
-                        "Z2002",
+                        "H2002",
                         "builtin function names are reserved",
                         function.span,
                     ));
@@ -72,14 +72,14 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
             for (name, span) in &program.exports {
                 if !local.contains(name) {
                     graph.errors.push(Diagnostic::new(
-                        "Z2103",
+                        "H2103",
                         format!("cannot export unknown function '{name}'"),
                         *span,
                     ));
                 }
                 if !exports.insert(name) {
                     graph.errors.push(Diagnostic::new(
-                        "Z2103",
+                        "H2103",
                         format!("duplicate export '{name}'"),
                         *span,
                     ));
@@ -89,7 +89,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
             let resolver = |name: &str, span: Span| -> Result<String, Diagnostic> {
                 if let Some((alias, function)) = name.split_once("::") {
                     let target = *aliases.get(alias).ok_or_else(|| {
-                        Diagnostic::new("Z2103", format!("unknown module alias '{alias}'"), span)
+                        Diagnostic::new("H2103", format!("unknown module alias '{alias}'"), span)
                     })?;
                     if target == UI {
                         return Ok(format!("!ui:{function}"));
@@ -108,7 +108,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                                 Ok(format!("!swift:{function}"))
                             }
                             _ => Err(Diagnostic::new(
-                                "Z2103",
+                                "H2103",
                                 "unknown SwiftAPI export (see docs/SWIFTAPI.md)",
                                 span,
                             )),
@@ -117,7 +117,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                     let target_program = graph.programs[target].as_ref().unwrap();
                     if !target_program.exports.iter().any(|(n, _)| n == function) {
                         return Err(Diagnostic::new(
-                            "Z2103",
+                            "H2103",
                             format!("module '{alias}' does not export '{function}'"),
                             span,
                         ));
@@ -224,7 +224,7 @@ impl Graph<'_> {
         let source = &self.sources[id];
         if source.text.len() > MAX_SOURCE_BYTES {
             self.errors.push(Diagnostic::new(
-                "Z0003",
+                "H0003",
                 "source exceeds 1 MiB limit",
                 source.span(0, 0),
             ));
@@ -247,7 +247,7 @@ impl Graph<'_> {
         for import in imports {
             if aliases.contains_key(&import.alias) {
                 self.errors.push(Diagnostic::new(
-                    "Z2103",
+                    "H2103",
                     format!("duplicate module alias '{}'", import.alias),
                     import.span,
                 ));
@@ -271,16 +271,16 @@ impl Graph<'_> {
                     .any(|c| matches!(c, std::path::Component::Prefix(_)))
             {
                 self.errors.push(Diagnostic::new(
-                    "Z2101",
+                    "H2101",
                     "module paths must be relative",
                     import.span,
                 ));
                 continue;
             }
-            if requested.extension().and_then(|s| s.to_str()) != Some("z") {
+            if requested.extension().and_then(|s| s.to_str()) != Some("hydro") {
                 self.errors.push(Diagnostic::new(
-                    "Z2101",
-                    "module paths must end in .z",
+                    "H2101",
+                    "module paths must end in .hydro",
                     import.span,
                 ));
                 continue;
@@ -290,7 +290,7 @@ impl Graph<'_> {
                 Err(_) if self.overlays.contains_key(&requested) => requested,
                 Err(e) => {
                     self.errors.push(Diagnostic::new(
-                        "Z2101",
+                        "H2101",
                         format!("cannot load module '{}': {e}", import.path),
                         import.span,
                     ));
@@ -302,7 +302,7 @@ impl Graph<'_> {
             } else {
                 if self.sources.len() >= 256 {
                     self.errors.push(Diagnostic::new(
-                        "Z2101",
+                        "H2101",
                         "project exceeds 256 modules",
                         import.span,
                     ));
@@ -317,7 +317,7 @@ impl Graph<'_> {
                 {
                     Ok(s) => s,
                     Err(e) => {
-                        self.errors.push(Diagnostic::new("Z2101", e, import.span));
+                        self.errors.push(Diagnostic::new("H2101", e, import.span));
                         continue;
                     }
                 };
@@ -328,7 +328,7 @@ impl Graph<'_> {
             };
             if self.active.contains(&target) {
                 self.errors.push(Diagnostic::new(
-                    "Z2102",
+                    "H2102",
                     format!("cyclic import through '{}'", import.path),
                     import.span,
                 ));
@@ -346,7 +346,7 @@ fn reject_module_returns(body: &[Statement], errors: &mut Vec<Diagnostic>) {
     for statement in body {
         match &statement.kind {
             StatementKind::Return(_) => errors.push(Diagnostic::new(
-                "Z2003",
+                "H2003",
                 "Return requires a function",
                 statement.span,
             )),

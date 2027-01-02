@@ -1,6 +1,8 @@
 # Hydrogen engineering notes
 
-The base is thecodencoffee/Z-Plus-Plus main at
+These results predate the Hydro command and file extension migration. Names in this report are normalized. For exact historical reproduction use the benchmark harness and source filenames at commit 66e5d46.
+
+The base is the original repository main at
 `1a69e8df7fcd51491b791c8143aff7386e54d6dc`. The reference below is
 [Blood dev at 98fbaff](https://github.com/anomalyco/blood/tree/98fbaff2ec81bf4e3448f64cf2a6ee19dee3e4c8).
 No Blood source or dependencies were imported. These are selected implementation
@@ -77,10 +79,11 @@ paths printed by Cargo, not Cargo's compile time. Keep each runtime in the
 corresponding release directory. From the Hydrogen checkout run twice:
 
 ```sh
-export ZPP_LLC="$(command -v llc)" HYDROGEN_LLC="$(command -v llc)"
+export HYDRO_LLC="$(command -v llc)"
+# Set the baseline and measured compiler LLVM variables from their respective revisions.
 export GNU_TIME=/usr/bin/time
 taskset -c 1 python3 benchmarks/compare.py "$OLD_BENCH" "$NEW_BENCH" \
-  "$BASE/target/release/zpp-driver" target/release/hydrogen
+  "$BASE_DRIVER" "$MEASURED_DRIVER"
 ```
 
 The Linux script alternates order each pair. One discarded warm-up pair and
@@ -89,7 +92,7 @@ of 1,000 assignments plus initialization, emitting Windows LLVM text only.
 The benchmark skips the project graph. The separate CLI check uses 20,000
 assignments with full graph and lowering. Build includes Linux llc and cc
 link time. Native includes process startup and the small factorial sum in
-main.z, validated against 153. GNU time samples peak RSS in separate runs.
+main.hydro, validated against 153. GNU time samples peak RSS in separate runs.
 The Blood build was suspended during paired measurements. Wall-clock outliers
 from the shared host remain in the data. Raw observations, sample variances,
 medians and deltas are in [trial one](../benchmarks/linux-x64.json) and
@@ -123,7 +126,7 @@ inference about incremental builds, sustained throughput or other hosts follows.
 
 Default release artifacts in bytes were 1,644,080 → 1,601,920 for the CLI,
 1,109,776 → 1,095,632 for the LSP and 530,328 → 530,520 for the runtime.
-The old and new drivers emitted equivalent LLVM text for main.z and 27
+The old and new drivers emitted equivalent LLVM text for main.hydro and 27
 example sources after normalizing only the ABI comment, entry and symbol
 prefix. This comparison used identical inputs for both drivers.
 
@@ -160,7 +163,7 @@ do not establish compiler or arithmetic throughput.
 * Formatting and Clippy with warnings denied passed for default and all
   features. The release CLI installed with `cargo install --locked --offline
   --path . --root /tmp/cargo-install --target-dir target` and the separately
-  copied matching shared library ran main.z. Use HYDROGEN_LLC on Linux.
+  copied matching shared library ran main.hydro. Use HYDRO_LLC on Linux.
 * The extension packaged with npm ci and npm run package. Its extension-host
   test passed on VS Code 1.151.1 under Xvfb with a fresh user directory and
   the host's Chromium sandbox disabled for this isolated test. This ran

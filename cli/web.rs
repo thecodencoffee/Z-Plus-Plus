@@ -30,11 +30,11 @@ impl Build {
     fn launch(self, dev: bool) -> Result<Running> {
         let path = self.0.path();
         let mut cmd = Command::new(path.join("app.exe"));
-        cmd.env("HYDROGEN_SWIFT_CONTROL", path);
+        cmd.env("HYDRO_SWIFT_CONTROL", path);
         if !dev {
-            cmd.env("HYDROGEN_SWIFT_PORT", "0").stdout(Stdio::null());
+            cmd.env("HYDRO_SWIFT_PORT", "0").stdout(Stdio::null());
         } else {
-            cmd.env("HYDROGEN_SWIFT_LOG", "1");
+            cmd.env("HYDRO_SWIFT_LOG", "1");
         }
         let child = cmd.spawn()?;
         let mut running = Running {
@@ -90,7 +90,7 @@ fn snapshot(dir: &Path, out: &mut BTreeMap<PathBuf, (std::time::SystemTime, u64)
         if ty.is_dir() {
             snapshot(&e.path(), out)?
         }
-        if ty.is_file() && e.path().extension().is_some_and(|s| s == "z") {
+        if ty.is_file() && e.path().extension().is_some_and(|s| s == "hydro") {
             let m = e.metadata()?;
             out.insert(e.path(), (m.modified()?, m.len()));
         }
@@ -314,7 +314,7 @@ pub fn bundle(source: &Path, dest: &Path, assets: Option<&Path>) -> Result<()> {
         return Err("bundle build failed".into());
     }
     if cfg!(target_os = "linux") {
-        let runtime = "libhydrogen_runtime.so";
+        let runtime = "libhydro_runtime.so";
         fs::copy(runtime_dir()?.join(runtime), stage.path().join(runtime))?;
     }
     if let Some(dir) = assets {

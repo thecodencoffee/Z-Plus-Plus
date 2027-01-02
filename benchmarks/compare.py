@@ -57,14 +57,14 @@ def main():
     parser.add_argument("driver", nargs=2, type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        source = Path(folder) / "large.z"
+        source = Path(folder) / "large.hydro"
         source.write_text("Let sample be 0.\n" + "Set sample to sample + 1.\n" * 20000)
         programs = [Path(folder) / str(i) for i in range(2)]
         for driver, program in zip(args.driver, programs):
-            subprocess.run([driver, "build", "main.z", "-o", program], check=True)
+            subprocess.run([driver, "build", "main.hydro", "-o", program], check=True)
         results = [compare("frontend", [[x] for x in args.frontend]),
                    compare("check", [[x, "check", source] for x in args.driver]),
-                   compare("build", [[x, "build", "main.z", "-o", Path(folder) / "linked"]
+                   compare("build", [[x, "build", "main.hydro", "-o", Path(folder) / "linked"]
                                      for x in args.driver]),
                    compare("native", [[x] for x in programs])]
         print(json.dumps(results, indent=2))

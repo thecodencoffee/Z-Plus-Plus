@@ -9,7 +9,7 @@ No advanced subsystem below is marked complete. The existing checklist's
 | Subsystem | Current implementation and source | Missing acceptance conditions | State |
 | --- | --- | --- | --- |
 | Compiler and routes | `compiler/swift/graph.rs` and `compiler/swift/graph/effects.rs` evaluate resolved calls and registration summaries. `compiler/semantic.rs` checks literal paths. `runtime/swiftapi/mod.rs` checks conflicts on construction. | Broader conditional proofs, data-dependent loops and dynamic route effects. Runtime validation remains required for dynamic paths. | Partial |
-| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Hydrogen test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `hydrogen_swift_input_v2`. | Broader resource-pressure verification. | Partial |
+| Requests | `runtime/swiftapi/request.rs` extracts buffered JSON and forms; `input.rs` now exposes an opt-in incremental binary stream through a one-slot channel and versioned native operation. `stream.rs` supports streamed responses. A compiled Hydrogen test processes a chunk before the body is complete. Strict UTF-8 conversion and incremental text reads use `hydro_swift_input_v2`. | Broader resource-pressure verification. | Partial |
 | Dependencies | `runtime/swiftapi/lifecycle.rs` validates a graph, caches by scope and releases in reverse acquisition order. This update adds explicit failure propagation and rollback. | Factory type and retention analysis, broader failure/cancellation verification. | Partial |
 | Native async/await | [Approved syntax](../spec/proposals/0003-native-async.md) lowers through HIR and suspension blocks to LLVM entry, poll and destroy routines. The native future ABI supports awaited calls and readChunkAsync. | Full cancellation race coverage, asynchronous database operations, mixed CPU and database workloads and Windows ABI verification. | Partial |
 | Database | `runtime/swiftapi/store/table.rs` supports named tables, scalar columns and references; `store.rs` and `store/pg.rs` provide current storage backends. | Migrations beyond additive nullable columns on both backends, SQLite failure recovery and complete transaction lifetimes. | Partial |
@@ -35,8 +35,8 @@ The focused native Hydrogen tests compile an application, execute it and check
 startup rollback or an HTTP 503. Rust unit tests check partial service
 initialization cleanup. `cargo fmt --check`, all-feature Clippy with
 `-D warnings`, and `cargo test --locked --workspace --all-features` passed.
-The latter skips native tests by design. With `HYDROGEN_LLC` set to the installed
-LLVM tool, `cargo test --locked --workspace --features hydrogen-runtime/sqlite
+The latter skips native tests by design. With `HYDRO_LLC` set to the installed
+LLVM tool, `cargo test --locked --workspace --features hydro-runtime/sqlite
 --test swiftapi_native -- --ignored --test-threads=1` passed all eight native
 tests, including single-listener and multi-listener startup rollback and
 request dependency failure. Windows execution has not occurred in this
@@ -44,7 +44,7 @@ session.
 
 The previously recorded request-stream operation was implemented in `runtime/swiftapi/input.rs`,
 `runtime/swiftapi/request.rs`, `compiler/semantic.rs`, and `compiler/codegen.rs`,
-with `examples/swiftapi/incoming_stream.z` and a native HTTP test. The test
+with `examples/swiftapi/incoming_stream.hydro` and a native HTTP test. The test
 uses a paused client and observes compiled Hydrogen process a chunk before the
 client sends the rest. It also covers binary data, chunked transfer encoding,
 empty input, size rejection, and premature disconnect. The stream has a
@@ -55,8 +55,8 @@ For this change, `cargo fmt --check`,
 `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`,
 and `cargo test --locked --workspace --all-features` passed. After building
 the SQLite-enabled runtime, all nine native SwiftAPI tests passed with
-`HYDROGEN_LLC` set to the installed LLVM tool and
-`cargo test --locked --workspace --features hydrogen-runtime/sqlite --test
+`HYDRO_LLC` set to the installed LLVM tool and
+`cargo test --locked --workspace --features hydro-runtime/sqlite --test
 swiftapi_native -- --ignored --test-threads=1`. These are Linux results.
 Windows acceptance and allocation-pressure measurement were not performed.
 
@@ -115,9 +115,9 @@ At this checkpoint SQLite used one connection per handle and a process
 cap of 32. Later updates introduced the pools described below. User-controlled
 transaction scopes remain open. The Linux SQLite store
 tests passed, including concurrent initialization and rollback. The native
-relations.z test checked eight concurrent inserts, distinct IDs and foreign
+relations.hydro test checked eight concurrent inserts, distinct IDs and foreign
 key enforcement after reopening. The Chromium browser script passed for
-dashboard.z, tasks.z, contact.z and estimate.z with compiled Linux servers.
+dashboard.hydro, tasks.hydro, contact.hydro and estimate.hydro with compiled Linux servers.
 
 ## Multipart framing
 
@@ -125,15 +125,15 @@ The previous extractor returned 400 for a file containing a delimiter
 prefix followed by an ordinary byte. multipart.rs checks the suffix before
 consuming a delimiter and keeps incomplete prefixes across frames. The
 existing Form and Upload contracts now use this parser. The Linux native
-multipart.z test sent one-byte fragments, empty parts, three simultaneous
+multipart.hydro test sent one-byte fragments, empty parts, three simultaneous
 196,608-byte binary uploads, oversized content, malformed headers and an
 interrupted body. It compared the complete base64 payloads, checked size
 and verified that no upload files appeared in the working directory.
 Runtime tests split a binary message at every byte offset and check limits.
 The materialized contracts remain available. The owner approved streaming
-parts and explicit conversion on 2026-12-27. The native text_stream.z test
+parts and explicit conversion on 2026-12-27. The native text_stream.hydro test
 checks one-byte reads, split scalars, embedded zero, a BOM, invalid input,
-mixed modes, repeated terminal reads and continued use of decoded bytes. The native stream_parts.z test checks early
+mixed modes, repeated terminal reads and continued use of decoded bytes. The native stream_parts.hydro test checks early
 delivery before the closing boundary, an independent request, metadata,
 empty parts, interleaved reads, parent and part cancellation, sticky
 framing and size failures and the OpenAPI limits. The shared scanner is
@@ -164,10 +164,10 @@ encoding, response decoding, cancellation and deadlines. Server-only
 predicates and dynamically shaped responses remain runtime decisions.
 The module uses JavaScript safe integers and buffers responses.
 
-With the SQLite runtime and HYDROGEN_LLC configured, `node scripts/swiftapi-client.cjs`
-passed on Linux with Node 24. It exercised contracts.z, renamed the search
+With the SQLite runtime and HYDRO_LLC configured, `node scripts/swiftapi-client.cjs`
+passed on Linux with Node 24. It exercised contracts.hydro, renamed the search
 route in a temporary copy and regenerated the client, then tested the new
-route against the recompiled server. It also tested catalog.z typed paths.
+route against the recompiled server. It also tested catalog.hydro typed paths.
 The script covers JSON, multipart, binary uploads, local validation, server
 422 responses and pre-aborted calls. Broader
 deadline and transport failure tests remain open.
@@ -185,7 +185,7 @@ owns validation. Cross-client write conflicts are unresolved.
 SubmitForm now accepts nested fields and repeatable scalar lists. It maps
 server errors to dotted field paths and item indices, preserves failed input
 and associates errors and hints with controls. Chromium passed the browser
-script against nested.z, dashboard.z, tasks.z, contact.z and estimate.z.
+script against nested.hydro, dashboard.hydro, tasks.hydro, contact.hydro and estimate.hydro.
 The tests checked preserved focus on a reordered server snapshot, safe text
 rendering, stale preview cancellation, nested submission and retry. This
 does not cover arbitrary keyed component trees or a complete accessibility
@@ -196,7 +196,7 @@ audit.
 The new Query operation uses the existing Store ABI with discriminant 8.
 It compiles projection, typed predicates, logical groups, ordering,
 pagination and a single declared relationship into parameterized SQLite
-SQL. The native relations.z test joined a task to its project, matched a
+SQL. The native relations.hydro test joined a task to its project, matched a
 title containing an apostrophe and treated a SQL-like path value as text.
 A runtime test covered nullable left and inner joins and invalid identifiers.
 At that checkpoint only named SQLite tables supported queries.
@@ -222,14 +222,14 @@ The PostgreSQL worker now executes the shared query plan against the
 collection's validated JSONB schema. Its parameters include the collection,
 typed filter operands, limit and offset. It returns native Row values.
 The Linux PostgreSQL 17.12 run used a temporary private Unix socket and
-the existing persistent_products native test with HYDROGEN_TEST_POSTGRES=1.
-The test also compiled postgres_query.z and checked typed filters, sorting,
+the existing persistent_products native test with HYDRO_TEST_POSTGRES=1.
+The test also compiled postgres_query.hydro and checked typed filters, sorting,
 a two-row limit, nullable output and SQL-like text. PostgreSQL joins and
 nested document queries remain open.
 
 ## Request deadlines
 
-HYDROGEN_SWIFT_REQUEST_SECONDS controls time from admission through response
+HYDRO_SWIFT_REQUEST_SECONDS controls time from admission through response
 construction. Pending jobs are aborted on timeout or future destruction.
 Running native work holds its permits until it finishes. Shutdown also
 interrupts buffered extraction. The native deadline regression sets one
@@ -252,13 +252,13 @@ conflicting branch. Dynamic or escaping loops still require startup checks.
 
 The client-types command emits declarations from the same native OpenAPI
 contract as client. TypeScript 6.0.3 strict checking accepted the generated
-contracts.z module's JSON, query and binary calls. It rejected an omitted
+contracts.hydro module's JSON, query and binary calls. It rejected an omitted
 body, an invalid choice, a string in an integer query and an unknown route.
 Undeclared response shapes remain unknown.
 
 ## Linux verification · 2026-12-27
 
-With 32 incomplete JSON requests to catalog.z the next GET received 503.
+With 32 incomplete JSON requests to catalog.hydro the next GET received 503.
 After 16 clients disconnected, GET succeeded. Shutdown with the remaining
 requests completed without reaching the two-second network drain deadline.
 A separate debug run measured 8,616 KiB RSS at idle, 9,784 KiB at saturation
@@ -278,7 +278,7 @@ The existing Migration record now accepts previous and next Table models.
 An immediate SQLite transaction validates the prior physical schema and
 history, appends nullable columns, validates each upgraded row and preserves
 existing values and IDs. Replaying an applied version checks the preceding
-history entry. The compiled table_migration.z test forces a failure on the
+history entry. The compiled table_migration.hydro test forces a failure on the
 second row, reopens the original schema, upgrades both rows and confirms
 that replay skips the failing callback. The drift check accounts for
 SQLite's comma spacing when it appends columns. Destructive changes and
@@ -295,7 +295,7 @@ read returns its worker permit and waits for a coalesced notification.
 Request admission spans the entire job and response producer. Cleanup has
 two separate permits. Synchronous work can still block a worker.
 
-The Linux async_input.z test pauses eight uploads, checks an independent
+The Linux async_input.hydro test pauses eight uploads, checks an independent
 request, disconnects one client, then resumes seven uploads across module
 calls, loop exits and exact rational arithmetic. It checks that the skipped
 Boolean branch never runs, that each request releases its service once and
@@ -309,7 +309,7 @@ checks idle connections and rejects Unix file replacement. Private memory
 stores keep one connection. Tests cover lease exhaustion, reuse, abandoned
 writes, foreign-key configuration, file replacement and 160 inserts from
 eight threads with a readback by generated ID after each insert.
-A separate Linux products.z run used eight HTTP clients and verified 160
+A separate Linux products.hydro run used eight HTTP clients and verified 160
 unique IDs against the SQLite file. An exclusive lock exposed a checkout
 error incorrectly mapped to 500. The pool now maps busy and locked errors
 to 503 and retains the connection for reuse after the lock clears.
@@ -329,9 +329,9 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace
 cargo test --locked --workspace --all-features
-cargo build --locked --workspace --features hydrogen-runtime/sqlite
-HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features hydrogen-runtime/sqlite --test swiftapi_native -- --ignored --test-threads=1
-HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features hydrogen-runtime/sqlite -- --ignored --test-threads=1
+cargo build --locked --workspace --features hydro-runtime/sqlite
+HYDRO_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features hydro-runtime/sqlite --test swiftapi_native -- --ignored --test-threads=1
+HYDRO_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --workspace --features hydro-runtime/sqlite -- --ignored --test-threads=1
 ```
 
 ## PostgreSQL connection recovery
@@ -341,7 +341,7 @@ separate worker threads because the synchronous driver owns an executor.
 Each collection can lease four workers within its process limit of 32.
 A checkout checks connectivity and reconnects before dispatch if needed.
 Reconnection validates the existing collection schema. A failed operation
-is never replayed. The native products.z and postgres_query.z tests used a
+is never replayed. The native products.hydro and postgres_query.hydro tests used a
 private PostgreSQL 17.12 Unix socket. The restart exercise verified 80
 distinct inserts from eight clients, then read back their IDs and payloads
 on the first query after a database restart with the application still
@@ -353,7 +353,7 @@ inserted ID because PostgreSQL shares a sequence across collections.
 The existing Join record supports forward fields and reverse table.field
 references. Query accepts a list of up to eight edges. The compiler of SQL
 checks declared names and physical foreign keys, creates a distinct alias
-for each edge and orders ties by joined IDs. The native relations.z test
+for each edge and orders ties by joined IDs. The native relations.hydro test
 checks an empty project, a reverse join, a two-edge path through a project
 and nine tasks ordered by ID after concurrent inserts.
 
@@ -373,13 +373,13 @@ The native relational_storage test used PostgreSQL 17.12 to verify referenced
 row rejection, reopen, nullable reverse joins and a two-step query after
 concurrent inserts. PostgreSQL sequences can advance on rejected inserts.
 The test follows the returned ID and retains its exact SQLite ID check.
-The PostgreSQL checks use the following commands with HYDROGEN_SWIFT_POSTGRES
+The PostgreSQL checks use the following commands with HYDRO_SWIFT_POSTGRES
 set to the private Unix socket configuration.
 
 ```text
-cargo build --locked --workspace --features hydrogen-runtime/postgres
-HYDROGEN_TEST_POSTGRES=1 HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native persistent_products -- --ignored
-HYDROGEN_TEST_POSTGRES=1 HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native relational_storage -- --ignored
+cargo build --locked --workspace --features hydro-runtime/postgres
+HYDRO_TEST_POSTGRES=1 HYDRO_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native persistent_products -- --ignored
+HYDRO_TEST_POSTGRES=1 HYDRO_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native relational_storage -- --ignored
 ```
 
 ## Conditional signals and nested edits
@@ -388,7 +388,7 @@ The Reactive graph supports dotted fields and list indices. A choose
 expression selects between two compatible values using a Boolean signal.
 The renderer rejects unknown or forward dependencies and mismatched branch
 shapes. Browser updates copy the edited value, validate its shape and
-propagate only through affected expressions. The nested.z Chromium test
+propagate only through affected expressions. The nested.hydro Chromium test
 checks inactive branch edits, switching both directions and local list
 updates. The estimate, tasks, dashboard and contact browser flows also ran.
 
@@ -404,7 +404,7 @@ the final value survives a page reload. Creation is still unconditional.
 
 ## Repeated records and conditional fields
 
-The roster.z form supports one level of repeated records. When wraps an
+The roster.hydro form supports one level of repeated records. When wraps an
 optional scalar field controlled by a Boolean outside a repeated group.
 Chromium verified that a rejected second row receives focus and retains
 its values, a corrected submission sends both records, and reset hides
@@ -421,7 +421,7 @@ become available. File events clear the cache. Analysis is synchronous.
 
 The Linux checks listed above passed with 54 default tests, 78 all-feature
 tests and 33 separately executed ignored tests. The focused command
-`cargo test --locked --test lsp --bin hydrogen-lsp` passed six tests covering
+`cargo test --locked --test lsp --bin hydro-lsp` passed six tests covering
 diagnostics, UTF-16 boundaries, stale versions, unsaved imports and symbol
 resolution. The VS Code Linux extension host ran editor/vscode/test with
 the debug binaries and cleared the diagnostic before saving. References,
@@ -440,13 +440,13 @@ a schema change. Document migrations remain SQLite-only.
 On Linux with PostgreSQL 17.12, the following script started a private
 Unix socket server and passed product persistence, relational queries,
 rollback after an invalid second row, skipped-version rejection, upgrade
-and replay. Two native processes applied table_migration.z concurrently.
+and replay. Two native processes applied table_migration.hydro concurrently.
 Both produced the same output, history contained versions one and two,
 and adding an unexpected index caused the next open to fail.
 
 ```sh
-HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc bash scripts/swiftapi-postgres.sh
-HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
+HYDRO_LLC=/usr/lib/llvm/22/bin/llc bash scripts/swiftapi-postgres.sh
+HYDRO_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
 ```
 
 The Linux workspace gates above passed with 54 default and 78 all-feature
@@ -456,7 +456,7 @@ a route change. The PostgreSQL script requires its binaries on PATH.
 
 ## Mixed stream scheduling
 
-The native mixed_input.z test reproduced a five-second GET timeout when
+The native mixed_input.hydro test reproduced a five-second GET timeout when
 four async handlers entered a synchronous helper reading their second
 byte. The scheduler now shares three blocking reader permits across
 synchronous routes and synchronous input calls inside async routes.
@@ -472,8 +472,8 @@ also races final-byte delivery with disconnect 24 times per run and
 checks one release per request.
 
 ```sh
-HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native mixed_input -- --ignored
-HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native async_input -- --ignored
+HYDRO_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native mixed_input -- --ignored
+HYDRO_LLC=/usr/lib/llvm/22/bin/llc cargo test --locked --test swiftapi_native async_input -- --ignored
 ```
 
 ## Client contracts and Linux verification
@@ -484,15 +484,15 @@ size. TypeScript declarations describe text and binary parts. The optional
 maxResponseBytes limit counts decoded response bytes, including error
 bodies. A schema mismatch reports a decode error with the response status.
 
-The Node 24.22.2 test used native contracts.z, catalog.z and stream_parts.z.
+The Node 24.22.2 test used native contracts.hydro, catalog.hydro and stream_parts.hydro.
 It checked URL-encoded, multipart and binary exchanges, response size
 boundaries, a changed route and a changed output type. The old client
 rejected the changed output and the regenerated client accepted it.
 TypeScript 6.0.3 passed strict checks against the generated declarations.
 
 ```sh
-HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
-HYDROGEN_LLC=/usr/lib/llvm/22/bin/llc CHROMIUM=/path/to/chromium bash scripts/swiftapi-verify.sh
+HYDRO_LLC=/usr/lib/llvm/22/bin/llc node scripts/swiftapi-client.cjs
+HYDRO_LLC=/usr/lib/llvm/22/bin/llc CHROMIUM=/path/to/chromium bash scripts/swiftapi-verify.sh
 ```
 
 The full Linux script passed with Playwright 1.60.0, Chromium, uvx and
@@ -503,13 +503,13 @@ site export and a relocated bundle with its own runtime and assets.
 ## Authoritative shared signals
 
 Shared reads a versioned Entry from a fixed local endpoint. Publish sends
-a separate draft with its original If-Match token. The native shared.z
+a separate draft with its original If-Match token. The native shared.hydro
 handler validates the body and applies a conditional SQLite write. Live
 notifications and reconnects refresh the snapshot. The browser ignores
 older revisions and preserves an edited draft until the user resets it.
 
 The Linux verification script passed with seven Chromium applications.
-In shared.z the second tab committed while the first PUT was held. The
+In shared.hydro the second tab committed while the first PUT was held. The
 first tab displayed the new snapshot, retained its draft and received
 412 on release. Reset and retry succeeded. Reload and a forced socket
 disconnect verified persistence and resynchronization. The native server
@@ -540,7 +540,7 @@ the event through the same ordered pipe as binary input. The test receives
 the five bytes first and the deadline error on its next read. Explicit
 cancellation still aborts delivery.
 
-`cargo test --locked -p hydrogen-runtime --features swiftapi multipart`
+`cargo test --locked -p hydro-runtime --features swiftapi multipart`
 passed three tests. The Linux gates passed with 55 default tests,
 80 all-feature tests and 34 separately run tests including 19 native
 SwiftAPI tests. Both strict Clippy checks and formatting passed.

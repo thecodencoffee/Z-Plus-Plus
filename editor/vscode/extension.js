@@ -14,22 +14,22 @@ function toolPath(configured, defaultName) {
 }
 
 async function activate(context) {
-  const config = vscode.workspace.getConfiguration('hydrogen');
-  client = new LanguageClient('hydrogen', 'Hydrogen',
-    { command: toolPath(config.get('serverPath'), 'hydrogen-lsp'), args: [] },
-    { documentSelector: [{ scheme: 'file', language: 'hydrogen' }],
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.z') } });
+  const config = vscode.workspace.getConfiguration('hydro');
+  client = new LanguageClient('hydro', 'Hydrogen',
+    { command: toolPath(config.get('serverPath'), 'hydro-lsp'), args: [] },
+    { documentSelector: [{ scheme: 'file', language: 'hydro' }],
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher('**/*.hydro') } });
   context.subscriptions.push(client);
-  context.subscriptions.push(vscode.commands.registerCommand('hydrogen.run', async () => {
+  context.subscriptions.push(vscode.commands.registerCommand('hydro.run', async () => {
     const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.languageId !== 'hydrogen') {
-      vscode.window.showErrorMessage('Open a Hydrogen .z file first.');
+    if (!editor || editor.document.languageId !== 'hydro') {
+      vscode.window.showErrorMessage('Open a Hydrogen .hydro file first.');
       return;
     }
     if (!(await editor.document.save())) return;
-    const task = new vscode.Task({ type: 'hydrogen' }, vscode.TaskScope.Workspace,
+    const task = new vscode.Task({ type: 'hydro' }, vscode.TaskScope.Workspace,
       'Run Hydrogen File', 'Hydrogen', new vscode.ProcessExecution(
-        toolPath(vscode.workspace.getConfiguration('hydrogen').get('compilerPath'), 'hydrogen'),
+        toolPath(vscode.workspace.getConfiguration('hydro').get('compilerPath'), 'hydro'),
         [editor.document.uri.fsPath]));
     await vscode.tasks.executeTask(task);
   }));

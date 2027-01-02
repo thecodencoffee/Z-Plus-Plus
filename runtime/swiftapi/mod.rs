@@ -1,4 +1,4 @@
-//! Opaque route values and the synchronous ABI 3 callback boundary.
+//! Opaque route values and the synchronous ABI 4 callback boundary.
 mod contract;
 mod docs;
 mod forms;
@@ -61,7 +61,7 @@ impl PartialEq for Route {
 // SAFETY contract: inputs are live borrowed handles. The compiler supplies a
 // one-argument function with program lifetime and an owned return handle.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hydrogen_swift_route_v1(
+unsafe extern "C" fn hydro_swift_route_v1(
     method: *const Value,
     path: *const Value,
     handler: Handler,
@@ -72,7 +72,7 @@ unsafe extern "C" fn hydrogen_swift_route_v1(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hydrogen_swift_route_async_v1(
+unsafe extern "C" fn hydro_swift_route_async_v1(
     method: *const Value,
     path: *const Value,
     handler: AsyncHandler,
@@ -108,7 +108,7 @@ fn route(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hydrogen_swift_serve_v1(
+unsafe extern "C" fn hydro_swift_serve_v1(
     app: *const Value,
     port: *const Value,
     state: *const Value,
@@ -181,10 +181,10 @@ fn router(
     }
     let limit = configured_body_limit()?;
     router = router.layer(axum::extract::DefaultBodyLimit::max(limit));
-    if std::env::var_os("HYDROGEN_SWIFT_GZIP").is_some() {
+    if std::env::var_os("HYDRO_SWIFT_GZIP").is_some() {
         router = router.layer(tower_http::compression::CompressionLayer::new())
     }
-    if let Ok(origin) = std::env::var("HYDROGEN_SWIFT_ORIGIN") {
+    if let Ok(origin) = std::env::var("HYDRO_SWIFT_ORIGIN") {
         let uri = origin
             .parse::<axum::http::Uri>()
             .map_err(|_| "invalid CORS origin")?;
@@ -216,12 +216,12 @@ fn router(
     Ok(router.layer(axum::middleware::from_fn(request::observe)))
 }
 fn configured_body_limit() -> Result<usize, String> {
-    match std::env::var("HYDROGEN_SWIFT_BODY_BYTES") {
+    match std::env::var("HYDRO_SWIFT_BODY_BYTES") {
         Ok(v) => v
             .parse::<usize>()
             .ok()
             .filter(|n| (1..=MAX_BYTES).contains(n))
-            .ok_or_else(|| "HYDROGEN_SWIFT_BODY_BYTES must be 1..16777216".into()),
+            .ok_or_else(|| "HYDRO_SWIFT_BODY_BYTES must be 1..16777216".into()),
         Err(_) => Ok(2 * 1024 * 1024),
     }
 }
@@ -231,7 +231,7 @@ fn string(s: &str) -> Arc<Value> {
 
 // All inputs borrowed, selected value retained for the caller.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hydrogen_swift_lookup_v1(
+unsafe extern "C" fn hydro_swift_lookup_v1(
     record: *const Value,
     key: *const Value,
     fallback: *const Value,
@@ -244,6 +244,6 @@ unsafe extern "C" fn hydrogen_swift_lookup_v1(
     if let Some((_, v)) = fields.iter().find(|(k, _)| k == name) {
         Arc::into_raw(v.clone())
     } else {
-        unsafe { hydrogen_retain(fallback) }
+        unsafe { hydro_retain(fallback) }
     }
 }

@@ -1,6 +1,8 @@
+Names and file extensions normalized for Hydrogen. Original preserved in Git at 66e5d46.
+
     Finished `release` profile [optimized] target(s) in 0.14s
     Finished `release` profile [optimized] target(s) in 0.04s
-     Running tests/swiftapi_native.rs (target/release/build/zpp-toolchain/ef93fd0a64a9942d/out/swiftapi_native-ef93fd0a64a9942d)
+     Running tests/swiftapi_native.rs (target/release/build/hydro-toolchain/ef93fd0a64a9942d/out/swiftapi_native-ef93fd0a64a9942d)
 
 running 5 tests
 test contracts_and_services ... ok

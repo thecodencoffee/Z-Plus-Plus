@@ -261,7 +261,7 @@ fn table_query<'a>(
         Data::List(_) => return Err(INVALID),
         _ => std::slice::from_ref(&args[5].1),
     };
-    let mut current = table.name.strip_prefix("zpp_").ok_or(STORAGE)?.to_owned();
+    let mut current = table.name.strip_prefix("hydro_").ok_or(STORAGE)?.to_owned();
     let mut references = table.references.clone();
     let mut alias = "t".to_owned();
     let mut prefix = String::new();
@@ -303,7 +303,7 @@ fn table_query<'a>(
         };
         columns(&model["model"], &next, &prefix, nullable, &mut plan.columns)?;
         from.push_str(&format!(
-            " {kind} JOIN zpp_{target} AS {next} ON {condition}"
+            " {kind} JOIN hydro_{target} AS {next} ON {condition}"
         ));
         references = match model.get("references") {
             Some(refs) => serde_json::from_value(refs.clone()).map_err(|_| STORAGE)?,
@@ -341,7 +341,7 @@ pub(super) fn execute(db: &Connection, table: &Table, query: &Value) -> Result<(
                 .query_row(
                     r#"SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list(?1)
                 WHERE "from"=?2 AND "table"=?3 AND "to"='id')"#,
-                    rusqlite::params![format!("zpp_{child}"), field, format!("zpp_{parent}")],
+                    rusqlite::params![format!("hydro_{child}"), field, format!("hydro_{parent}")],
                     |row| row.get::<_, bool>(0),
                 )
                 .map_err(|_| STORAGE)?;
@@ -441,7 +441,7 @@ pub(super) mod pg {
                 JOIN information_schema.key_column_usage k ON k.constraint_catalog=r.constraint_catalog AND k.constraint_schema=r.constraint_schema AND k.constraint_name=r.constraint_name
                 JOIN information_schema.constraint_column_usage p ON p.constraint_catalog=r.constraint_catalog AND p.constraint_schema=r.constraint_schema AND p.constraint_name=r.constraint_name
                 WHERE k.table_schema=current_schema() AND p.table_schema=current_schema() AND k.table_name=$1 AND k.column_name=$2 AND p.table_name=$3 AND p.column_name='id')",
-                &[&format!("zpp_{child}"),&field,&format!("zpp_{parent}")]).map_err(|_|STORAGE)?;
+                &[&format!("hydro_{child}"),&field,&format!("hydro_{parent}")]).map_err(|_|STORAGE)?;
                 if !key.try_get::<_, bool>(0).map_err(|_| STORAGE)? {
                     return Err(INVALID);
                 }
@@ -554,11 +554,11 @@ mod tests {
     fn nullable_join_and_rejected_identifiers() {
         let db = Connection::open(":memory:").unwrap();
         db.execute_batch(
-            "CREATE TABLE zpp_items(id INTEGER PRIMARY KEY, parentId INTEGER REFERENCES zpp_parent(id));
-            CREATE TABLE zpp_parent(id INTEGER PRIMARY KEY, title TEXT);
+            "CREATE TABLE hydro_items(id INTEGER PRIMARY KEY, parentId INTEGER REFERENCES hydro_parent(id));
+            CREATE TABLE hydro_parent(id INTEGER PRIMARY KEY, title TEXT);
             CREATE TABLE swift_tables(name TEXT,model TEXT);
-            INSERT INTO zpp_parent VALUES(1,'Title');
-            INSERT INTO zpp_items VALUES(1,NULL),(2,1);",
+            INSERT INTO hydro_parent VALUES(1,'Title');
+            INSERT INTO hydro_items VALUES(1,NULL),(2,1);",
         )
         .unwrap();
         let schema = serde_json::json!({"properties":{"title":{"type":"string"}}});
@@ -568,7 +568,7 @@ mod tests {
         )
         .unwrap();
         let table = Table {
-            name: "zpp_items".into(),
+            name: "hydro_items".into(),
             schema: serde_json::json!({"properties":{"parentId":{"anyOf":[{"type":"integer"},{"type":"null"}]}}}),
             references: HashMap::from([("parentId".into(), "parent".into())]),
         };
@@ -601,7 +601,7 @@ mod tests {
             assert_eq!(model::encode(&rows).unwrap(), expected);
         }
         assert_eq!(
-            execute(&db, &table, &query("title; DROP TABLE zpp_items", "left")).unwrap_err(),
+            execute(&db, &table, &query("title; DROP TABLE hydro_items", "left")).unwrap_err(),
             422
         );
     }

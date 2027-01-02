@@ -8,10 +8,10 @@ cargo build --workspace --locked
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-$env:HYDROGEN_CLANG = 'path\to\llvm\bin\clang.exe'
+$env:HYDRO_CLANG = 'path\to\llvm\bin\clang.exe'
 .\scripts\acceptance.ps1
 cargo build --workspace --locked --release
-.\scripts\package.ps1 -Output "$PWD\dist\hydrogen-0.2.0-alpha.1"
+.\scripts\package.ps1 -Output "$PWD\dist\hydro-0.2.0-alpha.1"
 ```
 
 The workspace builds the compiler, language server, native runtime DLL, and its
@@ -20,10 +20,10 @@ marked ignored for that command; acceptance.ps1 builds the runtime and explicitl
 runs every ignored test. Do not count ignored tests as passed without this gate.
 
 `scripts/dev.ps1` accepts `-MsvcRoot` and `-SdkRoot` for nonstandard layouts.
-`HYDROGEN_CLANG` overrides backend discovery; `HYDROGEN_RUNTIME_DIR` overrides the directory
+`HYDRO_CLANG` overrides backend discovery; `HYDRO_RUNTIME_DIR` overrides the directory
 containing the DLL and import library. Installed defaults require neither.
 
-Package tooling copies the release compiler as `hydrogen.exe`, LSP, runtime DLL/import
+Package tooling copies the release compiler as `hydro.exe`, LSP, runtime DLL/import
 library, clang/LLD, license, examples, and documentation. Output must be a fresh
 directory. Applications need their matching runtime DLL and Windows system
 libraries; they do not need source files, Rust, LLVM, or an installed compiler.

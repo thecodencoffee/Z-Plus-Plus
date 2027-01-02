@@ -1,25 +1,25 @@
-param([string]$Clang=$env:HYDROGEN_CLANG,[string]$Output=(Join-Path (Split-Path $PSScriptRoot -Parent) 'dist\hydrogen'))
+param([string]$Clang=$env:HYDRO_CLANG,[string]$Output=(Join-Path (Split-Path $PSScriptRoot -Parent) 'dist\hydro'))
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-foreach ($path in @($Clang,(Join-Path $root 'target\release\hydrogen.exe'),(Join-Path $root 'target\release\hydrogen-lsp.exe'),(Join-Path $root 'target\release\hydrogen_runtime.dll'),(Join-Path $root 'target\release\hydrogen_runtime.dll.lib'))) {
+foreach ($path in @($Clang,(Join-Path $root 'target\release\hydro.exe'),(Join-Path $root 'target\release\hydro-lsp.exe'),(Join-Path $root 'target\release\hydro_runtime.dll'),(Join-Path $root 'target\release\hydro_runtime.dll.lib'))) {
     if (!$path -or !(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing required release input: $path" }
 }
 if (Test-Path -LiteralPath $Output) { throw 'Output directory already exists; choose a fresh -Output directory.' }
 $llvm=Split-Path $Clang -Parent
 if (!(Test-Path (Join-Path $llvm 'lld-link.exe'))) { throw 'LLVM directory must include lld-link.exe' }
 New-Item -ItemType Directory -Path $Output | Out-Null
-Copy-Item (Join-Path $root 'target\release\hydrogen.exe') (Join-Path $Output 'hydrogen.exe')
-Copy-Item (Join-Path $root 'target\release\hydrogen-lsp.exe') $Output
+Copy-Item (Join-Path $root 'target\release\hydro.exe') (Join-Path $Output 'hydro.exe')
+Copy-Item (Join-Path $root 'target\release\hydro-lsp.exe') $Output
 New-Item -ItemType Directory (Join-Path $Output 'toolchain') | Out-Null
 Copy-Item -LiteralPath $Clang -Destination (Join-Path $Output 'toolchain\clang.exe')
 Copy-Item (Join-Path $llvm 'lld-link.exe') (Join-Path $Output 'toolchain')
 # The pinned official LLVM 20.1.8 clang/LLD binaries depend only on Windows system DLLs.
 # Do not bundle unrelated libclang/LLDB/OpenMP libraries.
 Get-ChildItem $llvm -Filter 'LICENSE*' | Copy-Item -Destination (Join-Path $Output 'toolchain')
-Copy-Item (Join-Path $root 'target\release\hydrogen_runtime.dll') $Output
-Copy-Item (Join-Path $root 'target\release\hydrogen_runtime.dll.lib') $Output
+Copy-Item (Join-Path $root 'target\release\hydro_runtime.dll') $Output
+Copy-Item (Join-Path $root 'target\release\hydro_runtime.dll.lib') $Output
 Copy-Item (Join-Path $root 'branding\red-h.ico') $Output
-Copy-Item (Join-Path $root 'main.z') $Output
+Copy-Item (Join-Path $root 'main.hydro') $Output
 Copy-Item (Join-Path $root 'examples') $Output -Recurse
 Copy-Item (Join-Path $root 'docs') $Output -Recurse
 Copy-Item (Join-Path $root 'spec') $Output -Recurse
