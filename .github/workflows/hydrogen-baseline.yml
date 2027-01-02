@@ -24,11 +24,11 @@ jobs:
           cargo test --locked
           cargo build --locked --release
           wc -c target/release/zpp-driver target/release/zpp-lsp
-          cargo bench --locked --bench frontend --no-run
       - name: Measure release-mode frontend and report raw data
         run: |
           set -euo pipefail
-          benchmark=$(find target/release/deps -maxdepth 1 -type f -executable -name 'frontend-*')
+          cargo bench --locked --bench frontend --no-run --message-format=json > "$RUNNER_TEMP/frontend-build.jsonl"
+          benchmark=$(jq -er 'select(.reason == "compiler-artifact" and .target.name == "frontend" and (.target.kind | index("bench")) and .executable != null) | .executable' "$RUNNER_TEMP/frontend-build.jsonl")
           test -x "$benchmark"
           wc -c "$benchmark"
           "$benchmark"
