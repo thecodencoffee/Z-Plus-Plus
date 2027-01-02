@@ -242,3 +242,19 @@ fn excessive_nesting_is_diagnostic() {
         "Z1005"
     );
 }
+
+#[test]
+fn token_growth_and_sparse_titles_preserve_unicode_and_physical_lines() {
+    let title = "🚀".repeat(10_000);
+    let input = source(&format!("# {title}\r\n{}\rPrint 2.\n", "+".repeat(40_000)));
+    let (tokens, errors) = lexer::lex(&input);
+    assert!(errors.is_empty());
+    assert_eq!(tokens[1].kind, Kind::TitleText);
+    assert_eq!(input.utf16_position(tokens[1].span.end), (0, 20_002));
+    assert_eq!(
+        tokens.iter().filter(|t| t.kind == Kind::Plus).count(),
+        40_000
+    );
+    assert_eq!(input.utf16_position(usize::MAX), (3, 0));
+    assert_eq!(tokens.last().unwrap().span.start, input.text.len());
+}

@@ -36,7 +36,9 @@ pub struct Token {
 }
 pub fn lex(source: &SourceFile) -> (Vec<Token>, Vec<Diagnostic>) {
     let s = &source.text;
-    let mut tokens = Vec::new();
+    // English statements include separate whitespace and punctuation tokens.
+    // Bound speculative allocation for long titles and other sparse inputs.
+    let mut tokens = Vec::with_capacity((s.len() / 2).min(16 * 1024) + 1);
     let mut errors = Vec::new();
     let mut i = 0;
     while i < s.len() {
