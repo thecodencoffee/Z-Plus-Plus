@@ -1,0 +1,44 @@
+name: Blood reference compiler
+on:
+  push:
+    branches: ['codex/hydrogen-baseline']
+    paths: ['.github/workflows/blood-reference.yml']
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: anomalyco/blood
+          ref: 98fbaff2ec81bf4e3448f64cf2a6ee19dee3e4c8
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/
+            !/backend/
+            !/linker/
+            !/tools/bb/
+            !/tools/bbtool/
+            !/tools/bld/
+            !/tools/ldoracle/
+      - name: Record environment and stage bootstrap inputs
+        run: |
+          git rev-parse HEAD
+          uname -a
+          lscpu
+          free -h
+          clang --version
+          sh tools/stage-bootstrap-ws.sh "$RUNNER_TEMP/bootstrap-ws"
+      - name: Install upstream checksum-pinned seed
+        run: .github/release/seed.sh linux-x86_64
+      - name: Build the optimized reference compiler
+        run: |
+          cd "$RUNNER_TEMP/bootstrap-ws"
+          export SOURCE_DATE_EPOCH=0
+          /usr/bin/time -v blood build --db "$RUNNER_TEMP/stage1-db" blood.drive.main -o "$RUNNER_TEMP/blood-reference"
+          "$RUNNER_TEMP/blood-reference" --version
+          wc -c "$RUNNER_TEMP/blood-reference"
