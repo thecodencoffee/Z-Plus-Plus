@@ -1,0 +1,66 @@
+name: Compare LLVM constant emission
+on:
+  push:
+    branches: ['codex/hydrogen-baseline']
+    paths: ['.github/workflows/hydrogen-llvm-comparison.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1a69e8df7fcd51491b791c8143aff7386e54d6dc
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: abea8e7294747b772231fe17ed6b33294e3e6cb8
+          path: candidate
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build both revisions and verify emitted LLVM bytes
+        run: |
+          set -euo pipefail
+          uname -a
+          lscpu
+          rustc -Vv
+          printf 'Let sample be 0.\n' > "$RUNNER_TEMP/comparison.z"
+          for i in $(seq 1 1000); do
+            printf 'Set sample to sample + 1.\n'
+          done >> "$RUNNER_TEMP/comparison.z"
+          printf 'Print "Hydrogen 🧪".\nPrint "".\nPrint sample.\n' >> "$RUNNER_TEMP/comparison.z"
+          for revision in baseline candidate; do
+            (
+              cd "$revision"
+              git rev-parse HEAD
+              cargo bench --locked --bench frontend --no-run --message-format=json > "$RUNNER_TEMP/$revision.jsonl"
+              jq -er 'select(.reason == "compiler-artifact" and .target.name == "frontend" and (.target.kind | index("bench")) and .executable != null) | .executable' "$RUNNER_TEMP/$revision.jsonl" > "$RUNNER_TEMP/$revision.benchmark"
+              cargo build --locked --release --bin zpp-driver
+              wc -c target/release/zpp-driver
+              target/release/zpp-driver dump llvm "$RUNNER_TEMP/comparison.z" > "$RUNNER_TEMP/$revision.ll"
+            )
+          done
+          cmp "$RUNNER_TEMP/baseline.ll" "$RUNNER_TEMP/candidate.ll"
+          wc -c "$RUNNER_TEMP/candidate.ll"
+          cd candidate
+          cargo fmt --check
+          cargo test --locked llvm_byte_escapes_match_the_previous_format_for_every_byte
+      - name: Collect alternating samples on a single runner
+        run: |
+          set -euo pipefail
+          baseline=$(cat "$RUNNER_TEMP/baseline.benchmark")
+          candidate=$(cat "$RUNNER_TEMP/candidate.benchmark")
+          "$baseline"
+          "$candidate"
+          "$baseline"
+          "$candidate"
+          for sample in $(seq 1 15); do
+            if (( sample % 2 )); then order=(baseline candidate); else order=(candidate baseline); fi
+            for revision in "${order[@]}"; do
+              echo "Sample $sample $revision"
+              /usr/bin/time -f 'Elapsed seconds: %e; peak RSS KiB: %M' "${!revision}"
+            done
+          done
