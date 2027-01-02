@@ -54,3 +54,27 @@ fn diamond_import_initializes_once_and_names_are_local() {
     );
     assert_eq!(result.stdout, b"initialized\n47\n");
 }
+
+#[test]
+fn repeated_imports_keep_export_spans_after_linking() {
+    let project = check(
+        "Use \"helper.z\" as a.\nUse \"helper.z\" as b.\nPrint (call value from a) + (call value from b).",
+        "Export value.\nFunction value.\nReturn 42.\nEnd function.",
+    );
+    assert_eq!(project.sources.len(), 2);
+    let compilation = project.compilation.unwrap();
+    let exports: Vec<_> = compilation
+        .hir
+        .bindings
+        .iter()
+        .filter(|binding| matches!(binding.kind, hydrogen::semantic::BindingKind::Export))
+        .collect();
+    assert_eq!(exports.len(), 1);
+    let export = exports[0];
+    assert_eq!(export.span.source, 1);
+    assert_eq!(export.declaration.source, 1);
+    assert_eq!(
+        &project.sources[1].text[export.span.start..export.span.end],
+        "Export value."
+    );
+}

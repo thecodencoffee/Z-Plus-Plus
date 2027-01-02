@@ -47,9 +47,14 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
     };
     if graph.errors.is_empty() {
         for &id in &graph.order {
-            let mut program = graph.programs[id].clone().unwrap();
-            reject_module_returns(&program.statements, &mut graph.errors);
-            for function in &program.functions {
+            // Later importers and editor bindings still need the original export
+            // spans. Move the AST bodies once and leave that metadata in place.
+            let program = graph.programs[id].as_mut().unwrap();
+            let mut functions = std::mem::take(&mut program.functions);
+            let mut structures = std::mem::take(&mut program.structures);
+            let mut statements = std::mem::take(&mut program.statements);
+            reject_module_returns(&statements, &mut graph.errors);
+            for function in &functions {
                 if crate::abi::Builtin::from_name(&function.name).is_some() {
                     graph.errors.push(Diagnostic::new(
                         "Z2002",
@@ -58,11 +63,10 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                     ));
                 }
             }
-            let local: HashSet<_> = program
-                .functions
+            let local: HashSet<_> = functions
                 .iter()
                 .map(|f| f.name.clone())
-                .chain(program.structures.iter().map(|s| s.name.clone()))
+                .chain(structures.iter().map(|s| s.name.clone()))
                 .collect();
             let mut exports = HashSet::new();
             for (name, span) in &program.exports {
@@ -125,18 +129,18 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                     Ok(name.into())
                 }
             };
-            for function in &mut program.functions {
+            for function in &mut functions {
                 rewrite(&mut function.body, &resolver, &mut graph.errors);
                 function.name = format!("@{id}:{}", function.name);
             }
-            rewrite(&mut program.statements, &resolver, &mut graph.errors);
-            for structure in &mut program.structures {
+            rewrite(&mut statements, &resolver, &mut graph.errors);
+            for structure in &mut structures {
                 structure.name = format!("@{id}:{}", structure.name);
             }
-            combined.structures.extend(program.structures);
-            combined.functions.extend(program.functions);
+            combined.structures.extend(structures);
+            combined.functions.extend(functions);
             if id == 0 {
-                combined.statements.extend(program.statements);
+                combined.statements.extend(statements);
             } else {
                 let span = graph.sources[id].span(0, 0);
                 let name = format!("@{id}:!initializer");
@@ -144,7 +148,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                     asynchronous: false,
                     name: name.clone(),
                     parameters: Vec::new(),
-                    body: program.statements,
+                    body: statements,
                     span,
                 });
                 combined.statements.push(Statement {
@@ -227,7 +231,7 @@ impl Graph<'_> {
             return;
         }
         let (tokens, mut errors) = crate::lexer::lex(source);
-        let (program, parse_errors) = crate::parser::parse(source, &tokens);
+        let (mut program, parse_errors) = crate::parser::parse(source, &tokens);
         errors.extend(parse_errors);
         self.errors.extend(errors);
         if id == 0 {
@@ -236,10 +240,11 @@ impl Graph<'_> {
         if self.programs.len() <= id {
             self.programs.resize_with(id + 1, || None);
         }
-        self.programs[id] = Some(program.clone());
+        let imports = std::mem::take(&mut program.imports);
+        self.programs[id] = Some(program);
         let parent = source.path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let mut aliases = HashMap::new();
-        for import in program.imports {
+        for import in imports {
             if aliases.contains_key(&import.alias) {
                 self.errors.push(Diagnostic::new(
                     "Z2103",
