@@ -5,10 +5,10 @@ const { once } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"zpp-client-"));
-const driver = path.resolve("target/debug/zpp-driver");
-const source = path.join(tmp,"main.z");
-const env = {...process.env, ZPP_SWIFT_PORT:"0"};
+const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(),"hydro-client-"));
+const driver = path.resolve("target/debug/hydro");
+const source = path.join(tmp,"main.hydro");
+const env = {...process.env, HYDRO_SWIFT_PORT:"0"};
 
 async function generate(name) {
   const module = path.join(tmp,name+".mjs");
@@ -33,7 +33,7 @@ async function withServer(name, test) {
   }
 }
 async function run() {
-  const original = fs.readFileSync("examples/swiftapi/contracts.z","utf8");
+  const original = fs.readFileSync("examples/swiftapi/contracts.hydro","utf8");
   fs.writeFileSync(source,original);
   await withServer("client", async call => {
     const item = {title:"Desk",quantity:2};
@@ -68,12 +68,12 @@ async function run() {
     assert.equal((await call("GET","/v1/find",{query:{page:3}})).page,3);
     await assert.rejects(call("GET","/v1/search"),{kind:"validation"});
   });
-  fs.writeFileSync(source,fs.readFileSync("examples/swiftapi/catalog.z","utf8"));
+  fs.writeFileSync(source,fs.readFileSync("examples/swiftapi/catalog.hydro","utf8"));
   await withServer("catalog", async call => {
     assert.equal((await call("GET","/items/{id}",{params:{id:42}})).id,42);
     await assert.rejects(call("GET","/items/{id}",{params:{id:"foo"}}),{kind:"validation"});
   });
-  fs.writeFileSync(source,fs.readFileSync("examples/swiftapi/stream_parts.z","utf8"));
+  fs.writeFileSync(source,fs.readFileSync("examples/swiftapi/stream_parts.hydro","utf8"));
   const declarations = execFileSync(driver,["client-types",source],{cwd:tmp,env,encoding:"utf8"});
   assert.match(declarations, /Record<string, string \| Blob \| Uint8Array>/);
   assert.match(declarations, /maxResponseBytes\?: number/);

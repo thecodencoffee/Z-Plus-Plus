@@ -43,3 +43,7 @@ Current tradeoffs: dynamic value boxing, list copies on mutation, linear record
 field lookup, full project rechecks, no persistent compilation cache, no static
 type inference, and line-only runtime errors. These need measurement and future
 work; they are not hidden behind production-readiness claims.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Runtime ABI](RUNTIME_AND_FFI.md)

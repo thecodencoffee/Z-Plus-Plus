@@ -1,5 +1,7 @@
+Names and file extensions normalized for Hydrogen. Original preserved in Git at 66e5d46.
+
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
-     Running unittests lib.rs (target/debug/build/zpp-runtime/72366d7846b76ee3/out/zpp_runtime-72366d7846b76ee3)
+     Running unittests lib.rs (target/debug/build/hydro-runtime/72366d7846b76ee3/out/hydro_runtime-72366d7846b76ee3)
 
 running 2 tests
 test tests::exact_runtime_values ... ok
@@ -7,19 +9,19 @@ test tests::primitive_ownership_and_lists ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests compiler/lib.rs (target/debug/build/zpp-toolchain/804af7c2b0f4ba65/out/zpp-804af7c2b0f4ba65)
+     Running unittests compiler/lib.rs (target/debug/build/hydro-toolchain/804af7c2b0f4ba65/out/hydro-804af7c2b0f4ba65)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests cli/main.rs (target/debug/build/zpp-toolchain/9e6bc0c5b63a823b/out/zpp_driver-9e6bc0c5b63a823b)
+     Running unittests cli/main.rs (target/debug/build/hydro-toolchain/9e6bc0c5b63a823b/out/hydro_driver-9e6bc0c5b63a823b)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests lsp/main.rs (target/debug/build/zpp-toolchain/9c58af9f3dfff337/out/zpp_lsp-9c58af9f3dfff337)
+     Running unittests lsp/main.rs (target/debug/build/hydro-toolchain/9c58af9f3dfff337/out/hydro_lsp-9c58af9f3dfff337)
 
 running 2 tests
 test swift::imported_metadata_and_local_definition ... ok
@@ -27,7 +29,7 @@ test tests::unsaved_imports_and_uri_roundtrip ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/cli.rs (target/debug/build/zpp-toolchain/d7fb0323219ea1c2/out/cli-d7fb0323219ea1c2)
+     Running tests/cli.rs (target/debug/build/hydro-toolchain/d7fb0323219ea1c2/out/cli-d7fb0323219ea1c2)
 
 running 5 tests
 test missing_file ... ok
@@ -38,14 +40,14 @@ test version ... ok
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running tests/collections.rs (target/debug/build/zpp-toolchain/9ac7de67291a32ca/out/collections-9ac7de67291a32ca)
+     Running tests/collections.rs (target/debug/build/hydro-toolchain/9ac7de67291a32ca/out/collections-9ac7de67291a32ca)
 
 running 1 test
 test user_written_sort_and_list_value_semantics ... ignored, native ABI 2 gate
 
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/control_flow.rs (target/debug/build/zpp-toolchain/bc98a917d2d6c9df/out/control_flow-bc98a917d2d6c9df)
+     Running tests/control_flow.rs (target/debug/build/hydro-toolchain/bc98a917d2d6c9df/out/control_flow-bc98a917d2d6c9df)
 
 running 3 tests
 test conditions_scopes_and_short_circuit ... ignored, native ABI 2 gate
@@ -54,14 +56,14 @@ test reject_invalid_control_flow ... ok
 
 test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/errors.rs (target/debug/build/zpp-toolchain/e4f087727a24a027/out/errors-e4f087727a24a027)
+     Running tests/errors.rs (target/debug/build/hydro-toolchain/e4f087727a24a027/out/errors-e4f087727a24a027)
 
 running 1 test
 test structured_error_detection_propagation_and_recovery ... ignored, native ABI 2 gate
 
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/frontend.rs (target/debug/build/zpp-toolchain/b9da3dc45917c78d/out/frontend-b9da3dc45917c78d)
+     Running tests/frontend.rs (target/debug/build/hydro-toolchain/b9da3dc45917c78d/out/frontend-b9da3dc45917c78d)
 
 running 21 tests
 test both_sides ... ok
@@ -88,7 +90,7 @@ test algebra_oracle ... ok
 
 test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
 
-     Running tests/functions.rs (target/debug/build/zpp-toolchain/b8de1a4278685644/out/functions-b8de1a4278685644)
+     Running tests/functions.rs (target/debug/build/hydro-toolchain/b8de1a4278685644/out/functions-b8de1a4278685644)
 
 running 4 tests
 test generated_program_has_no_predefined_identifiers ... ignored, native ABI 2 gate
@@ -98,21 +100,21 @@ test invalid_function_programs ... ok
 
 test result: ok. 1 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/iteration.rs (target/debug/build/zpp-toolchain/d6a159c27872061f/out/iteration-d6a159c27872061f)
+     Running tests/iteration.rs (target/debug/build/hydro-toolchain/d6a159c27872061f/out/iteration-d6a159c27872061f)
 
 running 1 test
 test shared_iteration_over_distinct_value_types ... ignored, native ABI 2 gate
 
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/lsp.rs (target/debug/build/zpp-toolchain/cd76f3639f9cff40/out/lsp-cd76f3639f9cff40)
+     Running tests/lsp.rs (target/debug/build/hydro-toolchain/cd76f3639f9cff40/out/lsp-cd76f3639f9cff40)
 
 running 1 test
 test shared_diagnostics_lifecycle ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running tests/modules.rs (target/debug/build/zpp-toolchain/5e510146aa66df08/out/modules-5e510146aa66df08)
+     Running tests/modules.rs (target/debug/build/hydro-toolchain/5e510146aa66df08/out/modules-5e510146aa66df08)
 
 running 3 tests
 test diamond_import_initializes_once_and_names_are_local ... ignored, native ABI 2 gate
@@ -121,7 +123,7 @@ test module_visibility_cycles_and_invalid_programs ... ok
 
 test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running tests/native.rs (target/debug/build/zpp-toolchain/8ce6da5f6c740337/out/native-8ce6da5f6c740337)
+     Running tests/native.rs (target/debug/build/hydro-toolchain/8ce6da5f6c740337/out/native-8ce6da5f6c740337)
 
 running 2 tests
 test native_programs_and_reproducibility ... ignored, requires Windows x64 LLVM backend; scripts/acceptance.ps1 runs this gate
@@ -129,7 +131,7 @@ test titles_empty_output_and_failed_build_protection ... ignored, requires Windo
 
 test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/phase1.rs (target/debug/build/zpp-toolchain/cebe77b9ba3ab024/out/phase1-cebe77b9ba3ab024)
+     Running tests/phase1.rs (target/debug/build/hydro-toolchain/cebe77b9ba3ab024/out/phase1-cebe77b9ba3ab024)
 
 running 2 tests
 test runtime_values_bindings_and_lexical_scope ... ignored, native ABI 2 gate
@@ -137,7 +139,7 @@ test invalid_names_are_compile_errors ... ok
 
 test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/records.rs (target/debug/build/zpp-toolchain/bee2b7c1c74b6fc7/out/records-bee2b7c1c74b6fc7)
+     Running tests/records.rs (target/debug/build/hydro-toolchain/bee2b7c1c74b6fc7/out/records-bee2b7c1c74b6fc7)
 
 running 2 tests
 test programmer_defined_records_modules_and_value_semantics ... ignored, native ABI 2 gate
@@ -145,21 +147,21 @@ test invalid_record_definitions_and_construction ... ok
 
 test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/review.rs (target/debug/build/zpp-toolchain/cfd5cea336c29e32/out/review-cfd5cea336c29e32)
+     Running tests/review.rs (target/debug/build/hydro-toolchain/cfd5cea336c29e32/out/review-cfd5cea336c29e32)
 
 running 1 test
 test compiled_review_program_uses_live_input_without_source ... ignored, native ABI 2 gate
 
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/runtime_failures.rs (target/debug/build/zpp-toolchain/1ede15ac130e3b13/out/runtime_failures-1ede15ac130e3b13)
+     Running tests/runtime_failures.rs (target/debug/build/hydro-toolchain/1ede15ac130e3b13/out/runtime_failures-1ede15ac130e3b13)
 
 running 1 test
 test native_runtime_rejects_invalid_operations_and_resource_exhaustion ... ignored, native ABI 2 gate
 
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/swiftapi.rs (target/debug/build/zpp-toolchain/a04a9c11b5a25617/out/swiftapi-a04a9c11b5a25617)
+     Running tests/swiftapi.rs (target/debug/build/hydro-toolchain/a04a9c11b5a25617/out/swiftapi-a04a9c11b5a25617)
 
 running 7 tests
 test inline_duplicate_patterns_report_the_second_route ... ok
@@ -172,24 +174,24 @@ test scaffold_is_valid_and_never_overwrites ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running tests/swiftapi_native.rs (target/debug/build/zpp-toolchain/1b0dd4c7f5910407/out/swiftapi_native-1b0dd4c7f5910407)
+     Running tests/swiftapi_native.rs (target/debug/build/hydro-toolchain/1b0dd4c7f5910407/out/swiftapi_native-1b0dd4c7f5910407)
 
 running 5 tests
 test contracts_and_services ... ignored, requires SwiftAPI runtime and native linker
 test independent_listeners ... ignored, requires SwiftAPI runtime and native linker
-test native_http ... ignored, requires SwiftAPI runtime and ZPP_LLC on Linux or ZPP_CLANG on Windows
+test native_http ... ignored, requires SwiftAPI runtime and HYDRO_LLC on Linux or HYDRO_CLANG on Windows
 test persistent_products ... ignored, requires SQLite runtime and LLVM
 test relational_storage ... ignored, requires SQLite runtime and native linker
 
 test result: ok. 0 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-   Doc-tests zpp_runtime
+   Doc-tests hydro_runtime
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-   Doc-tests zpp
+   Doc-tests hydro
 
 running 0 tests
 

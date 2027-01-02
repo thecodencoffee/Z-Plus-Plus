@@ -231,7 +231,7 @@ behavior. No AST interpreter or host-language eval is a substitute for native IR
   endings, missing periods, and invalid punctuation are compile-time diagnostics.
 * Input conversion failures, zero divisors, out-of-bounds accesses, and I/O
   failures are tested runtime errors with nonzero exit status.
-* The native program still executes with its `.z` source and compiler absent.
+* The native program still executes with its `.hydro` source and compiler absent.
 * Positive, negative, resource-lifetime, ABI, native-process, CLI, and editor
   tests pass; source/spec/docs stay synchronized.
 
@@ -242,3 +242,7 @@ networking, GUI/graphics, concurrency, platform libraries, mobile/WASM targets,
 and debugging require further implementation and any needed language decisions.
 The core above permits arbitrary user algorithms within available resources;
 it does not justify claiming all application categories are already supported.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Accepted Hydrogen syntax](../accepted/language.md)

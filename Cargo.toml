@@ -1,9 +1,9 @@
 [package]
-name = "zpp-toolchain"
+name = "hydro-toolchain"
 version = "0.2.0-alpha.1"
 edition = "2024"
 license = "MIT"
-description = "The Z++ compiler and language server"
+description = "The Hydrogen compiler and language server"
 
 [workspace]
 members = ["runtime"]
@@ -11,15 +11,15 @@ default-members = [".", "runtime"]
 resolver = "3"
 
 [lib]
-name = "zpp"
+name = "hydro"
 path = "compiler/lib.rs"
 
 [[bin]]
-name = "zpp-driver"
+name = "hydro"
 path = "cli/main.rs"
 
 [[bin]]
-name = "zpp-lsp"
+name = "hydro-lsp"
 path = "lsp/main.rs"
 
 [dependencies]

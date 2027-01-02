@@ -1,25 +1,25 @@
-use num_bigint::BigInt;
-use num_rational::BigRational as Rational;
-use zpp::{
+use hydro::{
     ast::StatementKind,
     lexer::{self, Kind},
     source::SourceFile,
 };
+use num_bigint::BigInt;
+use num_rational::BigRational as Rational;
 
 fn source(text: &str) -> SourceFile {
-    SourceFile::new(7, "test.z", text.into())
+    SourceFile::new(7, "test.hydro", text.into())
 }
 fn output(text: &str) -> String {
-    let c = zpp::compile(&source(text)).unwrap();
+    let c = hydro::compile(&source(text)).unwrap();
     c.hir.functions[0]
         .body
         .statements
         .iter()
         .map(|s| {
-            let zpp::semantic::StatementKind::Print(e) = &s.kind else {
+            let hydro::semantic::StatementKind::Print(e) = &s.kind else {
                 panic!("expected print")
             };
-            let zpp::semantic::ExprKind::Text(s) = &e.kind else {
+            let hydro::semantic::ExprKind::Text(s) = &e.kind else {
                 panic!("expected compatibility constant")
             };
             format!("{s}\n")
@@ -43,7 +43,7 @@ fn unseen_coefficients() {
 #[test]
 fn titles_are_ast_nodes() {
     for text in ["# Mathematics", "# Mathematics.", "# 数学 🚀."] {
-        let c = zpp::compile(&source(text)).unwrap();
+        let c = hydro::compile(&source(text)).unwrap();
         assert!(matches!(&c.ast.statements[0].kind, StatementKind::Title(_)));
         assert!(c.hir.functions[0].body.statements.is_empty());
     }
@@ -127,14 +127,14 @@ fn malformed_programs() {
         "Find inequalities of (x>0.",
         "Find inequalities of x > .",
     ] {
-        assert!(zpp::compile(&source(text)).is_err(), "accepted {text}");
+        assert!(hydro::compile(&source(text)).is_err(), "accepted {text}");
     }
 }
 #[test]
 fn semantic_failures() {
     for text in ["x+y>0", "x*x>0", "x/0>0", "x/(x+1)>0", "xy>0"] {
-        let errors = zpp::compile(&source(&format!("Find inequalities of {text}."))).unwrap_err();
-        assert!(errors[0].code.starts_with("Z2"));
+        let errors = hydro::compile(&source(&format!("Find inequalities of {text}."))).unwrap_err();
+        assert!(errors[0].code.starts_with("H2"));
     }
 }
 #[test]
@@ -146,27 +146,27 @@ fn lexical_failures() {
 }
 #[test]
 fn parser_recovery() {
-    let errors = zpp::compile(&source(
+    let errors = hydro::compile(&source(
         "Find inequalities of x>0\nFind inequalities of x<1\n",
     ))
     .unwrap_err();
     assert_eq!(errors.len(), 2);
-    assert!(errors.iter().all(|e| e.code == "Z1001"));
+    assert!(errors.iter().all(|e| e.code == "H1001"));
 }
 #[test]
 fn missing_period_golden() {
     let s = source("Find inequalities of 2x+1 > 0");
-    let errors = zpp::compile(&s).unwrap_err();
+    let errors = hydro::compile(&s).unwrap_err();
     assert_eq!(errors[0].span.start, s.text.len());
     assert_eq!(
         errors[0].render(&s),
-        "error[Z1001]: expected '.' at the end of the statement\n --> test.z:1:30\n1 | Find inequalities of 2x+1 > 0\n  |                              ^\nhelp: every executable Z++ line must end with a full stop\n"
+        "error[H1001]: expected '.' at the end of the statement\n --> test.hydro:1:30\n1 | Find inequalities of 2x+1 > 0\n  |                              ^\nhelp: every executable Hydrogen line must end with a full stop\n"
     );
 }
 #[test]
 fn unicode_offsets() {
     let s = source("# 🚀数学\nFind inequalities of x>0");
-    let e = zpp::compile(&s).unwrap_err();
+    let e = hydro::compile(&s).unwrap_err();
     assert_eq!(e[0].json(&s)["range"]["start"]["line"], 1);
     let s = source("🚀x");
     assert_eq!(s.position(4), (0, 1));
@@ -226,7 +226,7 @@ fn bounded_fuzz_smoke() {
             state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
             text.push(alphabet[(state as usize >> 16) % alphabet.len()]);
         }
-        let _ = zpp::compile(&source(&text));
+        let _ = hydro::compile(&source(&text));
     }
 }
 #[test]
@@ -236,5 +236,21 @@ fn excessive_nesting_is_diagnostic() {
         "(".repeat(200),
         ")".repeat(200)
     );
-    assert_eq!(zpp::compile(&source(&text)).unwrap_err()[0].code, "Z1005");
+    assert_eq!(hydro::compile(&source(&text)).unwrap_err()[0].code, "H1005");
+}
+
+#[test]
+fn token_growth_and_sparse_titles_preserve_unicode_and_physical_lines() {
+    let title = "🚀".repeat(10_000);
+    let input = source(&format!("# {title}\r\n{}\rPrint 2.\n", "+".repeat(40_000)));
+    let (tokens, errors) = lexer::lex(&input);
+    assert!(errors.is_empty());
+    assert_eq!(tokens[1].kind, Kind::TitleText);
+    assert_eq!(input.utf16_position(tokens[1].span.end), (0, 20_002));
+    assert_eq!(
+        tokens.iter().filter(|t| t.kind == Kind::Plus).count(),
+        40_000
+    );
+    assert_eq!(input.utf16_position(usize::MAX), (3, 0));
+    assert_eq!(tokens.last().unwrap().span.start, input.text.len());
 }

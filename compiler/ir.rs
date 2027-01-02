@@ -124,8 +124,7 @@ impl Builder<'_> {
             .iter()
             .find(|s| s.id == span.source)
             .unwrap_or(&self.sources[0])
-            .position(span.start)
-            .0 as u32
+            .line_index(span.start) as u32
             + 1
     }
     fn register(&mut self) -> Register {

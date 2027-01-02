@@ -1,7 +1,7 @@
 Use "std:SwiftAPI" as web.
 
 Function home using request.
-    Return "Hello from Z++".
+    Return "Hello from Hydrogen".
 End function.
 
 Let app be list of (call route from web with "GET", "/", home).

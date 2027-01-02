@@ -1,25 +1,25 @@
 {
-  "name": "z-plus-plus",
-  "displayName": "Z++",
-  "description": "Official Z++ language support and shared compiler diagnostics",
+  "name": "hydro",
+  "displayName": "Hydrogen",
+  "description": "Official Hydrogen language support and shared compiler diagnostics",
   "version": "0.2.0",
-  "publisher": "z-plus-plus",
+  "publisher": "hydro",
   "license": "MIT",
   "engines": {"vscode": "^1.85.0"},
   "categories": ["Programming Languages"],
   "main": "./extension.js",
-  "activationEvents": ["onLanguage:z-plus-plus"],
+  "activationEvents": ["onLanguage:hydro"],
   "capabilities": {"untrustedWorkspaces": {"supported": false}},
   "contributes": {
-    "languages": [{"id": "z-plus-plus", "aliases": ["Z++"], "extensions": [".z"], "configuration": "./language-configuration.json", "icon": {"light": "./icons/red-z.svg", "dark": "./icons/red-z.svg"}}],
-    "snippets": [{"language": "z-plus-plus", "path": "./snippets/swiftapi.json"}],
-    "grammars": [{"language": "z-plus-plus", "scopeName": "source.z-plus-plus", "path": "./syntaxes/zpp.tmLanguage.json"}],
-    "commands": [{"command": "z-plus-plus.run", "title": "Z++: Run Current File"}],
+    "languages": [{"id": "hydro", "aliases": ["Hydrogen"], "extensions": [".hydro"], "configuration": "./language-configuration.json", "icon": {"light": "./icons/red-h.svg", "dark": "./icons/red-h.svg"}}],
+    "snippets": [{"language": "hydro", "path": "./snippets/swiftapi.json"}],
+    "grammars": [{"language": "hydro", "scopeName": "source.hydro", "path": "./syntaxes/hydro.tmLanguage.json"}],
+    "commands": [{"command": "hydro.run", "title": "Hydrogen: Run Current File"}],
     "configuration": {
-      "title": "Z++",
+      "title": "Hydrogen",
       "properties": {
-        "z-plus-plus.compilerPath": {"type": "string", "default": "z++", "scope": "machine", "description": "Path to the installed Z++ compiler executable."},
-        "z-plus-plus.serverPath": {"type": "string", "default": "zpp-lsp", "scope": "machine", "description": "Path to the installed Z++ language server executable."}
+        "hydro.compilerPath": {"type": "string", "default": "hydro", "scope": "machine", "description": "Path to the installed Hydrogen compiler executable."},
+        "hydro.serverPath": {"type": "string", "default": "hydro-lsp", "scope": "machine", "description": "Path to the installed Hydrogen language server executable."}
       }
     }
   },

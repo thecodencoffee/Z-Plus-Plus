@@ -1,7 +1,7 @@
-//! Explicit native gate: run with ZPP_CLANG and ZPP_KERNEL32_LIB configured.
+//! Explicit native gate: run with HYDRO_CLANG and HYDRO_KERNEL32_LIB configured.
 use std::{fs, path::Path, process::Command};
 fn driver() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+    Command::new(env!("CARGO_BIN_EXE_hydro"))
 }
 fn compile(source: &Path, output: &Path) {
     let r = driver()
@@ -17,7 +17,7 @@ fn compile(source: &Path, output: &Path) {
 #[ignore = "requires Windows x64 LLVM backend; scripts/acceptance.ps1 runs this gate"]
 fn native_programs_and_reproducibility() {
     let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("unseen 数学 with spaces.z");
+    let source = dir.path().join("unseen 数学 with spaces.hydro");
     let mut text = String::from("# Previously unseen generated inequalities.\n");
     let mut expected = String::new();
     for n in 1..=40 {
@@ -56,7 +56,7 @@ fn native_programs_and_reproducibility() {
 #[ignore = "requires Windows x64 LLVM backend; scripts/acceptance.ps1 runs this gate"]
 fn titles_empty_output_and_failed_build_protection() {
     let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("title.z");
+    let source = dir.path().join("title.hydro");
     let output = dir.path().join("app.exe");
     fs::write(&source, "# Mathematics.\n").unwrap();
     compile(&source, &output);

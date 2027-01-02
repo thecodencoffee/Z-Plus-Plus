@@ -38,7 +38,7 @@ pub(super) fn identifier(key: &str) -> Result<&str, String> {
 
 pub(super) fn layout(f: &[(String, Arc<Value>)]) -> Result<Layout, String> {
     let name = identifier(as_text(&f[0].1)?)?.to_ascii_lowercase();
-    let table = format!("zpp_{name}");
+    let table = format!("hydro_{name}");
     let schema = model::schema(&f[1].1)?;
     let fields = schema["properties"]
         .as_object()
@@ -93,7 +93,9 @@ pub(super) fn layout(f: &[(String, Arc<Value>)]) -> Result<Layout, String> {
             if kind != "integer" {
                 return Err(format!("reference '{key}' must be an integer"));
             }
-            definition.push_str(&format!(" REFERENCES zpp_{parent}(id) ON DELETE RESTRICT"));
+            definition.push_str(&format!(
+                " REFERENCES hydro_{parent}(id) ON DELETE RESTRICT"
+            ));
         }
         let expr = if kind == "boolean" {
             definition.push_str(&format!(" CHECK({col} IN (0,1))"));
@@ -177,8 +179,15 @@ impl Layout {
         [table], |row| row.get(0),
     ).map_err(err)?;
         // SQLite inserts a comma and space when appending a column.
-        if actual.as_deref().map(|sql| sql.replace(", ", ","))
-            != Some(definition.replace(", ", ","))
+        if actual.as_deref().map(|sql| {
+            // SQLite quotes the physical identifier after ALTER TABLE RENAME.
+            let mut normalized = sql.replace(&format!("\"{table}\""), table);
+            for parent in refs.values() {
+                let target = format!("hydro_{parent}");
+                normalized = normalized.replace(&format!("\"{target}\""), &target);
+            }
+            normalized.replace(", ", ",")
+        }) != Some(definition.replace(", ", ","))
             || extra
         {
             return Err(format!("schema drift for table '{name}'"));
@@ -187,7 +196,7 @@ impl Layout {
             let exists: bool = tx
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
-                    [format!("zpp_{parent}")],
+                    [format!("hydro_{parent}")],
                     |row| row.get(0),
                 )
                 .map_err(err)?;
@@ -463,9 +472,9 @@ mod tests {
     fn rejects_physical_drift_with_intact_metadata() {
         let tmp = tempfile::tempdir().unwrap();
         for (index, sql) in [
-            "ALTER TABLE zpp_tasks ADD COLUMN unexpected TEXT",
-            "CREATE UNIQUE INDEX extra ON zpp_tasks(title)",
-            "DROP TABLE zpp_tasks",
+            "ALTER TABLE hydro_tasks ADD COLUMN unexpected TEXT",
+            "CREATE UNIQUE INDEX extra ON hydro_tasks(title)",
+            "DROP TABLE hydro_tasks",
         ]
         .iter()
         .enumerate()

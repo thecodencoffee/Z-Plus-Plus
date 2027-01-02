@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Optional local baseline comparison. Requires uv, rustc and LLVM tools.
 set -euo pipefail
-export ZPP_LLC="${ZPP_LLC:-$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc}"
+export HYDRO_LLC="${HYDRO_LLC:-$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc}"
 dir=$(mktemp -d)
 child=
 cleanup() {
@@ -9,9 +9,9 @@ cleanup() {
     rm -rf -- "$dir"
 }
 trap cleanup EXIT
-cargo build --release --workspace --locked --features zpp-runtime/sqlite
-cargo build --release --locked -p zpp-runtime --features sqlite --example axum-baseline
-target/release/zpp-driver build examples/swiftapi/catalog.z -o "$dir/catalog"
+cargo build --release --workspace --locked --features hydro-runtime/sqlite
+cargo build --release --locked -p hydro-runtime --features sqlite --example axum-baseline
+target/release/hydro build examples/swiftapi/catalog.hydro -o "$dir/catalog"
 rustc --edition=2024 -O benchmarks/swiftapi/measure.rs -o "$dir/measure"
 uv venv "$dir/venv"
 uv pip install --python "$dir/venv/bin/python" fastapi==0.115.14 uvicorn==0.34.3
@@ -35,8 +35,8 @@ measure() {
     wait "$child" || true
     child=
 }
-export ZPP_SWIFT_PORT=0
-unset ZPP_SWIFT_LOG ZPP_SWIFT_GZIP ZPP_SWIFT_ORIGIN
+export HYDRO_SWIFT_PORT=0
+unset HYDRO_SWIFT_LOG HYDRO_SWIFT_GZIP HYDRO_SWIFT_ORIGIN
 measure SwiftAPI "$dir/catalog"
 measure Axum target/release/examples/axum-baseline
 measure FastAPI "$dir/venv/bin/python" benchmarks/swiftapi/baseline.py

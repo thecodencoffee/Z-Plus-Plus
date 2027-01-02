@@ -14,7 +14,7 @@ struct Affine {
     b: Rational,
 }
 fn normalize(e: &Expr, symbols: &mut BTreeSet<String>) -> Result<Affine, Diagnostic> {
-    let error = |message: &str| Diagnostic::new("Z2008", message, e.span);
+    let error = |message: &str| Diagnostic::new("H2008", message, e.span);
     match &e.kind {
         ExprKind::Number(s) => {
             let (a, b) = s.split_once('.').unwrap_or((s, ""));
@@ -91,7 +91,7 @@ fn normalize(e: &Expr, symbols: &mut BTreeSet<String>) -> Result<Affine, Diagnos
 pub fn solve(e: &Expr) -> Result<String, Diagnostic> {
     let ExprKind::Binary(op, l, r) = &e.kind else {
         return Err(Diagnostic::new(
-            "Z2008",
+            "H2008",
             "expected a symbolic comparison",
             e.span,
         ));
@@ -100,14 +100,14 @@ pub fn solve(e: &Expr) -> Result<String, Diagnostic> {
         op,
         BinaryOp::Greater | BinaryOp::GreaterEqual | BinaryOp::Less | BinaryOp::LessEqual
     ) {
-        return Err(Diagnostic::new("Z2008", "expected >, >=, <, or <=", e.span));
+        return Err(Diagnostic::new("H2008", "expected >, >=, <, or <=", e.span));
     }
     let mut symbols = BTreeSet::new();
     let l = normalize(l, &mut symbols)?;
     let r = normalize(r, &mut symbols)?;
     if symbols.len() > 1 {
         return Err(Diagnostic::new(
-            "Z2008",
+            "H2008",
             "only one symbolic unknown is supported",
             e.span,
         ));

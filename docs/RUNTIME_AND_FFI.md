@@ -1,6 +1,6 @@
-# Native runtime ABI 2
+# Native runtime ABI 4
 
-Native programs call the Rust-built `zpp_runtime.dll`. `runtime/declarations.ll`
+Native programs call the Rust-built `hydro_runtime.dll`. `runtime/declarations.ll`
 declares the C ABI used by LLVM; `runtime/abi.rs` defines stable primitive IDs.
 ABI 1 files are historical and are not used by the current backend.
 
@@ -29,3 +29,7 @@ diagnostics with exit status 3. Results do not imply exception unwinding.
 The internal ABI is not yet a supported user FFI or stable third-party binary
 contract. Distribute applications with the runtime DLL produced by their build.
 They execute machine code and contain no program-source interpreter.
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [Migration guide](MIGRATION.md)

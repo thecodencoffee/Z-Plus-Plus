@@ -1,24 +1,26 @@
+Names and file extensions normalized for Hydrogen. Original preserved in Git at 66e5d46.
+
 Worked for 1m 15s
 
-Yes. This version goes much deeper: compiler internals, grammar ownership, lexer behavior, AST/HIR/MIR, native compilation, runtime, standard library, FFI, package architecture, diagnostics, .z file association, red Z branding, VS Code/LSP integration, testing, CI, security, performance, bootstrapping, and strict anti-fake requirements.
+Yes. This version goes much deeper: compiler internals, grammar ownership, lexer behavior, AST/HIR/MIR, native compilation, runtime, standard library, FFI, package architecture, diagnostics, .hydro file association, red H branding, VS Code/LSP integration, testing, CI, security, performance, bootstrapping, and strict anti-fake requirements.
 
-Most importantly, I am not inventing Z++ syntax for variables/functions/loops behind your back. The implementation must support those concepts eventually, but their English syntax remains under your control.
+Most importantly, I am not inventing Hydrogen syntax for variables/functions/loops behind your back. The implementation must support those concepts eventually, but their English syntax remains under your control.
 
-Z++ — PRODUCTION-GRADE PROGRAMMING LANGUAGE MASTER ENGINEERING SPECIFICATION
+Hydrogen — PRODUCTION-GRADE PROGRAMMING LANGUAGE MASTER ENGINEERING SPECIFICATION
 
-Build a genuine, independent, production-grade general-purpose programming language named Z++.
+Build a genuine, independent, production-grade general-purpose programming language named Hydrogen.
 
 This project must be approached as language/compiler engineering, not as a demonstration, classroom interpreter, regex project, chatbot, AI wrapper, command-matching system, transpiler pretending to be a language, or collection of predefined sentences.
 
-Z++ must ultimately be capable of supporting serious software development while maintaining its central design philosophy:
+Hydrogen must ultimately be capable of supporting serious software development while maintaining its central design philosophy:
 
 «Programming should be easy to understand, easy to think about, easy to write, and easy to debug without sacrificing serious computational capability.»
 
-The surface syntax of Z++ is English-oriented. However, Z++ is NOT natural-language prompting.
+The surface syntax of Hydrogen is English-oriented. However, Hydrogen is NOT natural-language prompting.
 
-Z++ must have deterministic lexical rules, deterministic grammar, deterministic semantics, deterministic error behavior, a real compiler/runtime architecture, real tooling, real source files, real editor support, and a path toward building actual native applications.
+Hydrogen must have deterministic lexical rules, deterministic grammar, deterministic semantics, deterministic error behavior, a real compiler/runtime architecture, real tooling, real source files, real editor support, and a path toward building actual native applications.
 
-The user must eventually be able to write programs that the creators of Z++ never anticipated.
+The user must eventually be able to write programs that the creators of Hydrogen never anticipated.
 
 Do not fake capabilities.
 
@@ -34,70 +36,46 @@ Do not claim an application-development capability unless the underlying compile
 
 The programming language is named:
 
-Z++
+Hydrogen
 
 The official source-file extension is:
 
-.z
+.hydro
 
 The official command-line executable is:
 
-z++
+hydro
 
-Therefore the canonical way to execute a Z++ source file is:
+Therefore the canonical way to execute a Hydrogen source file is:
 
-z++ main.z
+hydro main.hydro
 
 This behavior is mandatory.
 
 For example:
 
-C:\Projects\HelloZ> z++ main.z
+C:\Projects\HelloHydro> hydro main.hydro
 
-must invoke the actual Z++ toolchain, load "main.z", validate it, compile/execute it according to the Z++ execution model, and return the correct process exit status.
+must invoke the actual Hydrogen toolchain, load "main.hydro", validate it, compile/execute it according to the Hydrogen execution model, and return the correct process exit status.
 
-Do not rename the executable to:
-
-zpp
-zplus
-zlang
-zcompiler
-
-for the public user-facing command.
-
-Internal project/library names may use filesystem-safe identifiers when required, but the public language command remains:
-
-z++
-
-The official language display name in editors must be:
-
-Z++
-
-not:
-
-Z Plus Plus
-ZPP
-Z Language
-Plain Text
-
-unless an internal identifier is technically required.
+Editors must display the language name Hydrogen.
 
 ---
 
 2. OFFICIAL VISUAL IDENTITY
 
-Z++ uses a red Z logo.
+Hydrogen uses a red H logo.
 
-Files ending in ".z" should visually appear as Z++ source files rather than generic unknown files wherever platform/editor support allows it.
+Files ending in ".hydro" should visually appear as Hydrogen source files rather than generic unknown files wherever platform/editor support allows it.
 
 For example:
 
-main.z
-math.z
-graphics.z
-server.z
+main.hydro
+math.hydro
+graphics.hydro
+server.hydro
 
-should use the official red Z icon.
+should use the official red H icon.
 
 Create proper icon assets rather than depending on emoji or Unicode characters.
 
@@ -107,15 +85,15 @@ The branding assets should include at least an SVG master and appropriate platfo
 
 Do not use another programming language's logo.
 
-Do not use Python, C++, JavaScript, Rust, Java, or VS Code branding as the Z++ file icon.
+Do not use Python, C++, JavaScript, Rust, Java, or VS Code branding as the Hydrogen file icon.
 
-The visual identity should clearly belong to Z++.
+The visual identity should clearly belong to Hydrogen.
 
 ---
 
 3. THE MOST IMPORTANT ARCHITECTURAL RULE
 
-Z++ MUST BE A PROGRAMMING LANGUAGE.
+Hydrogen MUST BE A PROGRAMMING LANGUAGE.
 
 It must NOT work like:
 
@@ -156,11 +134,11 @@ mapped to predefined functions.
 
 That would not satisfy this specification.
 
-Z++ must instead understand reusable language structure.
+Hydrogen must instead understand reusable language structure.
 
 The architecture must fundamentally resemble:
 
-Z++ SOURCE
+Hydrogen SOURCE
      │
      ▼
 SOURCE MANAGER
@@ -203,9 +181,9 @@ That composability is mandatory.
 
 4. ABSOLUTE NO-AI REQUIREMENT
 
-Artificial intelligence must NOT be needed to parse, compile, understand, validate, or execute Z++.
+Artificial intelligence must NOT be needed to parse, compile, understand, validate, or execute Hydrogen.
 
-The core Z++ toolchain must work offline.
+The core Hydrogen toolchain must work offline.
 
 Do not use:
 
@@ -226,25 +204,25 @@ inside the normal compiler pipeline.
 
 Do not attempt to solve ambiguous syntax by asking an AI what the programmer probably intended.
 
-When source code violates Z++ grammar, produce a compiler diagnostic.
+When source code violates Hydrogen grammar, produce a compiler diagnostic.
 
-Z++ programs themselves may eventually be used to create machine-learning or AI applications through mathematics, computation, libraries, GPU interfaces, FFI, or dedicated ML libraries.
+Hydrogen programs themselves may eventually be used to create machine-learning or AI applications through mathematics, computation, libraries, GPU interfaces, FFI, or dedicated ML libraries.
 
-That is completely separate from the Z++ compiler itself.
+That is completely separate from the Hydrogen compiler itself.
 
 The rule is:
 
-AI written USING Z++       → allowed as a language capability
+AI written USING Hydrogen       → allowed as a language capability
 
-AI required TO RUN Z++     → prohibited
+AI required TO RUN Hydrogen     → prohibited
 
 ---
 
-5. Z++ LANGUAGE DESIGN AUTHORITY
+5. Hydrogen LANGUAGE DESIGN AUTHORITY
 
-Do not invent major Z++ syntax without explicit authorization.
+Do not invent major Hydrogen syntax without explicit authorization.
 
-The compiler engineering and the Z++ language design must be separated.
+The compiler engineering and the Hydrogen language design must be separated.
 
 Maintain an official language specification directory such as:
 
@@ -257,17 +235,17 @@ spec/
 
 There must be a clear difference between:
 
-ACCEPTED Z++ SYNTAX
+ACCEPTED Hydrogen SYNTAX
 
 and:
 
-PROPOSED / UNDECIDED Z++ SYNTAX
+PROPOSED / UNDECIDED Hydrogen SYNTAX
 
-Only accepted syntax should be parsed as official Z++.
+Only accepted syntax should be parsed as official Hydrogen.
 
 Do not secretly decide how variables, functions, loops, classes, imports, async operations, objects, error handling, or other major constructs look merely because another language uses a particular syntax.
 
-Those concepts are necessary for a general-purpose language, but their surface syntax belongs to the Z++ language owner.
+Those concepts are necessary for a general-purpose language, but their surface syntax belongs to the Hydrogen language owner.
 
 Compiler infrastructure may be prepared for them internally.
 
@@ -282,11 +260,11 @@ ReturnStatement
 ModuleImport
 TypeDeclaration
 
-but they must not automatically become public Z++ syntax until their grammar has been accepted.
+but they must not automatically become public Hydrogen syntax until their grammar has been accepted.
 
 ---
 
-6. CURRENT LOCKED Z++ RULES
+6. CURRENT LOCKED Hydrogen RULES
 
 The following rules are currently official.
 
@@ -294,19 +272,19 @@ They must not be changed unless the language owner changes the specification lat
 
 6.1 Source files
 
-Z++ source files use:
+Hydrogen source files use:
 
-.z
+.hydro
 
 Example:
 
-main.z
+main.hydro
 
 ---
 
 7. NORMAL LINES END WITH A FULL STOP
 
-A normal executable Z++ line must end using:
+A normal executable Hydrogen line must end using:
 
 .
 
@@ -330,8 +308,8 @@ The diagnostic must identify the location and expected token.
 
 For example:
 
-error[Z1001]: expected "." at the end of the statement
- --> main.z:1:31
+error[H1001]: expected "." at the end of the statement
+ --> main.hydro:1:31
 
 1 | Find inequalities of 2x+1 > 0
   |                               ^ expected "."
@@ -344,7 +322,7 @@ The compiler may offer a suggestion, but invalid source remains invalid source.
 
 8. TITLES USING "#"
 
-Z++ allows title lines.
+Hydrogen allows title lines.
 
 Example:
 
@@ -372,7 +350,7 @@ Do not require the title's final period.
 
 Do not reject the title because a final period exists.
 
-At the current stage, titles should be represented structurally in the syntax tree but treated as non-executable source organization/metadata unless future Z++ specifications assign additional semantics.
+At the current stage, titles should be represented structurally in the syntax tree but treated as non-executable source organization/metadata unless future Hydrogen specifications assign additional semantics.
 
 Do not simply delete them before parsing.
 
@@ -382,7 +360,7 @@ Preserving them in the syntax tree allows future tooling, documentation generati
 
 9. ENGLISH-ORIENTED GRAMMAR
 
-Z++ uses English words as meaningful syntax.
+Hydrogen uses English words as meaningful syntax.
 
 For example:
 
@@ -526,7 +504,7 @@ The compiler implementation should have strongly defined token types instead of 
 
 12. WHITESPACE IS IMPORTANT
 
-Z++ must properly understand required separation between English words.
+Hydrogen must properly understand required separation between English words.
 
 For example:
 
@@ -550,12 +528,12 @@ Whitespace requires proper lexical handling.
 
 The lexer must retain exact source spans so the parser can distinguish where tokens begin and end.
 
-Where Z++ grammar requires separation between English words, missing required whitespace should produce a useful diagnostic.
+Where Hydrogen grammar requires separation between English words, missing required whitespace should produce a useful diagnostic.
 
 For example:
 
-error[Z1004]: expected a space before "of"
- --> main.z:1:19
+error[H1004]: expected a space before "of"
+ --> main.hydro:1:19
 
 1 | Find inequalitiesof 2x+1 > 0.
   |                   ^^
@@ -570,7 +548,7 @@ The comma:
 
 ,
 
-is part of the Z++ punctuation system.
+is part of the Hydrogen punctuation system.
 
 The lexer must recognize it as its own token.
 
@@ -592,13 +570,13 @@ Do NOT randomly assign a global meaning to commas before specific grammar rules 
 
 14. QUOTED WORDS AND TEXT
 
-Z++ must be designed to represent textual values.
+Hydrogen must be designed to represent textual values.
 
 Quoted text such as:
 
 "word"
 
-must be lexically representable as text/string data rather than being confused with Z++ keywords.
+must be lexically representable as text/string data rather than being confused with Hydrogen keywords.
 
 The lexer must correctly handle periods and commas inside quoted text.
 
@@ -606,7 +584,7 @@ For example, a full stop contained inside:
 
 "Hello."
 
-must NOT automatically terminate the Z++ statement.
+must NOT automatically terminate the Hydrogen statement.
 
 The statement terminator is a period occurring in syntactically relevant source outside a quoted literal.
 
@@ -618,7 +596,7 @@ line.ends_with(".")
 
 without tokenization.
 
-That implementation would fail as Z++ evolves.
+That implementation would fail as Hydrogen evolves.
 
 ---
 
@@ -626,7 +604,7 @@ That implementation would fail as Z++ evolves.
 
 This is an essential lexer requirement.
 
-Z++ uses "." as its normal statement terminator.
+Hydrogen uses "." as its normal statement terminator.
 
 Mathematics also requires decimal numbers.
 
@@ -672,11 +650,11 @@ Period handling must be lexical, contextual, and test-driven.
 
 16. MATHEMATICS IS A REAL LANGUAGE FEATURE
 
-Mathematical capability is part of Z++.
+Mathematical capability is part of Hydrogen.
 
 Do not implement it through host-language "eval()".
 
-The Z++ compiler must own its mathematical expression representation.
+The Hydrogen compiler must own its mathematical expression representation.
 
 Create a proper mathematical expression AST.
 
@@ -707,7 +685,7 @@ Never retain the entire mathematical expression as a string and pass it directly
 
 17. IMPLICIT MATHEMATICAL MULTIPLICATION
 
-The existing Z++ example explicitly uses:
+The existing Hydrogen example explicitly uses:
 
 2x
 
@@ -731,7 +709,7 @@ Do not require the user to rewrite the existing official example as:
 
 2*x
 
-because that would contradict the established Z++ syntax.
+because that would contradict the established Hydrogen syntax.
 
 However, do not automatically invent every possible form of implicit multiplication.
 
@@ -759,7 +737,7 @@ The architecture needs to support precedence, associativity, prefix operations, 
 
 Maintain precedence in one well-defined location rather than scattering precedence conditions throughout the parser.
 
-The expression subsystem must be extensible enough to eventually handle more mathematical expressions as the Z++ specification develops.
+The expression subsystem must be extensible enough to eventually handle more mathematical expressions as the Hydrogen specification develops.
 
 Malformed expressions must report syntax diagnostics rather than crashing.
 
@@ -811,7 +789,7 @@ For linear single-variable inequalities, the engine should conceptually:
 8. Handle division by negative coefficients by reversing inequality direction.
 9. Detect impossible or universally true inequalities when supported.
 10. Produce a structured solution object.
-11. Render the solution through the Z++ output system.
+11. Render the solution through the Hydrogen output system.
 
 The solver itself must operate on structured expressions.
 
@@ -853,7 +831,7 @@ Do not discard source locations after lexing.
 
 22. UTF-8 SOURCE FILES
 
-Z++ source should use UTF-8.
+Hydrogen source should use UTF-8.
 
 The compiler must correctly distinguish byte offsets from displayed character columns where necessary.
 
@@ -891,7 +869,7 @@ Test individual tokenization behavior without requiring the full compiler.
 
 Implement a real parser consuming the token stream.
 
-For Z++'s English-oriented grammar, a handwritten recursive-descent parser combined with an expression parser is likely appropriate because it provides excellent diagnostic control.
+For Hydrogen's English-oriented grammar, a handwritten recursive-descent parser combined with an expression parser is likely appropriate because it provides excellent diagnostic control.
 
 Do not make parser behavior depend on fuzzy word matching.
 
@@ -919,7 +897,7 @@ A production parser needs recovery.
 
 If one line contains an error, the compiler should attempt to continue at a safe synchronization boundary so additional independent errors can also be reported.
 
-Because normal Z++ lines terminate using ".", the full stop and physical newline can become useful synchronization information.
+Because normal Hydrogen lines terminate using ".", the full stop and physical newline can become useful synchronization information.
 
 Recovery must be careful not to cause dozens of meaningless cascading errors.
 
@@ -987,7 +965,7 @@ A simpler implementation is acceptable initially only if source fidelity remains
 
 Parsing only determines grammatical structure.
 
-Z++ must have a separate semantic-analysis stage.
+Hydrogen must have a separate semantic-analysis stage.
 
 Eventually this stage will be responsible for concepts including:
 
@@ -1021,7 +999,7 @@ That should eventually be a semantic error, not a parser crash.
 
 A serious general-purpose language needs a consistent value/type model.
 
-However, the public Z++ syntax for declaring types has not yet been approved.
+However, the public Hydrogen syntax for declaring types has not yet been approved.
 
 Therefore create an internal type-system architecture without inventing the final public spelling.
 
@@ -1080,19 +1058,19 @@ This architecture makes optimization, diagnostics, alternate backends, and futur
 
 31. NATIVE COMPILATION
 
-Z++ is not intended to remain merely a tree-walking educational interpreter.
+Hydrogen is not intended to remain merely a tree-walking educational interpreter.
 
 Design the production toolchain for native compilation.
 
 A suitable architecture is:
 
-Z++ source
+Hydrogen source
    ↓
-Z++ frontend
+Hydrogen frontend
    ↓
-Z++ semantic IR
+Hydrogen semantic IR
    ↓
-Z++ lower-level IR
+Hydrogen lower-level IR
    ↓
 native backend
    ↓
@@ -1104,13 +1082,13 @@ native executable
 
 Using LLVM as a production backend is acceptable because LLVM is compiler infrastructure, not another programming language and not AI.
 
-If LLVM is used, Z++ should lower its own semantic model into LLVM IR and then use LLVM for target-specific optimization/code generation.
+If LLVM is used, Hydrogen should lower its own semantic model into LLVM IR and then use LLVM for target-specific optimization/code generation.
 
 Do not generate Python source and run Python.
 
 Do not generate JavaScript and call Node as the primary execution model.
 
-Do not pretend generated source code in another high-level language is Z++ native compilation.
+Do not pretend generated source code in another high-level language is Hydrogen native compilation.
 
 ---
 
@@ -1124,7 +1102,7 @@ For example:
 
 Frontend
    ↓
-Z++ IR
+Hydrogen IR
    ↓
 Backend Interface
    ├── Native backend
@@ -1137,7 +1115,7 @@ A single production native backend is enough initially, but the frontend should 
 
 ---
 
-33. Z++ RUNTIME
+33. Hydrogen RUNTIME
 
 Some language operations require runtime support.
 
@@ -1156,7 +1134,7 @@ threading/concurrency primitives
 platform abstractions
 native resource handles
 
-The exact behavior depends on future Z++ semantic decisions.
+The exact behavior depends on future Hydrogen semantic decisions.
 
 Keep compiler and runtime responsibilities clear.
 
@@ -1180,7 +1158,7 @@ Designing an ABI deliberately now will greatly reduce compatibility problems lat
 
 Do not casually choose a memory model by accident.
 
-Z++ eventually needs an explicit policy for:
+Hydrogen eventually needs an explicit policy for:
 
 stack values
 heap allocation
@@ -1194,7 +1172,7 @@ Do not hide severe memory leaks behind process termination.
 
 Do not implement unsafe global object registries merely because they are easy.
 
-The exact user-facing memory model remains a Z++ language-design decision.
+The exact user-facing memory model remains a Hydrogen language-design decision.
 
 The compiler/runtime architecture should allow that decision to be made deliberately.
 
@@ -1202,7 +1180,7 @@ The compiler/runtime architecture should allow that decision to be made delibera
 
 36. GENERAL-PURPOSE CAPABILITY
 
-Z++ is intended to become general-purpose.
+Hydrogen is intended to become general-purpose.
 
 That does not mean hardcoding:
 
@@ -1213,7 +1191,7 @@ Create website.
 
 A general-purpose language becomes powerful because fundamental facilities compose.
 
-Z++ must therefore evolve toward infrastructure capable of supporting:
+Hydrogen must therefore evolve toward infrastructure capable of supporting:
 
 mathematics
 text processing
@@ -1244,7 +1222,7 @@ Users must be able to combine them in ways the language authors never predicted.
 
 37. APPLICATION DEVELOPMENT
 
-Z++ must eventually be capable of building real desktop applications.
+Hydrogen must eventually be capable of building real desktop applications.
 
 That requires more than a command called "Create app."
 
@@ -1264,13 +1242,13 @@ packaging
 
 Provide these through appropriate libraries and runtime interfaces.
 
-Do not claim desktop-app support until a real Z++ application can create and operate an actual native or supported cross-platform window.
+Do not claim desktop-app support until a real Hydrogen application can create and operate an actual native or supported cross-platform window.
 
 ---
 
 38. MOBILE AND APK SUPPORT
 
-The long-term architecture must permit Z++ programs to target mobile platforms.
+The long-term architecture must permit Hydrogen programs to target mobile platforms.
 
 For Android, APK creation is not simply a syntax feature.
 
@@ -1288,7 +1266,7 @@ Do not report Android support as complete until an actual generated application 
 
 Web capability should come from actual protocols/runtime libraries.
 
-A Z++ backend should eventually be capable of:
+A Hydrogen backend should eventually be capable of:
 
 TCP networking
 HTTP handling
@@ -1302,7 +1280,7 @@ database clients
 
 Do not implement "website support" as a predefined HTML generator and call the language complete.
 
-If a future WebAssembly backend is added, Z++ can additionally target browsers through proper WASM compilation.
+If a future WebAssembly backend is added, Hydrogen can additionally target browsers through proper WASM compilation.
 
 ---
 
@@ -1310,7 +1288,7 @@ If a future WebAssembly backend is added, Z++ can additionally target browsers t
 
 Graphics support must be real.
 
-Architect Z++ so libraries can bind to native graphics APIs or portable graphics libraries.
+Architect Hydrogen so libraries can bind to native graphics APIs or portable graphics libraries.
 
 Potential backend integrations may include platform graphics systems, Vulkan, OpenGL, WebGPU, or equivalent technologies, but do not force all graphics into the compiler core.
 
@@ -1318,13 +1296,13 @@ The compiler should provide the language and FFI/runtime foundation.
 
 Graphics should primarily belong to libraries.
 
-This allows developers to create graphical applications the Z++ creators never explicitly programmed.
+This allows developers to create graphical applications the Hydrogen creators never explicitly programmed.
 
 ---
 
-41. AI DEVELOPMENT USING Z++
+41. AI DEVELOPMENT USING Hydrogen
 
-Z++ itself contains no AI dependency.
+Hydrogen itself contains no AI dependency.
 
 However, the language architecture must be powerful enough that developers can eventually implement or call:
 
@@ -1336,23 +1314,23 @@ model inference
 ML libraries
 native ML frameworks
 
-through Z++ libraries and FFI.
+through Hydrogen libraries and FFI.
 
-That is how Z++ can be used to build AI without becoming AI-powered itself.
+That is how Hydrogen can be used to build AI without becoming AI-powered itself.
 
 Do not confuse:
 
-Z++ language implementation
+Hydrogen language implementation
 
 with:
 
-applications built in Z++
+applications built in Hydrogen
 
 ---
 
 42. SYSTEM AND SECURITY SOFTWARE
 
-Z++ should not be artificially restricted to educational applications.
+Hydrogen should not be artificially restricted to educational applications.
 
 Its runtime/library architecture should support legitimate low-level and security-related software through general-purpose facilities such as:
 
@@ -1417,7 +1395,7 @@ encoding
 serialization
 system
 
-Names shown here represent engineering areas, not mandatory final Z++ import syntax.
+Names shown here represent engineering areas, not mandatory final Hydrogen import syntax.
 
 The language owner must control how modules are spelled and imported.
 
@@ -1433,7 +1411,7 @@ Architect for third-party packages from the beginning even if the public package
 
 A package must ultimately be capable of containing:
 
-Z++ source
+Hydrogen source
 native libraries
 metadata
 version information
@@ -1454,7 +1432,7 @@ Use a professional monorepo organization.
 
 A strong structure could resemble:
 
-z-plus-plus/
+hydro/
 │
 ├── compiler/
 │   ├── source/
@@ -1485,7 +1463,7 @@ z-plus-plus/
 │   └── macos/
 │
 ├── branding/
-│   └── red-z-logo/
+│   └── red-h-logo/
 │
 ├── spec/
 │   ├── accepted/
@@ -1523,15 +1501,15 @@ Do not create one enormous source file.
 
 47. IMPLEMENTATION LANGUAGE
 
-Use a production-suitable systems language for the initial Z++ implementation.
+Use a production-suitable systems language for the initial Hydrogen implementation.
 
 Rust is preferred for the first compiler/toolchain implementation because it provides memory safety, strong type modeling, excellent parser/compiler ecosystem support, cross-platform capabilities, native performance, and strong tooling.
 
-The compiler itself must still remain Z++.
+The compiler itself must still remain Hydrogen.
 
-Using Rust to bootstrap the first compiler does not make Z++ a Rust wrapper.
+Using Rust to bootstrap the first compiler does not make Hydrogen a Rust wrapper.
 
-Long term, once Z++ becomes sufficiently capable, self-hosting can be considered.
+Long term, once Hydrogen becomes sufficiently capable, self-hosting can be considered.
 
 Do not rewrite the initial compiler as loose Python scripts simply because Python development is faster.
 
@@ -1541,7 +1519,7 @@ Do not rewrite the initial compiler as loose Python scripts simply because Pytho
 
 The mandatory command is:
 
-z++ main.z
+hydro main.hydro
 
 This must work.
 
@@ -1566,7 +1544,7 @@ Additional professional CLI operations can be implemented around this core, such
 
 For example:
 
-z++ main.z
+hydro main.hydro
 
 must always remain a first-class workflow.
 
@@ -1576,7 +1554,7 @@ must always remain a first-class workflow.
 
 When the user runs:
 
-z++ main.z
+hydro main.hydro
 
 a production design may:
 
@@ -1589,7 +1567,7 @@ a production design may:
 
 Do not create a fake interpreter solely to make the command appear to work.
 
-Development execution may use cached native compilation or an officially supported VM/backend later, but execution semantics must remain Z++ semantics.
+Development execution may use cached native compilation or an officially supported VM/backend later, but execution semantics must remain Hydrogen semantics.
 
 ---
 
@@ -1599,13 +1577,13 @@ Provide a proper way to produce a distributable program.
 
 The compiler architecture should support conceptually:
 
-Z++ source
+Hydrogen source
      ↓
 compile
      ↓
 native executable
 
-A built executable should not require the original ".z" source at runtime unless explicitly designed that way.
+A built executable should not require the original ".hydro" source at runtime unless explicitly designed that way.
 
 For Windows, native applications should ultimately produce real Windows executables.
 
@@ -1615,7 +1593,7 @@ For supported Unix platforms, produce appropriate native binaries.
 
 51. COMPILATION CACHE
 
-As Z++ grows, recompiling everything for every execution will hurt developer experience.
+As Hydrogen grows, recompiling everything for every execution will hurt developer experience.
 
 Architect a cache around content hashes and compiler-version information.
 
@@ -1634,9 +1612,9 @@ Never use stale cached binaries when relevant compiler inputs changed.
 
 52. DIAGNOSTIC ENGINE
 
-The error system is a major Z++ feature.
+The error system is a major Hydrogen feature.
 
-Z++ is intended to reduce confusion.
+Hydrogen is intended to reduce confusion.
 
 Its diagnostics therefore need to be among the strongest parts of the project.
 
@@ -1655,13 +1633,13 @@ suggested correction when deterministic
 
 Example:
 
-error[Z1001]: expected "." at the end of this statement
- --> main.z:2:31
+error[H1001]: expected "." at the end of this statement
+ --> main.hydro:2:31
   |
 2 | Find inequalities of 2x+1 > 0
   |                               ^ add "." here
   |
-help: normal Z++ statements must end with a full stop
+help: normal Hydrogen statements must end with a full stop
 
 This is the quality level expected.
 
@@ -1669,7 +1647,7 @@ This is the quality level expected.
 
 53. SYNTAX ERRORS
 
-Z++ must detect malformed syntax.
+Hydrogen must detect malformed syntax.
 
 Important syntax-error categories include the already specified punctuation/separation rules:
 
@@ -1694,9 +1672,9 @@ Give compiler diagnostics stable error codes.
 
 For example:
 
-Z1001
-Z1002
-Z1003
+H1001
+H1002
+H1003
 
 Maintain an error-code registry.
 
@@ -1704,7 +1682,7 @@ Do not arbitrarily reuse an error code for unrelated diagnostics.
 
 Documentation should eventually allow users to look up:
 
-Z1001
+H1001
 
 and understand the error in detail.
 
@@ -1712,7 +1690,7 @@ and understand the error in detail.
 
 55. NO COMPILER CRASHES FOR BAD USER CODE
 
-Invalid Z++ source is normal input.
+Invalid Hydrogen source is normal input.
 
 The compiler must not panic because the programmer forgot a period, wrote malformed mathematics, supplied an unknown token, or left a string unfinished.
 
@@ -1732,7 +1710,7 @@ When the compiler itself reaches a supposedly impossible state, report a separat
 
 For example:
 
-Z++ Internal Compiler Error
+Hydrogen Internal Compiler Error
 
 Include enough debugging information in development builds while avoiding confusing ordinary users.
 
@@ -1762,7 +1740,7 @@ package tooling
 
 Native compilation should eventually produce source-level debug information.
 
-A debugger needs to map generated instructions back to ".z" files and source locations.
+A debugger needs to map generated instructions back to ".hydro" files and source locations.
 
 Design source spans and IR metadata with this future requirement in mind.
 
@@ -1781,7 +1759,7 @@ The compiler should eventually support conceptual modes equivalent to:
 debug/development
 release/optimized
 
-Optimization must preserve Z++ language semantics.
+Optimization must preserve Hydrogen language semantics.
 
 Never change observable program behavior simply to improve benchmark results.
 
@@ -1791,7 +1769,7 @@ Never change observable program behavior simply to improve benchmark results.
 
 "Best overall" must be treated as an engineering target, not an unsupported marketing statement.
 
-Z++ should aim for a strong balance of:
+Hydrogen should aim for a strong balance of:
 
 readability
 developer productivity
@@ -1829,9 +1807,9 @@ Math tests must verify exact solutions.
 
 Code-generation tests must verify executable behavior.
 
-CLI tests must invoke the actual "z++" process.
+CLI tests must invoke the actual "hydro" process.
 
-Integration tests must compile real ".z" files.
+Integration tests must compile real ".hydro" files.
 
 Regression tests must be created for every fixed compiler bug.
 
@@ -1857,7 +1835,7 @@ However, keep the diagnostic representation structured internally rather than co
 
 Where mathematical behavior can be verified independently, create oracle-based or property-based tests.
 
-For example, generated linear inequalities can be solved by the Z++ math engine and independently checked by substitution or algebraic invariants.
+For example, generated linear inequalities can be solved by the Hydrogen math engine and independently checked by substitution or algebraic invariants.
 
 Property testing can reveal edge cases that handcrafted examples miss.
 
@@ -1906,7 +1884,7 @@ cache correctness
 
 66. COMPILER SECURITY
 
-Never evaluate Z++ source inside the compiler using host-language "eval()".
+Never evaluate Hydrogen source inside the compiler using host-language "eval()".
 
 Never concatenate source values into shell commands without proper process APIs.
 
@@ -1934,11 +1912,11 @@ For cryptographic algorithms, prefer audited platform/library implementations ra
 
 Although the first demonstration can use:
 
-main.z
+main.hydro
 
-the architecture must not assume a Z++ project always contains one file.
+the architecture must not assume a Hydrogen project always contains one file.
 
-A future project may contain many ".z" files.
+A future project may contain many ".hydro" files.
 
 Compiler sessions therefore need a module/source graph capable of handling:
 
@@ -1967,13 +1945,13 @@ Do not prematurely implement an extremely complicated incremental engine before 
 
 70. LANGUAGE SERVER
 
-Build an official Z++ Language Server using the Language Server Protocol.
+Build an official Hydrogen Language Server using the Language Server Protocol.
 
 The LSP must share compiler frontend code.
 
 Do NOT create one parser for the compiler and a completely different regex parser for the editor.
 
-The same Z++ lexer/parser/semantic engine should power diagnostics.
+The same Hydrogen lexer/parser/semantic engine should power diagnostics.
 
 The language server should evolve toward:
 
@@ -1994,32 +1972,32 @@ Only expose functionality that is actually implemented.
 
 71. VS CODE EXTENSION
 
-Create an official Z++ VS Code extension.
+Create an official Hydrogen VS Code extension.
 
 It must register:
 
-Display name: Z++
-Extension: .z
+Display name: Hydrogen
+Extension: .hydro
 
-When "main.z" opens, VS Code should recognize it as Z++, not Plain Text.
+When "main.hydro" opens, VS Code should recognize it as Hydrogen, not Plain Text.
 
-The extension should provide syntax highlighting based on actual Z++ grammar.
+The extension should provide syntax highlighting based on actual Hydrogen grammar.
 
 Do not simply highlight arbitrary English words.
 
 Initially highlight only accepted keywords/tokens.
 
-The extension must integrate with the Z++ Language Server for real diagnostics.
+The extension must integrate with the Hydrogen Language Server for real diagnostics.
 
 ---
 
-72. RED Z ICON IN VS CODE
+72. RED H ICON IN VS CODE
 
-Bundle the red Z language icon.
+Bundle the red H language icon.
 
 Use VS Code's supported language/file icon contribution mechanisms.
 
-A ".z" source file should visually identify itself as Z++ where VS Code permits.
+A ".hydro" source file should visually identify itself as Hydrogen where VS Code permits.
 
 Do not hijack unrelated file icons.
 
@@ -2027,23 +2005,23 @@ Do not force users to replace their entire icon theme merely to identify one lan
 
 ---
 
-73. RUN Z++ FROM VS CODE
+73. RUN Hydrogen FROM VS CODE
 
 Provide a command equivalent to:
 
-Run Z++ File
+Run Hydrogen File
 
-It should invoke the actual installed/local Z++ toolchain.
+It should invoke the actual installed/local Hydrogen toolchain.
 
 Conceptually:
 
-z++ current-file.z
+hydro current-file.hydro
 
 Do not duplicate compiler functionality in TypeScript inside the extension.
 
 The extension is tooling.
 
-The Z++ executable is the compiler/toolchain.
+The Hydrogen executable is the compiler/toolchain.
 
 ---
 
@@ -2068,17 +2046,17 @@ The terminal compiler and VS Code should agree about the error because they use 
 
 ---
 
-75. WINDOWS ".z" FILE ASSOCIATION
+75. WINDOWS ".hydro" FILE ASSOCIATION
 
 Provide a proper Windows installer.
 
 The installer should:
 
-install z++ executable
+install hydro executable
 install required runtime components
-add Z++ to PATH if selected/appropriate
-register .z as a Z++ source file
-associate the red Z icon
+add Hydrogen to PATH if selected/appropriate
+register .hydro as a Hydrogen source file
+associate the red H icon
 register file type metadata
 support clean uninstall
 
@@ -2086,7 +2064,7 @@ Use proper Windows per-user/system registration mechanisms.
 
 Do not overwrite unrelated file associations recklessly.
 
-Because ".z" has historical use by other tools, installation should handle file association intentionally.
+Because ".hydro" has historical use by other tools, installation should handle file association intentionally.
 
 ---
 
@@ -2094,7 +2072,7 @@ Because ".z" has historical use by other tools, installation should handle file 
 
 For Linux environments, provide appropriate MIME registration and icon assets where supported.
 
-Installation should allow desktop environments to recognize ".z" as Z++ source.
+Installation should allow desktop environments to recognize ".hydro" as Hydrogen source.
 
 Do not assume all Linux distributions use the same packaging mechanism.
 
@@ -2110,7 +2088,7 @@ Again, compiler functionality must not depend on graphical file association.
 
 The command:
 
-z++ main.z
+hydro main.hydro
 
 is the fundamental toolchain behavior.
 
@@ -2120,9 +2098,9 @@ is the fundamental toolchain behavior.
 
 The installer must be reversible.
 
-Uninstallation should remove components installed by Z++ without deleting user projects.
+Uninstallation should remove components installed by Hydrogen without deleting user projects.
 
-Never delete ".z" user source files during uninstall.
+Never delete ".hydro" user source files during uninstall.
 
 Never destroy existing editor configuration unnecessarily.
 
@@ -2134,7 +2112,7 @@ The compiler must expose its version.
 
 For example, a command such as:
 
-z++ --version
+hydro --version
 
 should report an official semantic version once versioning policy is established.
 
@@ -2150,7 +2128,7 @@ A programming language will change.
 
 Do not assume version 1 grammar can be modified incompatibly forever without consequences.
 
-Consider an edition/version mechanism later if Z++ syntax evolves significantly.
+Consider an edition/version mechanism later if Hydrogen syntax evolves significantly.
 
 Do not implement editions prematurely, but document language-version compatibility from the beginning.
 
@@ -2158,7 +2136,7 @@ Do not implement editions prematurely, but document language-version compatibili
 
 81. FORMATTING
 
-A canonical Z++ formatter should eventually exist.
+A canonical Hydrogen formatter should eventually exist.
 
 Because spaces, punctuation, periods, and commas have grammatical meaning, formatting must operate from parsed syntax rather than arbitrary string replacement.
 
@@ -2170,7 +2148,7 @@ Do not implement formatting until the relevant syntax rules are sufficiently sta
 
 82. DOCUMENTATION GENERATION
 
-Because Z++ includes titles such as:
+Because Hydrogen includes titles such as:
 
 # Mathematics
 
@@ -2186,9 +2164,9 @@ This gives the language freedom to evolve their tooling behavior later.
 
 83. REPL
 
-An interactive Z++ REPL may eventually be useful.
+An interactive Hydrogen REPL may eventually be useful.
 
-However, the full-stop rule still belongs to Z++ syntax.
+However, the full-stop rule still belongs to Hydrogen syntax.
 
 Do not make REPL syntax incompatible with file syntax unless explicitly designed.
 
@@ -2235,7 +2213,7 @@ They must not modify semantics.
 
 86. FIRST REQUIRED END-TO-END PROGRAM
 
-The first milestone must execute the established Z++ program:
+The first milestone must execute the established Hydrogen program:
 
 # Inequalities
 Find inequalities of 2x+1 > 0.
@@ -2267,7 +2245,7 @@ Find inequalities of 2x+1 > 0
 
 must fail because the executable line has no terminating full stop.
 
-The failure must originate from Z++ syntax validation.
+The failure must originate from Hydrogen syntax validation.
 
 Do not execute it anyway.
 
@@ -2347,7 +2325,7 @@ Search the repository during CI for accidental hardcoded demonstration output if
 
 93. NO "EVAL()" TEST
 
-The production compiler must not use a host-language generic "eval()" to execute Z++ source or mathematical expressions.
+The production compiler must not use a host-language generic "eval()" to execute Hydrogen source or mathematical expressions.
 
 Add static checks/lint rules where practical.
 
@@ -2517,7 +2495,7 @@ Even if many of these concepts are initially unused because their public syntax 
 
 101. PHASE 7 — IR
 
-Define a Z++ intermediate representation appropriate for backend compilation.
+Define a Hydrogen intermediate representation appropriate for backend compilation.
 
 The initial IR can be small but must be real.
 
@@ -2531,11 +2509,11 @@ Keep frontend semantics separated from target code generation.
 
 Implement a production backend.
 
-Compile the first supported Z++ programs into native executable behavior.
+Compile the first supported Hydrogen programs into native executable behavior.
 
 Ensure:
 
-z++ main.z
+hydro main.hydro
 
 runs through the real compiler path.
 
@@ -2578,19 +2556,19 @@ The language server must depend on compiler libraries.
 
 ---
 
-105. PHASE 11 — INSTALLATION AND RED Z ASSOCIATION
+105. PHASE 11 — INSTALLATION AND RED H ASSOCIATION
 
 Package the actual compiler/runtime.
 
 Install:
 
-z++ CLI
+hydro CLI
 runtime
 standard library core
 LSP
 editor extension when selected
-red Z branding
-.z file association
+red H branding
+.hydro file association
 
 Verify installation on a clean environment.
 
@@ -2598,7 +2576,7 @@ Verify installation on a clean environment.
 
 106. PHASE 12 — LANGUAGE EXPANSION
 
-Only after the foundation works should additional Z++ syntax be introduced.
+Only after the foundation works should additional Hydrogen syntax be introduced.
 
 Major future concepts include:
 
@@ -2641,7 +2619,7 @@ Then implement only the accepted design.
 
 107. DO NOT COPY PYTHON SYNTAX JUST BECAUSE PYTHON IS EASY
 
-Z++ is not:
+Hydrogen is not:
 
 Python with English keywords
 
@@ -2654,17 +2632,17 @@ None
 indentation blocks
 Python-style decorators
 
-unless explicitly selected for Z++.
+unless explicitly selected for Hydrogen.
 
 Likewise, do not blindly copy C++, Rust, JavaScript, or Java.
 
-Study language implementation techniques, but maintain Z++'s own identity.
+Study language implementation techniques, but maintain Hydrogen's own identity.
 
 ---
 
 108. DO NOT COPY C++ BECAUSE THE NAME CONTAINS "++"
 
-The name Z++ does not mean the syntax must imitate C++.
+The name Hydrogen does not mean the syntax must imitate C++.
 
 Do not automatically add:
 
@@ -2675,15 +2653,15 @@ std::
 pointers
 templates
 
-merely because the language is called Z++.
+merely because the language is called Hydrogen.
 
-Only adopted Z++ syntax belongs in the language.
+Only adopted Hydrogen syntax belongs in the language.
 
 ---
 
 109. READABILITY TEST
 
-Every new syntax proposal must be evaluated against Z++'s core design philosophy.
+Every new syntax proposal must be evaluated against Hydrogen's core design philosophy.
 
 Ask:
 
@@ -2699,7 +2677,7 @@ Can it scale to large programs?
 
 Can errors be diagnosed precisely?
 
-Does it compose with existing Z++ grammar?
+Does it compose with existing Hydrogen grammar?
 
 Could two reasonable interpretations exist?
 
@@ -2713,7 +2691,7 @@ The language must remain programmable.
 
 This principle must remain explicit.
 
-Z++ can look English-like without becoming unrestricted English.
+Hydrogen can look English-like without becoming unrestricted English.
 
 For example, if the official grammar says:
 
@@ -2727,7 +2705,7 @@ unless that syntax is separately defined.
 
 A language benefits from predictable rules.
 
-Z++ should make those rules easy to learn rather than eliminate rules entirely.
+Hydrogen should make those rules easy to learn rather than eliminate rules entirely.
 
 ---
 
@@ -2788,7 +2766,7 @@ A serious programming language cannot randomly change syntax between builds.
 
 114. STANDARDIZATION OF BEHAVIOR
 
-Do not let Windows Z++ and Linux Z++ interpret the same language differently without an explicitly documented platform reason.
+Do not let Windows Hydrogen and Linux Hydrogen interpret the same language differently without an explicitly documented platform reason.
 
 Language semantics should remain platform-independent wherever possible.
 
@@ -2863,11 +2841,11 @@ The compiler should work fully without telemetry.
 
 119. NO INTERNET REQUIREMENT FOR COMPILATION
 
-Normal local Z++ compilation must not require internet access.
+Normal local Hydrogen compilation must not require internet access.
 
 Running:
 
-z++ main.z
+hydro main.hydro
 
 should not contact a remote server merely to parse or execute code.
 
@@ -2877,7 +2855,7 @@ Package downloads naturally require networking when the user requests them, but 
 
 120. OFFLINE DEVELOPMENT
 
-Once the compiler/runtime/required dependencies are installed, a developer must be able to create and run local ".z" programs without an account, API key, AI subscription, or cloud service.
+Once the compiler/runtime/required dependencies are installed, a developer must be able to create and run local ".hydro" programs without an account, API key, AI subscription, or cloud service.
 
 This is mandatory.
 
@@ -2896,7 +2874,7 @@ Diagnostics Reference
 Standard Library Reference
 FFI Reference
 Editor Setup
-Building Z++ From Source
+Building Hydrogen From Source
 Contributing Guide
 Release Process
 
@@ -2929,13 +2907,13 @@ must be updated together.
 
 123. SELF-HOSTING AS A LONG-TERM GOAL
 
-The first Z++ compiler does not need to be written in Z++.
+The first Hydrogen compiler does not need to be written in Hydrogen.
 
 That would be impossible before the language is sufficiently mature.
 
 Initially bootstrap the compiler in the selected implementation language.
 
-As Z++ eventually gains:
+As Hydrogen eventually gains:
 
 functions
 data structures
@@ -2945,11 +2923,11 @@ modules
 native interoperability
 compiler-level performance
 
-a future Z++ compiler implementation written in Z++ can be considered.
+a future Hydrogen compiler implementation written in Hydrogen can be considered.
 
 Do not fake self-hosting.
 
-A self-hosted compiler means a compiler written substantially in Z++ that can compile Z++.
+A self-hosted compiler means a compiler written substantially in Hydrogen that can compile Hydrogen.
 
 ---
 
@@ -2970,7 +2948,7 @@ memory usage
 
 Runtime benchmarks should eventually track representative workloads.
 
-Never select only benchmarks where Z++ wins.
+Never select only benchmarks where Hydrogen wins.
 
 Record actual measurements.
 
@@ -3023,9 +3001,9 @@ honestly.
 
 Do not put documentation saying:
 
-Z++ can make APKs
-Z++ can make games
-Z++ can make AI
+Hydrogen can make APKs
+Hydrogen can make games
+Hydrogen can make AI
 
 unless the necessary runtime/toolchain/library path actually exists.
 
@@ -3041,11 +3019,11 @@ Do not implement application creation solely as template substitution.
 
 Templates may eventually exist as developer conveniences, but arbitrary programming must not depend on them.
 
-A GUI created by Z++ must result from general APIs the programmer can combine.
+A GUI created by Hydrogen must result from general APIs the programmer can combine.
 
-A server created in Z++ must result from networking/application libraries.
+A server created in Hydrogen must result from networking/application libraries.
 
-An AI system created with Z++ must result from computation/libraries.
+An AI system created with Hydrogen must result from computation/libraries.
 
 This is fundamental.
 
@@ -3093,7 +3071,7 @@ Avoid abandoned dependencies for critical compiler infrastructure.
 
 If LLVM is selected, document supported LLVM versions.
 
-Ensure installation and release packaging do not require users to manually configure a complicated compiler-development environment merely to run Z++.
+Ensure installation and release packaging do not require users to manually configure a complicated compiler-development environment merely to run Hydrogen.
 
 Development dependencies and end-user dependencies should be separated.
 
@@ -3141,13 +3119,13 @@ Runtime and standard library components that support concurrency must define thr
 
 Do not assume every object is safe to share.
 
-This becomes part of future Z++ semantic/runtime design.
+This becomes part of future Hydrogen semantic/runtime design.
 
 ---
 
 136. DEVELOPMENT EXPERIENCE
 
-Z++'s biggest advantage should not merely be fewer symbols.
+Hydrogen's biggest advantage should not merely be fewer symbols.
 
 The whole development experience should be understandable:
 
@@ -3164,7 +3142,7 @@ The language and tooling should feel like one coherent product.
 
 ---
 
-137. Z++ SHOULD NOT REQUIRE USERS TO UNDERSTAND COMPILER INTERNALS
+137. Hydrogen SHOULD NOT REQUIRE USERS TO UNDERSTAND COMPILER INTERNALS
 
 The internals may be advanced.
 
@@ -3172,13 +3150,13 @@ The user experience should remain simple.
 
 For a normal program:
 
-z++ main.z
+hydro main.hydro
 
 should be enough.
 
 Users should not need to manually invoke LLVM, linker commands, runtime compilers, or internal build tools.
 
-Z++ owns that complexity.
+Hydrogen owns that complexity.
 
 ---
 
@@ -3200,9 +3178,9 @@ Version names are implementation/release decisions, but stability claims must ma
 
 ---
 
-139. DEFINITION OF Z++ 1.0
+139. DEFINITION OF Hydrogen 1.0
 
-Do not declare Z++ 1.0 merely because the inequality example works.
+Do not declare Hydrogen 1.0 merely because the inequality example works.
 
 A stable general-purpose release should require significantly broader accepted language capabilities, stable syntax, multi-file programming, robust types/values, functions, control flow, standard-library fundamentals, native compilation, tooling, documentation, and compatibility commitments.
 
@@ -3210,7 +3188,7 @@ Until then, communicate its actual maturity honestly.
 
 ---
 
-140. BUILD THE FOUNDATION SO Z++ CAN GROW
+140. BUILD THE FOUNDATION SO Hydrogen CAN GROW
 
 The first implementation will not contain every feature Python, C++, Rust, Java, and JavaScript accumulated over decades.
 
@@ -3218,7 +3196,7 @@ That is acceptable.
 
 What is not acceptable is building an architecture that can only ever recognize a few sentences.
 
-The first compiler must be architected so Z++ can grow from:
+The first compiler must be architected so Hydrogen can grow from:
 
 simple mathematical statements
 
@@ -3244,7 +3222,7 @@ without throwing away the compiler and starting over.
 
 Every engineering decision should protect this idea:
 
-«Z++ provides the simplicity of human-readable instructions while preserving the deterministic structure, composability, performance potential, and reliability required from a real programming language.»
+«Hydrogen provides the simplicity of human-readable instructions while preserving the deterministic structure, composability, performance potential, and reliability required from a real programming language.»
 
 Readable does not mean vague.
 
@@ -3262,7 +3240,7 @@ Strict does not mean confusing.
 
 Create a real file:
 
-main.z
+main.hydro
 
 containing:
 
@@ -3271,7 +3249,7 @@ Find inequalities of 2x+1 > 0.
 
 Run:
 
-z++ main.z
+hydro main.hydro
 
 The complete genuine path must execute:
 
@@ -3308,7 +3286,7 @@ That proves the system is beginning to behave like a programming language rather
 
 Create:
 
-main.z
+main.hydro
 
 containing:
 
@@ -3317,7 +3295,7 @@ Find inequalities of 2x+1 > 0
 
 Run:
 
-z++ main.z
+hydro main.hydro
 
 Compilation must fail.
 
@@ -3347,13 +3325,13 @@ Normal executable lines must still require ".".
 
 After official installation on Windows, verify that:
 
-main.z
+main.hydro
 
-is recognized as a Z++ source file and displays the red Z logo according to the registered association.
+is recognized as a Hydrogen source file and displays the red H logo according to the registered association.
 
-Opening it in VS Code with the Z++ extension installed must identify the language as:
+Opening it in VS Code with the Hydrogen extension installed must identify the language as:
 
-Z++
+Hydrogen
 
 and not:
 
@@ -3369,7 +3347,7 @@ Find inequalities of 2x+1 > 0
 
 in VS Code.
 
-The Z++ LSP must report the same missing-period diagnostic generated by the compiler frontend.
+The Hydrogen LSP must report the same missing-period diagnostic generated by the compiler frontend.
 
 There must not be separate inconsistent parsing logic inside the extension.
 
@@ -3379,7 +3357,7 @@ There must not be separate inconsistent parsing logic inside the extension.
 
 From a clean terminal installation:
 
-z++ main.z
+hydro main.hydro
 
 must work without:
 
@@ -3393,7 +3371,7 @@ database server
 
 being invoked by the user.
 
-Implementation dependencies may exist internally or be bundled appropriately, but Z++ must provide a coherent standalone developer experience.
+Implementation dependencies may exist internally or be bundled appropriately, but Hydrogen must provide a coherent standalone developer experience.
 
 ---
 
@@ -3432,7 +3410,7 @@ Experimental Syntax
 Proposed Syntax
 Unimplemented Concepts
 
-This prevents coding agents from gradually turning random experiments into official Z++ grammar.
+This prevents coding agents from gradually turning random experiments into official Hydrogen grammar.
 
 ---
 
@@ -3442,7 +3420,7 @@ Every future coding agent working on this repository must read the accepted lang
 
 The following must be treated as a repository rule:
 
-«Never add user-facing Z++ grammar merely to make an example easier to implement. Update the language specification only when the language owner has approved the syntax.»
+«Never add user-facing Hydrogen grammar merely to make an example easier to implement. Update the language specification only when the language owner has approved the syntax.»
 
 Put this rule in the contributor/agent instructions.
 
@@ -3483,7 +3461,7 @@ Maintain clean responsibility boundaries.
 
 The long-term architecture should approach:
 
-                         Z++ SOURCE (.z)
+                         Hydrogen SOURCE (.hydro)
                                 │
                                 ▼
                     ┌─────────────────────┐
@@ -3522,7 +3500,7 @@ The long-term architecture should approach:
                                │
                                ▼
                     ┌─────────────────────┐
-                    │      Z++ IR/MIR     │
+                    │      Hydrogen IR/MIR     │
                     └──────────┬──────────┘
                                │
                   ┌────────────┴────────────┐
@@ -3548,7 +3526,7 @@ The long-term architecture should approach:
                    │
              ┌─────┴──────┐
              ▼            ▼
-        Z++ RUNTIME     OS / FFI
+        Hydrogen RUNTIME     OS / FFI
 
 Meanwhile tooling shares the compiler frontend:
 
@@ -3556,13 +3534,13 @@ Meanwhile tooling shares the compiler frontend:
                          /              \
                         /                \
                        ▼                  ▼
-                  Z++ CLI              Z++ LSP
+                  Hydrogen CLI              Hydrogen LSP
                                            │
                                            ▼
                                      VS CODE
                                            │
                                            ▼
-                                      RED Z FILE
+                                      RED H FILE
                                         IDENTITY
 
 This is the target mindset.
@@ -3579,7 +3557,7 @@ Do not use a database of commands.
 
 Do not hardcode the inequality example.
 
-Do not use "eval()" as the Z++ execution engine.
+Do not use "eval()" as the Hydrogen execution engine.
 
 Do not secretly execute generated Python.
 
@@ -3589,13 +3567,13 @@ Do not remove the mandatory normal-line "." rule.
 
 Do not make title periods mandatory.
 
-Do not change ".z".
+Do not change ".hydro".
 
-Do not change the public "z++" command.
+Do not change the public "hydro" command.
 
-Do not change the language name Z++.
+Do not change the language name Hydrogen.
 
-Do not change the red Z language identity.
+Do not change the red H language identity.
 
 Do not invent major user-facing syntax without approval.
 
@@ -3631,7 +3609,7 @@ Implement features incrementally.
 
 Run tests after each significant compiler layer.
 
-Run real ".z" files through the actual toolchain.
+Run real ".hydro" files through the actual toolchain.
 
 When something fails, inspect the real failure and fix the underlying implementation.
 
@@ -3681,7 +3659,7 @@ Do not hide incomplete parts.
 
 Next engineering milestone
 
-Continue according to the compiler roadmap without inventing unapproved Z++ syntax.
+Continue according to the compiler roadmap without inventing unapproved Hydrogen syntax.
 
 ---
 
@@ -3693,15 +3671,15 @@ Find inequalities of 2x+1 > 0.
 
 The objective is to use that first accepted syntax to establish the foundation of a genuine programming language ecosystem.
 
-Z++ should eventually allow programmers to express arbitrary computation through formally defined, readable language constructs.
+Hydrogen should eventually allow programmers to express arbitrary computation through formally defined, readable language constructs.
 
-The programmer should be able to create software that the Z++ compiler developers never imagined.
+The programmer should be able to create software that the Hydrogen compiler developers never imagined.
 
 That is what separates a real programming language from a database of commands.
 
 The final vision is:
 
-Human-readable Z++ source
+Human-readable Hydrogen source
           +
 strict deterministic grammar
           +
@@ -3721,7 +3699,7 @@ professional editor tooling
           +
 cross-platform toolchain
           =
-Z++
+Hydrogen
 
 Build it as real compiler infrastructure from the beginning.
 

@@ -45,8 +45,8 @@ impl Drop for Worker {
     }
 }
 fn configuration() -> Result<postgres::Config, String> {
-    let settings = std::env::var("ZPP_SWIFT_POSTGRES")
-        .map_err(|_| "set ZPP_SWIFT_POSTGRES to a local connection configuration")?;
+    let settings = std::env::var("HYDRO_SWIFT_POSTGRES")
+        .map_err(|_| "set HYDRO_SWIFT_POSTGRES to a local connection configuration")?;
     let mut config = settings
         .parse::<postgres::Config>()
         .map_err(|_| "invalid PostgreSQL configuration")?;
@@ -176,11 +176,11 @@ impl Database {
         };
         let (prototype, relation) = if let Some(layout) = layout {
             let table = layout.sql.table.ok_or("missing table")?;
-            if table.name != format!("zpp_{name}")
+            if table.name != format!("hydro_{name}")
                 || table.name.len() > 63
                 || table.references.values().any(|target| target.len() > 59)
             {
-                return Err("PostgreSQL table name must match the collection and fit 63 bytes including zpp_".into());
+                return Err("PostgreSQL table name must match the collection and fit 63 bytes including hydro_".into());
             }
             (layout.prototype, Some(Arc::new(table)))
         } else {
@@ -419,7 +419,9 @@ fn definition(
             {
                 return Err("open the referenced PostgreSQL table first".into());
             }
-            def.push_str(&format!(" REFERENCES zpp_{target}(id) ON DELETE RESTRICT"));
+            def.push_str(&format!(
+                " REFERENCES hydro_{target}(id) ON DELETE RESTRICT"
+            ));
         }
         definitions.push(def);
     }
@@ -641,7 +643,7 @@ fn check_table(tx: &mut postgres::Transaction<'_>, table: &query::Table) -> Resu
             .get(&field)
             .ok_or("unexpected PostgreSQL reference")?;
         if kind != "f"
-            || key.get::<_, Option<String>>(2).as_deref() != Some(&format!("zpp_{target}"))
+            || key.get::<_, Option<String>>(2).as_deref() != Some(&format!("hydro_{target}"))
             || key.get::<_, Option<String>>(3).as_deref() != Some("id")
             || key.get::<_, String>(4) != "r"
         {

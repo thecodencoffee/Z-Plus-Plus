@@ -1,6 +1,6 @@
 //! Discover module aliases from the shared parser, including unsaved buffers.
 use super::*;
-use zpp::{
+use hydro::{
     lexer::{Kind, lex},
     parser::parse,
     swift::{FUNCTIONS, RECORDS},
@@ -10,7 +10,7 @@ pub(super) fn answer(method: &str, params: &Value, text: &str) -> Value {
     if text.len() > MAX_SOURCE_BYTES {
         return Value::Null;
     }
-    let source = SourceFile::new(0, "buffer.z", text.into());
+    let source = SourceFile::new(0, "buffer.hydro", text.into());
     let (tokens, _) = lex(&source);
     let (program, _) = parse(&source, &tokens);
     let mut entries = vec![];
@@ -103,8 +103,7 @@ pub(super) fn answer(method: &str, params: &Value, text: &str) -> Value {
 #[test]
 fn imported_metadata_and_local_definition() {
     let src = "Use \"std:SwiftAPI\" as api.\nFunction home using request.\nReturn nothing.\nEnd function.\nLet r be call route from api with \"GET\", \"/\", home.";
-    let mut params =
-        json!({"position":{"line":4,"character":16},"textDocument":{"uri":"file:///example.z"}});
+    let mut params = json!({"position":{"line":4,"character":16},"textDocument":{"uri":"file:///example.hydro"}});
     assert!(
         answer("textDocument/hover", &params, src)["contents"]["value"]
             .as_str()

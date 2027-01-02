@@ -10,11 +10,11 @@ pub(super) fn emit(text: &mut String, id: usize, function: &Function) {
         .collect::<Vec<_>>()
         .join(", ");
     let count = function.slots + function.registers;
-    writeln!(text,"define ptr @function{id}({params}) {{\nentry:\n  %frame = call ptr @z_future_new_v1(ptr @poll{id}, ptr @destroy{id}, i64 {count})").unwrap();
+    writeln!(text,"define ptr @function{id}({params}) {{\nentry:\n  %frame = call ptr @hydro_future_new_v1(ptr @poll{id}, ptr @destroy{id}, i64 {count})").unwrap();
     for p in 0..function.parameters {
-        writeln!(text,"  %arg{p} = call ptr @z_retain(ptr %p{p})\n  call void @z_future_set_v1(ptr %frame, i64 {p}, ptr %arg{p})").unwrap();
+        writeln!(text,"  %arg{p} = call ptr @hydro_retain(ptr %p{p})\n  call void @hydro_future_set_v1(ptr %frame, i64 {p}, ptr %arg{p})").unwrap();
     }
-    writeln!(text,"  ret ptr %frame\n}}\ndefine internal void @destroy{id}(ptr %frame) {{\n  call void @z_future_free_v1(ptr %frame)\n  ret void\n}}").unwrap();
+    writeln!(text,"  ret ptr %frame\n}}\ndefine internal void @destroy{id}(ptr %frame) {{\n  call void @hydro_future_free_v1(ptr %frame)\n  ret void\n}}").unwrap();
     for block in &function.blocks {
         if let Terminator::Suspend { resume, live, .. } = &block.terminator
             && !live.is_empty()
@@ -32,7 +32,7 @@ pub(super) fn emit(text: &mut String, id: usize, function: &Function) {
             .unwrap();
         }
     }
-    writeln!(text,"define internal i32 @poll{id}(ptr %frame, ptr %ctx, ptr %out) {{\nentry:\n  call void @z_enter(i32 {})\n  %value = alloca ptr, align 8",function.line).unwrap();
+    writeln!(text,"define internal i32 @poll{id}(ptr %frame, ptr %ctx, ptr %out) {{\nentry:\n  call void @hydro_enter(i32 {})\n  %value = alloca ptr, align 8",function.line).unwrap();
     for instruction in function.blocks.iter().flat_map(|block| &block.instructions) {
         if let Instruction::Call(r, Callee::Builtin(_), args, _) | Instruction::List(r, args, _) =
             instruction
@@ -41,13 +41,15 @@ pub(super) fn emit(text: &mut String, id: usize, function: &Function) {
             writeln!(text, "  %args{r} = alloca [{} x ptr], align 8", args.len()).unwrap();
         }
     }
-    text.push_str("  %pc = call i64 @z_future_pc_v1(ptr %frame)\n  switch i64 %pc, label %invalid [\n    i64 0, label %b0\n");
+    text.push_str("  %pc = call i64 @hydro_future_pc_v1(ptr %frame)\n  switch i64 %pc, label %invalid [\n    i64 0, label %b0\n");
     for block in &function.blocks {
         if let Terminator::Suspend { resume, .. } = block.terminator {
             writeln!(text, "    i64 {resume}, label %poll{resume}").unwrap();
         }
     }
-    text.push_str("  ]\ninvalid:\n  unreachable\npending:\n  call void @z_leave()\n  ret i32 0\n");
+    text.push_str(
+        "  ]\ninvalid:\n  unreachable\npending:\n  call void @hydro_leave()\n  ret i32 0\n",
+    );
     let mut emitter = Emitter {
         text,
         id,
@@ -78,7 +80,7 @@ fn operand(text: &mut String, serial: &mut usize, slot: usize, operation: &str) 
     *serial += 1;
     writeln!(
         text,
-        "  {name} = call ptr @z_future_{operation}_v1(ptr %frame, i64 {slot})"
+        "  {name} = call ptr @hydro_future_{operation}_v1(ptr %frame, i64 {slot})"
     )
     .unwrap();
     name
@@ -92,7 +94,7 @@ impl Emitter<'_> {
     fn set(&mut self, slot: usize, value: &str) {
         writeln!(
             self.text,
-            "  call void @z_future_set_v1(ptr %frame, i64 {slot}, ptr {value})"
+            "  call void @hydro_future_set_v1(ptr %frame, i64 {slot}, ptr {value})"
         )
         .unwrap();
     }
@@ -114,12 +116,12 @@ impl Emitter<'_> {
             }
             Instruction::Load(r, slot) => {
                 let value = operand(self.text, &mut self.serial, *slot, "borrow");
-                writeln!(self.text, "  %r{r} = call ptr @z_retain(ptr {value})").unwrap();
+                writeln!(self.text, "  %r{r} = call ptr @hydro_retain(ptr {value})").unwrap();
                 *r
             }
             Instruction::Next(r, iterator, item, line) => {
                 let iter = operand(self.text, &mut self.serial, *iterator, "borrow");
-                writeln!(self.text,"  store ptr null, ptr %value\n  %ready{r} = call i32 @z_next(ptr {iter}, ptr %value, i32 {line})\n  %item{r} = load ptr, ptr %value\n  %r{r} = call ptr @z_bool(i32 %ready{r})").unwrap();
+                writeln!(self.text,"  store ptr null, ptr %value\n  %ready{r} = call i32 @hydro_next(ptr {iter}, ptr %value, i32 {line})\n  %item{r} = load ptr, ptr %value\n  %r{r} = call ptr @hydro_bool(i32 %ready{r})").unwrap();
                 self.set(*item, &format!("%item{r}"));
                 *r
             }
@@ -155,13 +157,13 @@ impl Emitter<'_> {
             Terminator::Jump(target) => writeln!(self.text, "  br label %b{target}").unwrap(),
             Terminator::Branch(r, yes, no, line) => {
                 let value = self.take(*r);
-                writeln!(self.text,"  %condition{index} = call i32 @z_truth(ptr {value}, i32 {line})\n  call void @z_drop(ptr {value})\n  %test{index} = icmp ne i32 %condition{index}, 0\n  br i1 %test{index}, label %b{yes}, label %b{no}").unwrap();
+                writeln!(self.text,"  %condition{index} = call i32 @hydro_truth(ptr {value}, i32 {line})\n  call void @hydro_drop(ptr {value})\n  %test{index} = icmp ne i32 %condition{index}, 0\n  br i1 %test{index}, label %b{yes}, label %b{no}").unwrap();
             }
             Terminator::Return(r) => {
                 let value = self.take(*r);
                 writeln!(
                     self.text,
-                    "  store ptr {value}, ptr %out\n  call void @z_leave()\n  ret i32 1"
+                    "  store ptr {value}, ptr %out\n  call void @hydro_leave()\n  ret i32 1"
                 )
                 .unwrap();
             }
@@ -175,7 +177,7 @@ impl Emitter<'_> {
                 let values = args.iter().map(|r| self.take(*r)).collect::<Vec<_>>();
                 let callee = match callee {
                     AsyncCallee::User(id) => format!("function{id}"),
-                    AsyncCallee::ReadChunk => "z_swift_read_async_v1".into(),
+                    AsyncCallee::ReadChunk => "hydro_swift_read_async_v1".into(),
                 };
                 let parameters = values
                     .iter()
@@ -188,14 +190,14 @@ impl Emitter<'_> {
                 )
                 .unwrap();
                 for value in values.into_iter().rev() {
-                    writeln!(self.text, "  call void @z_drop(ptr {value})").unwrap();
+                    writeln!(self.text, "  call void @hydro_drop(ptr {value})").unwrap();
                 }
                 let live_ptr = if live.is_empty() {
                     "null".into()
                 } else {
                     format!("@live{}_{resume}", self.id)
                 };
-                writeln!(self.text,"  call void @z_future_suspend_v1(ptr %frame, ptr %child{resume}, i64 {resume}, ptr {live_ptr}, i64 {}, i64 {})\n  br label %poll{resume}\npoll{resume}:\n  %status{resume} = call i32 @z_future_child_v1(ptr %frame, ptr %ctx, ptr %value)\n  %childready{resume} = icmp eq i32 %status{resume}, 1\n  br i1 %childready{resume}, label %resume{resume}, label %pending\nresume{resume}:\n  %result{resume} = load ptr, ptr %value",live.len(),self.slots).unwrap();
+                writeln!(self.text,"  call void @hydro_future_suspend_v1(ptr %frame, ptr %child{resume}, i64 {resume}, ptr {live_ptr}, i64 {}, i64 {})\n  br label %poll{resume}\npoll{resume}:\n  %status{resume} = call i32 @hydro_future_child_v1(ptr %frame, ptr %ctx, ptr %value)\n  %childready{resume} = icmp eq i32 %status{resume}, 1\n  br i1 %childready{resume}, label %resume{resume}, label %pending\nresume{resume}:\n  %result{resume} = load ptr, ptr %value",live.len(),self.slots).unwrap();
                 self.set(self.slots + result, &format!("%result{resume}"));
                 writeln!(self.text, "  br label %b{resume}").unwrap();
             }

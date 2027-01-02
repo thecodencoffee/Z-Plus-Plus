@@ -36,23 +36,23 @@ See the [guide](SWIFTAPI.md) and [architecture](SWIFTAPI_ARCHITECTURE.md).
 
 Use stable Rust with rustfmt, Clippy and llvm-tools-preview, cc, curl,
 uvx, Node with Playwright resolvable and Chromium. These are verification
-tools. Built Z++ applications require their matching native runtime.
+tools. Built Hydrogen applications require their matching native runtime.
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-export ZPP_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
+export HYDRO_LLC="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llc"
 CHROMIUM=/usr/bin/chromium bash scripts/swiftapi-verify.sh
 # Optional, with initdb, pg_ctl and psql on PATH as an unprivileged user
 bash scripts/swiftapi-postgres.sh
-cargo build --workspace --features zpp-runtime/sqlite --release --locked
-ZPP_SWIFT_BENCH=1 cargo test --locked --release --test swiftapi_native -- --ignored --nocapture --test-threads=1
+cargo build --workspace --features hydro-runtime/sqlite --release --locked
+HYDRO_SWIFT_BENCH=1 cargo test --locked --release --test swiftapi_native -- --ignored --nocapture --test-threads=1
 ```
 
 The [verification script](../scripts/swiftapi-verify.sh) runs the all-feature
 suite, native tests, CLI workflow, schema validator and browser tests.
-Set ZPP_EVIDENCE to an existing absolute directory to capture new screenshots.
+Set HYDRO_EVIDENCE to an existing absolute directory to capture new screenshots.
 The [dev test](../scripts/swiftapi-cli.sh) verifies the last valid application
 survives failed compilation, successful edits restart it, and stopping the
 supervisor releases its port.
@@ -61,7 +61,7 @@ On Windows, use an x64 MSVC developer shell and stable Rust with Clang and
 LLD on PATH. Run the existing [Windows gate](../scripts/acceptance.ps1).
 
 ```powershell
-$env:ZPP_CLANG = (Get-Command clang.exe).Source
+$env:HYDRO_CLANG = (Get-Command clang.exe).Source
 ./scripts/acceptance.ps1
 ```
 
@@ -95,8 +95,8 @@ estimate used no rubric and is not directly comparable.
 | 13 Middleware | 4 | logging, IDs, timing and limits · gzip and CORS · ordered callback layers · producer completion and disconnect hooks | |
 | 14 Documentation | 4 | OpenAPI generation · interactive explorer · alternate reference · external schema validation | |
 | 15 Database | 3 | parameterized SQLite CRUD and paging · transactions and document migrations · PostgreSQL JSONB collections | broader ORM queries and migrations beyond additive nullable columns |
-| 16 Frontend | 3 | Z++ page definitions · automatic browser assets · interactive pages | complete application widget catalog |
-| 17 Components | 3 | structured records · nesting · reusable Z++ component functions | general lifecycle and property validation |
+| 16 Frontend | 3 | Hydrogen page definitions · automatic browser assets · interactive pages | complete application widget catalog |
+| 17 Components | 3 | structured records · nesting · reusable Hydrogen component functions | general lifecycle and property validation |
 | 18 Design | 3 | theme controls · shared styles and button variants · keyboard and reduced-motion support | comprehensive design customization and accessibility audit |
 | 19 Layout | 3 | nested rows and columns · responsive column counts and gaps · local custom stylesheets | complete sizing and positioning grammar |
 | 20 State | 3 | scoped integer expression graphs · tab session persistence · shared database refresh | non-integer derived data and richer expressions |
@@ -113,7 +113,7 @@ estimate used no rubric and is not directly comparable.
 ## Limits and benchmark interpretation
 
 The server binds to loopback. It has no application authentication or TLS
-termination. ABI 2 errors such as missing fields can exit the whole program.
+termination. ABI 4 errors such as missing fields can exit the whole program.
 Callbacks cannot be forcibly interrupted safely. The network deadline does
 not bound a nonterminating native handler. Document migrations operate one version at a time. SQLite named tables
 share a file and enforce foreign keys. Their schema must match on reopen.
@@ -161,6 +161,10 @@ derived DOM output. It excludes paint and network time. Median batch mean was
 14 µs per update across 100 batches of 100 changes, after ten warmup batches.
 
 ```sh
-target/release/zpp-driver build examples/swiftapi/estimate.z -o /tmp/estimate
-CHROMIUM=/usr/bin/chromium ZPP_SWIFT_BENCH=1 node scripts/swiftui-browser.cjs /tmp/estimate estimate
+target/release/hydro build examples/swiftapi/estimate.hydro -o /tmp/estimate
+CHROMIUM=/usr/bin/chromium HYDRO_SWIFT_BENCH=1 node scripts/swiftui-browser.cjs /tmp/estimate estimate
 ```
+
+---
+
+[Hydrogen language guide](../spec/accepted/language.md) · [SwiftAPI guide](SWIFTAPI.md)

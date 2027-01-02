@@ -1,13 +1,13 @@
 //! Minimal LSP 3.17 transport: incremental document synchronization and shared frontend diagnostics.
 mod swift;
 mod symbols;
+use hydro::source::{MAX_SOURCE_BYTES, SourceFile};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
 };
-use zpp::source::{MAX_SOURCE_BYTES, SourceFile};
 
 fn send(out: &mut impl Write, value: Value) -> io::Result<()> {
     let bytes = serde_json::to_vec(&value)?;
@@ -158,8 +158,10 @@ fn diagnostics(
         if checked.contains_key(&path) {
             continue;
         }
-        let project =
-            zpp::project::compile_with_overlays(SourceFile::new(0, &path, text.clone()), &overlays);
+        let project = hydro::project::compile_with_overlays(
+            SourceFile::new(0, &path, text.clone()),
+            &overlays,
+        );
         let Err(errors) = project.compilation else {
             checked.insert(path, project.sources.into_iter().map(|s| s.path).collect());
             continue;
@@ -225,7 +227,7 @@ fn run() -> io::Result<u8> {
                 index.initialize(params);
                 send(
                     &mut out,
-                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"renameProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Z++","version":env!("CARGO_PKG_VERSION")}}}),
+                    json!({"jsonrpc":"2.0","id":id,"result":{"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","completionProvider":{},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"renameProvider":true,"signatureHelpProvider":{"triggerCharacters":[","]}},"serverInfo":{"name":"Hydrogen","version":env!("CARGO_PKG_VERSION")}}}),
                 )?;
             }
             "textDocument/completion"
@@ -324,7 +326,7 @@ fn main() {
     match run() {
         Ok(code) => std::process::exit(code.into()),
         Err(e) => {
-            eprintln!("Z++ language server: {e}");
+            eprintln!("Hydrogen language server: {e}");
             std::process::exit(2);
         }
     }
@@ -335,13 +337,13 @@ mod tests {
     #[test]
     fn unsaved_imports_and_uri_roundtrip() {
         let dir = tempfile::tempdir().unwrap();
-        let dependency = dir.path().join("helper with spaces.z");
+        let dependency = dir.path().join("helper with spaces.hydro");
         std::fs::write(
             &dependency,
             "Export transform.\nFunction transform using n.\nReturn n.\nEnd function.",
         )
         .unwrap();
-        let root = dir.path().join("root.z");
+        let root = dir.path().join("root.hydro");
         std::fs::write(&root, "").unwrap();
         let root_uri = file_uri(&root);
         let dependency_uri = file_uri(&dependency);
@@ -353,14 +355,15 @@ mod tests {
             root_uri.clone(),
             (
                 1,
-                "Use \"helper with spaces.z\" as h.\nPrint call transform from h with 7.".into(),
+                "Use \"helper with spaces.hydro\" as h.\nPrint call transform from h with 7."
+                    .into(),
             ),
         )]);
         let mut published = HashSet::new();
         let mut checked = Checked::new();
         let mut out = Vec::new();
         diagnostics(&mut out, &docs, &mut published, &mut checked).unwrap();
-        assert!(!String::from_utf8(out).unwrap().contains("Z2001"));
+        assert!(!String::from_utf8(out).unwrap().contains("H2001"));
         checked.retain(|_, sources| !sources.contains(&dependency));
         docs.insert(
             dependency_uri.clone(),
@@ -373,7 +376,7 @@ mod tests {
         let mut out = Vec::new();
         diagnostics(&mut out, &docs, &mut published, &mut checked).unwrap();
         let output = String::from_utf8(out).unwrap();
-        assert!(output.contains("Z2001"));
+        assert!(output.contains("H2001"));
         assert!(output.contains(&dependency_uri));
     }
 }

@@ -47,13 +47,17 @@ impl SourceFile {
             end,
         }
     }
+    pub(crate) fn line_index(&self, offset: usize) -> usize {
+        self.lines.partition_point(|x| *x <= offset) - 1
+    }
     pub fn position(&self, offset: usize) -> (usize, usize) {
         let offset = offset.min(self.text.len());
-        let line = self.lines.partition_point(|x| *x <= offset) - 1;
+        let line = self.line_index(offset);
         (line, self.text[self.lines[line]..offset].chars().count())
     }
     pub fn utf16_position(&self, offset: usize) -> (usize, usize) {
-        let (line, _) = self.position(offset);
+        let offset = offset.min(self.text.len());
+        let line = self.line_index(offset);
         (
             line,
             self.text[self.lines[line]..offset].encode_utf16().count(),

@@ -50,7 +50,7 @@ impl Styles {
                 )
                 .ok()?
             }
-            write!(self.css, ".z{id}{{{rule}}}").ok()?;
+            write!(self.css, ".hydro{id}{{{rule}}}").ok()?;
             if i > 0 {
                 self.css.push('}')
             }

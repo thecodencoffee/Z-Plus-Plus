@@ -1,8 +1,8 @@
-param([string]$Output=(Join-Path (Split-Path $PSScriptRoot -Parent) 'dist\Z++-0.2-source-review.zip'))
+param([string]$Output=(Join-Path (Split-Path $PSScriptRoot -Parent) 'dist\Hydrogen-0.2-source-review.zip'))
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if (Test-Path -LiteralPath $Output) {throw 'Choose a fresh archive output path'}
-$paths=@('.cargo','.github','compiler','runtime','cli','lsp','tests','scripts','spec','docs','examples','editor/vscode','branding','installer','benchmarks','Cargo.toml','Cargo.lock','main.z','README.md','AGENTS.md','LICENSE','.gitignore')
+$paths=@('.cargo','.github','compiler','runtime','cli','lsp','tests','scripts','spec','docs','examples','editor/vscode','branding','installer','benchmarks','Cargo.toml','Cargo.lock','main.hydro','README.md','AGENTS.md','LICENSE','.gitignore')
 Push-Location $root
 try {
     $files=rg --files --hidden -g '!node_modules' -g '!*.vsix' -g '!*.exe' -g '!*.pdb' -g '!*.dll' -g '!*.lib' @paths

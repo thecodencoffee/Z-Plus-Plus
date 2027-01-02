@@ -1,6 +1,6 @@
-# Native asynchronous functions in Z++ · proposal for owner review
+# Native asynchronous functions in Hydrogen · approved proposal
 
-Approved by the language owner on 2026-12-27. Existing ABI 2 imports remain supported.
+Approved by the language owner on 2026-12-27. Existing ABI 4 imports remain supported.
 
 ## Syntax and checking
 
@@ -26,11 +26,11 @@ including calls to a function named await, keep their meaning.
 
 An async function returns an ordinary value or nothing on fallthrough.
 The internal call result is a single-owner future of that value. Await
-consumes it once and yields the payload. An async return of a Z++ result
+consumes it once and yields the payload. An async return of a Hydrogen result
 preserves its success or failure variant. Await performs no implicit unwrap,
 exception conversion or retry. Existing If, succeeded, unwrap and Return
 remain the recovery and propagation mechanism. Runtime type errors retain
-ABI 2 fatal behavior until separately approved. A cancellable operation
+ABI 4 fatal behavior until separately approved. A cancellable operation
 that reports an ordinary operational error returns a result with an error
 code. Cancellation of the enclosing task ends its execution without running
 additional user statements.
@@ -94,3 +94,7 @@ Exercise cancellation before first poll, during registration, after wake,
 during dependency initialization, during stream delivery and during shutdown.
 Verify exactly-once cleanup and bounded queues under load. Compare synchronous
 baseline results and ABI exports on Linux and Windows before acceptance.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Accepted Hydrogen syntax](../accepted/language.md)

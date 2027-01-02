@@ -1,5 +1,5 @@
 //! Versioned synchronous stream ABI. One bounded channel slot joins the async
-//! body pump to a blocking Z++ callback. Values own opaque handles, never a
+//! body pump to a blocking Hydrogen callback. Values own opaque handles, never a
 //! Rust HTTP body layout. Dropping the handle aborts its producer.
 use super::*;
 use axum::body::{Body, Bytes};
@@ -336,9 +336,9 @@ fn binary_result(result: Result<Option<Bytes>, &'static str>) -> *const Value {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn z_swift_read_async_v1(input: *const Value) -> *mut future::Frame {
-    let frame = future::z_future_new_v1(poll_read, future::z_future_free_v1, 1);
-    unsafe { future::z_future_set_v1(frame, 0, z_retain(input)) };
+unsafe extern "C" fn hydro_swift_read_async_v1(input: *const Value) -> *mut future::Frame {
+    let frame = future::hydro_future_new_v1(poll_read, future::hydro_future_free_v1, 1);
+    unsafe { future::hydro_future_set_v1(frame, 0, hydro_retain(input)) };
     frame
 }
 
@@ -347,7 +347,7 @@ unsafe extern "C" fn poll_read(
     cx: *mut std::task::Context<'_>,
     out: *mut *const Value,
 ) -> i32 {
-    let input = value(unsafe { future::z_future_borrow_v1(frame, 0) });
+    let input = value(unsafe { future::hydro_future_borrow_v1(frame, 0) });
     let result = match &input.data {
         Data::Incoming(stream) => match stream.receiver.try_lock() {
             Ok(mut reader) if !matches!(reader.mode, Some(Mode::Text(_))) => {
@@ -375,9 +375,9 @@ fn failure(message: &str) -> *const Value {
 }
 
 // Inputs are borrowed runtime values. The returned Value is owned by the
-// compiled caller and released by normal Z++ IR drops. No panic crosses C.
+// compiled caller and released by normal Hydrogen IR drops. No panic crosses C.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn z_swift_input_v1(
+unsafe extern "C" fn hydro_swift_input_v1(
     op: u32,
     a: *const Value,
     b: *const Value,
@@ -424,7 +424,7 @@ unsafe extern "C" fn z_swift_input_v1(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn z_swift_input_v2(
+unsafe extern "C" fn hydro_swift_input_v2(
     op: u32,
     a: *const Value,
     _b: *const Value,

@@ -5,7 +5,7 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 async function test() {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-  const server = spawn(process.argv[2], [], {env:{...process.env, ZPP_SWIFT_PORT:"0"}});
+  const server = spawn(process.argv[2], [], {env:{...process.env, HYDRO_SWIFT_PORT:"0"}});
   const exited = once(server, "exit");
   try {
     const lines = require("node:readline").createInterface({ input:server.stderr });
@@ -173,7 +173,7 @@ async function test() {
       await page.goto(origin);
       const amounts = () => page.locator('[data-read]').allTextContents();
       assert.deepEqual(await amounts(),["30","30","30","30"]);
-      if (process.env.ZPP_SWIFT_BENCH) {
+      if (process.env.HYDRO_SWIFT_BENCH) {
         const timings = await page.evaluate(() => {
           const field = document.querySelector('[data-edit=units]');
           const output = document.querySelector('[data-read=total]');
@@ -209,7 +209,7 @@ async function test() {
       await qty.fill("2");
       await qty.press("Enter");
       await page.locator('[data-read=total]').filter({hasText:"26"}).waitFor();
-      if (process.env.ZPP_EVIDENCE) await page.screenshot({path:process.env.ZPP_EVIDENCE+"/estimate.png",fullPage:true});
+      if (process.env.HYDRO_EVIDENCE) await page.screenshot({path:process.env.HYDRO_EVIDENCE+"/estimate.png",fullPage:true});
       await page.close();
       return;
     }
@@ -217,7 +217,7 @@ async function test() {
       const page = await browser.newPage({viewport:{width:375,height:800}});
       page.setDefaultTimeout(4000);
       await page.goto(origin);
-      assert.equal(await page.locator(".z0").evaluate(el => getComputedStyle(el).padding),"16px");
+      assert.equal(await page.locator(".hydro0").evaluate(el => getComputedStyle(el).padding),"16px");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.getByLabel("Email").fill("demo@example.org");
       await page.getByLabel("Feedback").check();
@@ -233,8 +233,8 @@ async function test() {
       await page.getByRole("status").filter({hasText:"Message validated."}).waitFor();
       assert.equal(await msg.inputValue(),"");
       await page.setViewportSize({width:1280,height:800});
-      assert.equal(await page.locator(".z0").evaluate(el => getComputedStyle(el).padding),"0px");
-      if (process.env.ZPP_EVIDENCE) await page.screenshot({path:process.env.ZPP_EVIDENCE+"/contact.png",fullPage:true});
+      assert.equal(await page.locator(".hydro0").evaluate(el => getComputedStyle(el).padding),"0px");
+      if (process.env.HYDRO_EVIDENCE) await page.screenshot({path:process.env.HYDRO_EVIDENCE+"/contact.png",fullPage:true});
       await page.close();
       return;
     }
@@ -324,7 +324,7 @@ async function test() {
       assert.deepEqual(await page.locator(".counter output").allTextContents(), ["1", "1"]);
       await page.getByRole("button",{name:/Theme/}).click();
       assert.equal(await page.locator("html").getAttribute("data-theme"),"dark");
-      if(process.env.ZPP_EVIDENCE) await page.screenshot({path:process.env.ZPP_EVIDENCE+"/dashboard-"+width+".png",fullPage:true});
+      if(process.env.HYDRO_EVIDENCE) await page.screenshot({path:process.env.HYDRO_EVIDENCE+"/dashboard-"+width+".png",fullPage:true});
       await page.getByLabel("Category").selectOption("Engineering");
       assert.equal(await page.locator("tbody tr:visible").count(),2);
       await page.getByRole("searchbox").fill("coding");

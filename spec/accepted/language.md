@@ -1,4 +1,4 @@
-# Z++ English computation core — 0.2 alpha
+# Hydrogen English computation core — 0.2 alpha
 
 Authority: the owner's general-purpose directive of 2026-09-11. Implement
 user-written programs using English constructs and mathematical expressions.
@@ -70,7 +70,7 @@ Iteration uses one iterator interface for lists, Unicode text, and lazy ascendin
 integer ranges. `call range with start, end` excludes end, stores no expanded
 list, and has no iteration-count cap. A For binding is local to its body.
 
-Modules: `Use "relative.z" as helpers.` and `Export functionName.` are top-level
+Modules: `Use "relative.hydro" as helpers.` and `Export functionName.` are top-level
 declarations. Call an exported function with `call name from helpers with args`.
 Imports resolve relative to the importing file; cycles are errors. Dependencies
 initialize once in depth-first source order before the entry module. Functions
@@ -114,3 +114,7 @@ Compatibility: `Find inequalities of expression.` remains supported for the
 original single-variable exact affine subset. It uses the same expression AST
 and parser, with numeric coefficient adjacency only in that specialized context.
 Its symbols do not resolve runtime variables. No new variations are being added.
+
+---
+
+[Hydrogen CLI](../../docs/CLI.md) · [Hydrogen language status](../STATUS.md)

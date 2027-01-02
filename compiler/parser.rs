@@ -76,7 +76,7 @@ impl Parser<'_> {
         let start = self.keyword("Use")?.span;
         let token = self.expect(Kind::Text, "expected quoted relative module path")?;
         let path = serde_json::from_str(self.text(&token))
-            .map_err(|_| self.error("Z1002", "invalid module path"))?;
+            .map_err(|_| self.error("H1002", "invalid module path"))?;
         self.keyword("as")?;
         let alias = self.name()?;
         let end = self.period()?;
@@ -115,14 +115,14 @@ impl Parser<'_> {
         if self.peek().kind == kind {
             Ok(self.take())
         } else {
-            Err(self.error("Z1002", message))
+            Err(self.error("H1002", message))
         }
     }
     fn keyword(&mut self, w: &str) -> Result<Token, Diagnostic> {
         if self.word(w) {
             Ok(self.take())
         } else {
-            Err(self.error("Z1002", &format!("expected '{w}'")))
+            Err(self.error("H1002", &format!("expected '{w}'")))
         }
     }
     fn name(&mut self) -> Result<String, Diagnostic> {
@@ -171,7 +171,7 @@ impl Parser<'_> {
         .contains(&s)
         {
             return Err(Diagnostic::new(
-                "Z1002",
+                "H1002",
                 "reserved grammar word cannot be used as a name",
                 t.span,
             ));
@@ -180,13 +180,13 @@ impl Parser<'_> {
     }
     fn period(&mut self) -> Result<Span, Diagnostic> {
         if self.peek().kind != Kind::Period {
-            let mut e = self.error("Z1001", "expected '.' at the end of the statement");
-            e.help = Some("every executable Z++ line must end with a full stop".into());
+            let mut e = self.error("H1001", "expected '.' at the end of the statement");
+            e.help = Some("every executable Hydrogen line must end with a full stop".into());
             return Err(e);
         }
         let t = self.take();
         if !matches!(self.peek().kind, Kind::Newline | Kind::Eof) {
-            return Err(self.error("Z1002", "expected a physical line boundary after '.'"));
+            return Err(self.error("H1002", "expected a physical line boundary after '.'"));
         }
         if self.peek().kind == Kind::Newline {
             self.take();
@@ -213,7 +213,7 @@ impl Parser<'_> {
             }
         }
         if parameters.len() > 64 {
-            return Err(self.error("Z1005", "functions support at most 64 parameters"));
+            return Err(self.error("H1005", "functions support at most 64 parameters"));
         }
         self.period()?;
         let body = self.body(1)?;
@@ -230,7 +230,7 @@ impl Parser<'_> {
     }
     fn body(&mut self, depth: usize) -> Result<Vec<Statement>, Diagnostic> {
         if depth > 64 {
-            return Err(self.error("Z1005", "block nesting exceeds 64"));
+            return Err(self.error("H1005", "block nesting exceeds 64"));
         }
         let mut body = Vec::new();
         while self.peek().kind != Kind::Eof && !self.word("End") && !self.word("Else") {
@@ -252,7 +252,7 @@ impl Parser<'_> {
             let text = self.text(&title);
             if !text.starts_with([' ', '\t']) || text.trim().is_empty() {
                 return Err(Diagnostic::new(
-                    "Z1004",
+                    "H1004",
                     "expected a space and title after '#'",
                     title.span,
                 ));
@@ -350,7 +350,7 @@ impl Parser<'_> {
             self.keyword("while")?;
             StatementKind::While(condition, body)
         } else {
-            return Err(self.error("Z1002","expected an English statement: Let, Set, Print, If, While, Function, Call, or Return"));
+            return Err(self.error("H1002","expected an English statement: Let, Set, Print, If, While, Function, Call, or Return"));
         };
         let end = self.period()?;
         Ok(Statement {
@@ -364,7 +364,7 @@ impl Parser<'_> {
             self.take();
             args.push(self.expression(0, depth + 1)?);
             if args.len() > 256 {
-                return Err(self.error("Z1005", "argument list exceeds 256 entries"));
+                return Err(self.error("H1005", "argument list exceeds 256 entries"));
             }
         }
         Ok(args)
@@ -391,10 +391,10 @@ impl Parser<'_> {
     fn expression(&mut self, min: u8, depth: usize) -> Result<Expr, Diagnostic> {
         self.terms += 1;
         if depth > 64 || self.terms > 256 {
-            return Err(self.error("Z1005", "expression complexity limit exceeded"));
+            return Err(self.error("H1005", "expression complexity limit exceeded"));
         }
         if matches!(self.peek().kind, Kind::Newline | Kind::Eof) {
-            return Err(self.error("Z1003", "expected expression before line boundary"));
+            return Err(self.error("H1003", "expected expression before line boundary"));
         }
         let token = self.take();
         let raw = self.text(&token).to_owned();
@@ -406,7 +406,7 @@ impl Parser<'_> {
             Kind::Text => Expr {
                 kind: ExprKind::Text(
                     serde_json::from_str(&raw)
-                        .map_err(|_| Diagnostic::new("Z0002", "invalid quoted text", token.span))?,
+                        .map_err(|_| Diagnostic::new("H0002", "invalid quoted text", token.span))?,
                 ),
                 span: token.span,
             },
@@ -515,7 +515,7 @@ impl Parser<'_> {
             },
             _ => {
                 return Err(Diagnostic::new(
-                    "Z1003",
+                    "H1003",
                     "expected a value, name, mathematical expression, or English call",
                     token.span,
                 ));
@@ -563,7 +563,7 @@ impl Parser<'_> {
                 break;
             }
             if binding == 40 && compared {
-                return Err(self.error("Z1003", "comparisons cannot be chained; use 'and'"));
+                return Err(self.error("H1003", "comparisons cannot be chained; use 'and'"));
             }
             if self.word("is") {
                 self.take();

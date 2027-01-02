@@ -1,13 +1,13 @@
 //! Cached project bindings from semantic resolution. Source numbers are local
 //! to a compilation, so workspace identities use canonical paths and offsets.
 use super::*;
-use std::collections::BTreeSet;
-use zpp::{
+use hydro::{
     abi::Builtin,
     lexer::Kind,
     semantic::{Binding, BindingKind, Block, Callee, ExprKind, StatementKind},
     source::Span,
 };
+use std::collections::BTreeSet;
 
 type Documents = HashMap<String, (i64, String)>;
 type Overlays = HashMap<PathBuf, String>;
@@ -36,7 +36,7 @@ pub(super) struct Index {
 
 fn locate(
     source: &SourceFile,
-    tokens: &[zpp::lexer::Token],
+    tokens: &[hydro::lexer::Token],
     binding: &Binding,
     span: Span,
 ) -> Option<Location> {
@@ -128,12 +128,12 @@ fn compile(path: &Path, overlays: &Overlays) -> Option<ProjectIndex> {
         }
         std::fs::read_to_string(path).ok()
     })?;
-    let project = zpp::project::compile_with_overlays(SourceFile::new(0, path, text), overlays);
+    let project = hydro::project::compile_with_overlays(SourceFile::new(0, path, text), overlays);
     let compilation = project.compilation.ok()?;
     let tokens = project
         .sources
         .iter()
-        .map(|source| zpp::lexer::lex(source).0)
+        .map(|source| hydro::lexer::lex(source).0)
         .collect::<Vec<_>>();
     let mut occurrences = BTreeMap::new();
     let mut declarations = Vec::new();
@@ -206,7 +206,7 @@ fn files(root: &Path, paths: &mut BTreeSet<PathBuf>) {
                 && !matches!(entry.file_name().to_str(), Some("target" | "node_modules"))
             {
                 folders.push(path);
-            } else if ty.is_file() && path.extension().is_some_and(|x| x == "z") {
+            } else if ty.is_file() && path.extension().is_some_and(|x| x == "hydro") {
                 paths.insert(path);
             }
         }
@@ -248,7 +248,7 @@ impl Index {
         let line = params["position"]["line"].as_u64().unwrap_or_default() as usize;
         let column = params["position"]["character"].as_u64().unwrap_or_default() as usize;
         let source = SourceFile::new(0, &path, text.clone());
-        let tokens = zpp::lexer::lex(&source).0;
+        let tokens = hydro::lexer::lex(&source).0;
         let mut words = Vec::new();
         let mut at = 0;
         for token in tokens.iter().filter(|t| t.kind != Kind::Space) {
@@ -323,7 +323,7 @@ impl Index {
                 .skip_while(|t| t.span.start < cursor)
                 .take_while(|t| !matches!(t.kind, Kind::Newline | Kind::Eof))
                 .filter(|t| t.kind != Kind::Space);
-            let word = |token: &zpp::lexer::Token| &text[token.span.start..token.span.end];
+            let word = |token: &hydro::lexer::Token| &text[token.span.start..token.span.end];
             let receiver = match rest.next() {
                 Some(t) if word(t) == "of" => {
                     rest.next().filter(|t| t.kind == Kind::Word).map(word)

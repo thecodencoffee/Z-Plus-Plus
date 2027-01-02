@@ -1,11 +1,11 @@
-param([string]$Code=(Join-Path $env:LOCALAPPDATA 'Programs\Microsoft VS Code\Code.exe'),[string]$Compiler=(Join-Path (Split-Path $PSScriptRoot -Parent) 'target\release\zpp-driver.exe'),[string]$Lsp=(Join-Path (Split-Path $PSScriptRoot -Parent) 'target\release\zpp-lsp.exe'))
+param([string]$Code=(Join-Path $env:LOCALAPPDATA 'Programs\Microsoft VS Code\Code.exe'),[string]$Compiler=(Join-Path (Split-Path $PSScriptRoot -Parent) 'target\release\hydro.exe'),[string]$Lsp=(Join-Path (Split-Path $PSScriptRoot -Parent) 'target\release\hydro-lsp.exe'))
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-$testDir=Join-Path ([IO.Path]::GetTempPath()) ('zpp-editor-'+[guid]::NewGuid().ToString('N'))
+$testDir=Join-Path ([IO.Path]::GetTempPath()) ('hydro-editor-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testDir | Out-Null
-$env:ZPP_EDITOR_TEST_DIR=$testDir
-$env:ZPP_EDITOR_LSP=$Lsp
-$env:ZPP_EDITOR_COMPILER=$Compiler
+$env:HYDRO_EDITOR_TEST_DIR=$testDir
+$env:HYDRO_EDITOR_LSP=$Lsp
+$env:HYDRO_EDITOR_COMPILER=$Compiler
 $arguments=@('--new-window','--disable-gpu','--skip-welcome','--skip-release-notes','--disable-workspace-trust',('--user-data-dir="'+(Join-Path $testDir 'profile')+'"'),('--extensions-dir="'+(Join-Path $testDir 'extensions')+'"'),('--extensionDevelopmentPath="'+(Join-Path $root 'editor\vscode')+'"'),('--extensionTestsPath="'+(Join-Path $root 'editor\vscode\test')+'"'),('"'+$testDir+'"'))
 $savedElectron=$env:ELECTRON_RUN_AS_NODE
 Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue

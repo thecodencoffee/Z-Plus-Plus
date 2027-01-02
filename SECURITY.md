@@ -2,17 +2,17 @@
 
 ## 1. Security Commitment
 
-The Z++ project considers security an integral part of language design, compiler engineering, native runtime development, and software distribution.
+The Hydrogen project considers security an integral part of language design, compiler engineering, native runtime development, and software distribution.
 
 Security considerations extend throughout the compilation pipeline, from source ingestion and lexical analysis to semantic validation, intermediate representation, LLVM code generation, native linking, and runtime execution.
 
-The project aims to maintain the integrity of compiled programs, preserve defined language semantics, prevent unintended execution behavior, and address vulnerabilities affecting the confidentiality, integrity, or availability of systems using Z++.
+The project aims to maintain the integrity of compiled programs, preserve defined language semantics, prevent unintended execution behavior, and address vulnerabilities affecting the confidentiality, integrity, or availability of systems using Hydrogen.
 
 Security assurances are limited to implemented and verifiable capabilities. Experimental functionality must not be interpreted as having received production security certification.
 
 ## 2. Security Maintenance and Release Policy
 
-Z++ is currently maintained as an actively developed alpha-stage programming language.
+Hydrogen is currently maintained as an actively developed alpha-stage programming language.
 
 Security maintenance is directed toward the current development branch and the latest actively maintained release, presently `0.2.0-alpha.1`.
 
@@ -26,7 +26,7 @@ Unofficial distributions, independently modified builds, and third-party forks a
 
 ## 3. Vulnerability Scope
 
-Security reports are accepted for components maintained within the official Z++ repository, including:
+Security reports are accepted for components maintained within the official Hydrogen repository, including:
 
 - Compiler frontend, lexer, parser, semantic analysis, and module resolution.
 - Mathematical evaluation and exact arithmetic implementations.
@@ -41,15 +41,15 @@ Security reports are accepted for components maintained within the official Z++ 
 - Installation, upgrade, uninstallation, packaging, and release infrastructure.
 - Official repository automation and software supply-chain configuration.
 
-Vulnerabilities in third-party dependencies are relevant where their behavior creates a demonstrable security impact within the Z++ toolchain or its supported runtime configurations.
+Vulnerabilities in third-party dependencies are relevant where their behavior creates a demonstrable security impact within the Hydrogen toolchain or its supported runtime configurations.
 
 ## 4. Compiler and Runtime Security Boundaries
 
-Z++ compiles programmer-defined source into native machine code through LLVM and executes applications using its native runtime.
+Hydrogen compiles programmer-defined source into native machine code through LLVM and executes applications using its native runtime.
 
 The toolchain is not a security sandbox.
 
-Compiled applications execute with the operating-system privileges available to their processes. Z++ does not currently provide unrestricted containment of untrusted programs, filesystem isolation, privilege separation, or comprehensive resource isolation.
+Compiled applications execute with the operating-system privileges available to their processes. Hydrogen does not currently provide unrestricted containment of untrusted programs, filesystem isolation, privilege separation, or comprehensive resource isolation.
 
 Applications may perform filesystem operations and other effects through supported runtime capabilities. Users are responsible for evaluating the trustworthiness of programs before executing them.
 
@@ -61,9 +61,9 @@ A failure to compile invalid source or an intentional runtime diagnostic does no
 
 ## 5. Experimental Framework Security
 
-SwiftAPI and SwiftUI are experimental components of the Z++ ecosystem.
+SwiftAPI and SwiftUI are experimental components of the Hydrogen ecosystem.
 
-SwiftAPI currently provides local HTTP application execution through native Z++ callbacks and an optional Rust-based web runtime. Its supported architecture includes request validation, response generation, dependency management, database operations, streaming, and browser integration.
+SwiftAPI currently provides local HTTP application execution through native Hydrogen callbacks and an optional Rust-based web runtime. Its supported architecture includes request validation, response generation, dependency management, database operations, streaming, and browser integration.
 
 The current framework is not represented as a hardened, universally production-ready web application platform.
 
@@ -75,9 +75,7 @@ The absence of an unimplemented security capability does not independently const
 
 ## 6. Reporting a Vulnerability
 
-Vulnerabilities should be submitted privately through the official Z++ repository's GitHub Security Advisory interface:
-
-https://github.com/thecodencoffee/Z-Plus-Plus/security/advisories/new
+Vulnerabilities should be submitted privately through the official Hydrogen repository's GitHub Security Advisory interface. In the repository, open **Security**, then **Report a vulnerability**.
 
 Public issues, pull requests, discussions, and contribution channels must not be used to disclose unresolved security-sensitive information.
 
@@ -93,10 +91,10 @@ A complete report should contain:
 
 - A technical description of the identified vulnerability.
 - The affected component and relevant source location, where known.
-- The affected Z++ release, Git commit, or development revision.
+- The affected Hydrogen release, Git commit, or development revision.
 - Operating system, architecture, compiler configuration, and runtime feature selection.
 - Relevant environmental prerequisites and attack conditions.
-- A minimal reproducible `.z` program, request payload, configuration, or test case.
+- A minimal reproducible `.hydro` program, request payload, configuration, or test case.
 - The expected behavior and observed behavior.
 - An explanation of the potential security impact.
 - Relevant diagnostic output, stack traces, or execution evidence.
@@ -104,7 +102,7 @@ A complete report should contain:
 
 Proof-of-concept material should demonstrate the vulnerability using the minimum necessary functionality and should avoid unnecessary destructive effects.
 
-Reports involving compiler-generated code should include the original Z++ source and, where relevant, the associated intermediate representation or generated LLVM output.
+Reports involving compiler-generated code should include the original Hydrogen source and, where relevant, the associated intermediate representation or generated LLVM output.
 
 Reports involving SwiftAPI should identify the affected route configuration, request contract, runtime features, and relevant application lifecycle conditions.
 
@@ -142,7 +140,7 @@ The project does not guarantee a fixed remediation deadline for every vulnerabil
 
 Security corrections should address the underlying cause of a vulnerability rather than merely suppressing its observable symptoms.
 
-Where applicable, remediation must preserve accepted Z++ language semantics, maintain ownership correctness, respect existing native ABI contracts, and avoid introducing unrelated regressions.
+Where applicable, remediation must preserve accepted Hydrogen language semantics, maintain ownership correctness, respect existing native ABI contracts, and avoid introducing unrelated regressions.
 
 Corrections should be accompanied by reproducible regression tests covering the identified failure condition.
 
@@ -158,11 +156,11 @@ Platform-specific security guarantees must be supported by verification on the a
 
 ## 11. Dependency and Software Supply-Chain Security
 
-The Z++ toolchain incorporates third-party dependencies through its Rust workspace, LLVM toolchain integration, optional database and HTTP runtime features, and editor development infrastructure.
+The Hydrogen toolchain incorporates third-party dependencies through its Rust workspace, LLVM toolchain integration, optional database and HTTP runtime features, and editor development infrastructure.
 
 Dependency versions are recorded through the repository's applicable lockfiles and dependency manifests.
 
-Security reports involving dependencies should identify the affected package, version, relevant advisory where available, and the manner in which the vulnerable functionality is reachable from Z++.
+Security reports involving dependencies should identify the affected package, version, relevant advisory where available, and the manner in which the vulnerable functionality is reachable from Hydrogen.
 
 Dependency maintenance may include version updates, removal of vulnerable dependencies, configuration changes, or changes to the affected integration.
 
@@ -174,7 +172,7 @@ The project does not claim a signed release infrastructure unless explicitly imp
 
 ## 12. Coordinated Vulnerability Disclosure
 
-The Z++ project encourages coordinated vulnerability disclosure.
+The Hydrogen project encourages coordinated vulnerability disclosure.
 
 Reporters are requested to maintain confidentiality while the maintainers investigate and develop appropriate remediation.
 
@@ -209,9 +207,9 @@ The project welcomes good-faith research conducted responsibly and with respect 
 
 Ordinary implementation defects, unsupported language constructs, documented experimental limitations, formatting inconsistencies, feature requests, and performance concerns without demonstrated security impact should generally be reported through the standard issue tracker.
 
-Intentional actions performed by trusted Z++ programs within their documented operating-system permissions are not independently considered vulnerabilities in the language.
+Intentional actions performed by trusted Hydrogen programs within their documented operating-system permissions are not independently considered vulnerabilities in the language.
 
-Reports concerning third-party applications built using Z++ should be directed to their respective maintainers unless the underlying issue originates from the Z++ toolchain or officially maintained framework components.
+Reports concerning third-party applications built using Hydrogen should be directed to their respective maintainers unless the underlying issue originates from the Hydrogen toolchain or officially maintained framework components.
 
 A report may be reclassified as a non-security issue following technical assessment.
 
@@ -219,7 +217,7 @@ Where reasonably possible, the maintainers will communicate the reason for this 
 
 ## 15. Researcher Recognition
 
-The Z++ project may acknowledge security researchers who contribute valid vulnerability reports and participate in responsible disclosure.
+The Hydrogen project may acknowledge security researchers who contribute valid vulnerability reports and participate in responsible disclosure.
 
 Public recognition is subject to the reporter's consent and the circumstances surrounding the disclosure.
 
@@ -227,17 +225,20 @@ The project does not currently operate a formal monetary bug bounty program, and
 
 ## 16. Policy Maintenance
 
-This security policy applies to the officially maintained Z++ repository and its associated project components.
+This security policy applies to the officially maintained Hydrogen repository and its associated project components.
 
 The policy may be revised as the language matures, new runtime capabilities become available, additional platforms are supported, and security maintenance responsibilities evolve.
 
 Changes to development maturity or planned capabilities do not independently establish new security guarantees.
 
-The authoritative version of this policy is maintained in the official Z++ repository.
+The authoritative version of this policy is maintained in the official Hydrogen repository.
 
 ---
 
-**Project:** Z++ Programming Language  
+**Project:** Hydrogen Programming Language<br>
 **Maintainer:** [thecodencoffee](https://github.com/thecodencoffee)  
-**Repository:** https://github.com/thecodencoffee/Z-Plus-Plus  
 **License:** MIT
+
+---
+
+[Hydrogen](README.md) · [Release procedure](docs/RELEASE.md)

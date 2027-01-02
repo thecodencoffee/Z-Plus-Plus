@@ -1,4 +1,4 @@
-# Algorithms implemented by the programmer, using ordinary Z++.
+# Algorithms implemented by the programmer, using ordinary Hydrogen.
 Structure Edge with destination, cost.
 Structure Route with distance, vertices.
 Structure Job with label, duration, deadline, importance.

@@ -54,7 +54,7 @@ impl Page {
                 }
                 "!ui:Box" => {
                     let class = self.styles.class(&f[0].1)?;
-                    write!(out, "<div class='z{class}'>").ok()?;
+                    write!(out, "<div class='hydro{class}'>").ok()?;
                     self.children(&f[1].1)?;
                     self.html.push_str("</div>");
                 }

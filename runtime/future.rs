@@ -30,7 +30,7 @@ impl Drop for Frame {
 pub(crate) struct Task(Option<Box<Frame>>);
 
 impl Task {
-    // The native entry returns a unique allocation from z_future_new_v1.
+    // The native entry returns a unique allocation from hydro_future_new_v1.
     pub(crate) unsafe fn new(frame: *mut Frame) -> Self {
         Self(Some(unsafe { Box::from_raw(frame) }))
     }
@@ -62,7 +62,7 @@ impl Drop for Task {
 }
 
 #[unsafe(no_mangle)]
-pub(crate) extern "C" fn z_future_new_v1(
+pub(crate) extern "C" fn hydro_future_new_v1(
     poll: PollFn,
     destroy: DestroyFn,
     count: usize,
@@ -78,17 +78,17 @@ pub(crate) extern "C" fn z_future_new_v1(
 }
 
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn z_future_free_v1(frame: *mut Frame) {
+pub(crate) unsafe extern "C" fn hydro_future_free_v1(frame: *mut Frame) {
     drop(unsafe { Box::from_raw(frame) });
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn z_future_pc_v1(frame: *const Frame) -> usize {
+unsafe extern "C" fn hydro_future_pc_v1(frame: *const Frame) -> usize {
     unsafe { (*frame).pc }
 }
 
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn z_future_borrow_v1(
+pub(crate) unsafe extern "C" fn hydro_future_borrow_v1(
     frame: *const Frame,
     slot: usize,
 ) -> *const Value {
@@ -109,14 +109,14 @@ impl Frame {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn z_future_take_v1(frame: *mut Frame, slot: usize) -> *const Value {
+unsafe extern "C" fn hydro_future_take_v1(frame: *mut Frame, slot: usize) -> *const Value {
     unsafe { &mut *frame }
         .take(slot)
         .map_or(std::ptr::null(), Arc::into_raw)
 }
 
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn z_future_set_v1(
+pub(crate) unsafe extern "C" fn hydro_future_set_v1(
     frame: *mut Frame,
     slot: usize,
     value: *const Value,
@@ -130,7 +130,7 @@ pub(crate) unsafe extern "C" fn z_future_set_v1(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn z_future_suspend_v1(
+unsafe extern "C" fn hydro_future_suspend_v1(
     frame: *mut Frame,
     child: *mut Frame,
     pc: usize,
@@ -157,7 +157,7 @@ unsafe extern "C" fn z_future_suspend_v1(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn z_future_child_v1(
+unsafe extern "C" fn hydro_future_child_v1(
     frame: *mut Frame,
     cx: *mut Context<'_>,
     out: *mut *const Value,
@@ -183,7 +183,7 @@ mod tests {
     static DESTROYED: AtomicUsize = AtomicUsize::new(0);
     unsafe extern "C" fn destroy(frame: *mut Frame) {
         DESTROYED.fetch_add(1, Ordering::Relaxed);
-        unsafe { z_future_free_v1(frame) };
+        unsafe { hydro_future_free_v1(frame) };
     }
     unsafe extern "C" fn pending(_: *mut Frame, cx: *mut Context<'_>, _: *mut *const Value) -> i32 {
         let waker = unsafe { &*cx }.waker();
@@ -194,18 +194,18 @@ mod tests {
     #[test]
     fn cancelling_before_poll_and_after_wake_destroys_owned_frames_once() {
         let value = make(Data::Boolean(true), 0);
-        let parent = z_future_new_v1(pending, destroy, 2);
-        let child = z_future_new_v1(pending, destroy, 1);
+        let parent = hydro_future_new_v1(pending, destroy, 2);
+        let child = hydro_future_new_v1(pending, destroy, 1);
         unsafe {
-            z_future_set_v1(parent, 0, Arc::into_raw(value.clone()));
-            z_future_set_v1(parent, 1, Arc::into_raw(value.clone()));
-            z_future_set_v1(child, 0, Arc::into_raw(value.clone()));
-            z_future_suspend_v1(parent, child, 1, &0, 1, 2);
+            hydro_future_set_v1(parent, 0, Arc::into_raw(value.clone()));
+            hydro_future_set_v1(parent, 1, Arc::into_raw(value.clone()));
+            hydro_future_set_v1(child, 0, Arc::into_raw(value.clone()));
+            hydro_future_suspend_v1(parent, child, 1, &0, 1, 2);
         }
         assert_eq!(Arc::strong_count(&value), 3);
         drop(unsafe { Task::new(parent) });
         assert_eq!(Arc::strong_count(&value), 1);
-        let frame = z_future_new_v1(pending, destroy, 1);
+        let frame = hydro_future_new_v1(pending, destroy, 1);
         let mut task = unsafe { Task::new(frame) };
         let mut cx = Context::from_waker(std::task::Waker::noop());
         assert!(Pin::new(&mut task).poll(&mut cx).is_pending());

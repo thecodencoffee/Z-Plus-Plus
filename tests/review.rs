@@ -4,15 +4,19 @@ use std::{
     process::{Command, Stdio},
 };
 #[test]
-#[ignore = "native ABI 2 gate"]
+#[ignore = "native ABI 4 gate"]
 fn compiled_review_program_uses_live_input_without_source() {
     let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("main.z");
-    let library = dir.path().join("algorithms.z");
-    fs::write(&source, include_str!("../examples/review/main.z")).unwrap();
-    fs::write(&library, include_str!("../examples/review/algorithms.z")).unwrap();
+    let source = dir.path().join("main.hydro");
+    let library = dir.path().join("algorithms.hydro");
+    fs::write(&source, include_str!("../examples/review/main.hydro")).unwrap();
+    fs::write(
+        &library,
+        include_str!("../examples/review/algorithms.hydro"),
+    )
+    .unwrap();
     let executable = dir.path().join("review.exe");
-    let built = Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+    let built = Command::new(env!("CARGO_BIN_EXE_hydro"))
         .arg("build")
         .arg(&source)
         .arg("-o")

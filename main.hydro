@@ -1,4 +1,4 @@
-# Z++: a program written with functions, loops, and exact arithmetic.
+# Hydrogen: a program written with functions, loops, and exact arithmetic.
 Function factorial using quantity.
     If quantity <= 1.
         Return 1.

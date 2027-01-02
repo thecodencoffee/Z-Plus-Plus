@@ -32,7 +32,7 @@ pub(super) async fn observe(req: Request, next: Next) -> Response {
         "server-timing",
         format!("app;dur={ms}").parse().expect("numeric duration"),
     );
-    if std::env::var_os("ZPP_SWIFT_LOG").is_some() {
+    if std::env::var_os("HYDRO_SWIFT_LOG").is_some() {
         eprintln!(
             "{}",
             serde_json::json!({"id":id,"method":method.as_str(),"status":res.status().as_u16(),"duration_ms":ms})

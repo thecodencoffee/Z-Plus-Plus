@@ -1,4 +1,4 @@
-"""External comparison server only. No Z++ program imports this module."""
+"""External comparison server only. No Hydrogen program imports this module."""
 import socket
 import sys
 

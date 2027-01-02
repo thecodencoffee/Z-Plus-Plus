@@ -43,19 +43,19 @@ fn exchange(
     result.split_once("\r\n\r\n").unwrap().1.into()
 }
 #[test]
-#[ignore = "requires SwiftAPI runtime and ZPP_LLC on Linux or ZPP_CLANG on Windows"]
+#[ignore = "requires SwiftAPI runtime and HYDRO_LLC on Linux or HYDRO_CLANG on Windows"]
 fn native_http() {
     let build_start = std::time::Instant::now();
     let tmp = tempfile::tempdir().unwrap();
-    let src = tmp.path().join("main.z");
+    let src = tmp.path().join("main.hydro");
     let exe = tmp.path().join("app.exe");
     fs::write(
         &src,
-        include_str!("../examples/swiftapi/catalog.z").replace("app, 8000.", "app, 0."),
+        include_str!("../examples/swiftapi/catalog.hydro").replace("app, 8000.", "app, 0."),
     )
     .unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg("build")
             .arg(src)
             .arg("-o")
@@ -75,7 +75,7 @@ fn native_http() {
         .trim()
         .strip_prefix("SwiftAPI listening on http://")
         .expect(&startup);
-    if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
+    if std::env::var_os("HYDRO_SWIFT_BENCH").is_some() {
         eprintln!(
             "catalog compile={compile:?} executable={bytes} bytes startup={:?}",
             launch.elapsed()
@@ -109,7 +109,7 @@ fn native_http() {
     );
     assert!(request(addr, "GET", "/docs", "", 200).contains("Send request"));
     request(addr, "GET", "/redoc", "", 200);
-    if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
+    if std::env::var_os("HYDRO_SWIFT_BENCH").is_some() {
         for path in ["/items/profile", "/items/42", "/openapi.json"] {
             bench(addr, "GET", path, "", 1);
         }
@@ -148,15 +148,15 @@ fn native_http() {
 #[ignore = "requires SQLite runtime and LLVM"]
 fn persistent_products() {
     let tmp = tempfile::tempdir().unwrap();
-    let src = tmp.path().join("products.z");
+    let src = tmp.path().join("products.hydro");
     let exe = tmp.path().join("products.exe");
     fs::write(
         &src,
-        include_str!("../examples/swiftapi/products.z")
+        include_str!("../examples/swiftapi/products.hydro")
             .replace("app, 8000,", "app, 0,")
             .replace(
                 "products.db",
-                if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+                if std::env::var_os("HYDRO_TEST_POSTGRES").is_some() {
                     "postgres:products"
                 } else {
                     "products.db"
@@ -165,7 +165,7 @@ fn persistent_products() {
     )
     .unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg("build")
             .arg(src)
             .arg("-o")
@@ -206,7 +206,7 @@ fn persistent_products() {
         } else {
             assert!(request(addr, "GET", "/products", "", 200).contains(item));
             assert!(request(addr, "GET", &item_path, "", 200).contains(item));
-            if std::env::var_os("ZPP_SWIFT_BENCH").is_some() {
+            if std::env::var_os("HYDRO_SWIFT_BENCH").is_some() {
                 bench(addr, "GET", &item_path, "", 1)
             }
             let replacement = r#"{"name":"Lamp","quantity":1}"#;
@@ -217,7 +217,7 @@ fn persistent_products() {
             assert_eq!(request(addr, "GET", "/products", "", 200), "[]");
         }
     }
-    if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+    if std::env::var_os("HYDRO_TEST_POSTGRES").is_some() {
         postgres_query();
     }
 }
@@ -226,9 +226,10 @@ fn persistent_products() {
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn contracts_and_services() {
     let tmp = tempfile::tempdir().unwrap();
-    let src = tmp.path().join("contracts.z");
+    let src = tmp.path().join("contracts.hydro");
     let exe = tmp.path().join("contracts.exe");
-    let source = include_str!("../examples/swiftapi/contracts.z").replace("app, 8000.", "app, 0.");
+    let source =
+        include_str!("../examples/swiftapi/contracts.hydro").replace("app, 8000.", "app, 0.");
     let source = source
         .replace(
             "Function chunk using index.",
@@ -250,7 +251,7 @@ Let app be list of watched, check,"#,
     fs::write(tmp.path().join("guide.txt"), "streamed bytes").unwrap();
     let build = |exe: &std::path::Path| {
         assert!(
-            Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            Command::new(env!("CARGO_BIN_EXE_hydro"))
                 .arg("build")
                 .arg(&src)
                 .arg("-o")
@@ -263,10 +264,10 @@ Let app be list of watched, check,"#,
     build(&exe);
     let mut server = Server(
         Command::new(&exe)
-            .env("ZPP_SWIFT_ASSETS", tmp.path())
-            .env("ZPP_SWIFT_BODY_BYTES", "1024")
-            .env("ZPP_SWIFT_GZIP", "1")
-            .env("ZPP_SWIFT_ORIGIN", "https://example.org")
+            .env("HYDRO_SWIFT_ASSETS", tmp.path())
+            .env("HYDRO_SWIFT_BODY_BYTES", "1024")
+            .env("HYDRO_SWIFT_GZIP", "1")
+            .env("HYDRO_SWIFT_ORIGIN", "https://example.org")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -538,17 +539,17 @@ fn bench(addr: &str, method: &str, path: &str, body: &str, clients: usize) {
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn independent_listeners() {
     let tmp = tempfile::tempdir().unwrap();
-    let src = tmp.path().join("listeners.z");
+    let src = tmp.path().join("listeners.hydro");
     fs::write(
         &src,
-        include_str!("../examples/swiftapi/listeners.z")
+        include_str!("../examples/swiftapi/listeners.hydro")
             .replace("8001", "0")
             .replace("8000", "0"),
     )
     .unwrap();
     let exe = tmp.path().join("listeners.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg("build")
             .arg(&src)
             .arg("-o")
@@ -559,7 +560,7 @@ fn independent_listeners() {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("HYDRO_SWIFT_CONTROL", tmp.path())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap(),
@@ -588,7 +589,7 @@ fn independent_listeners() {
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn startup_failure_rolls_back() {
     let tmp = tempfile::tempdir().unwrap();
-    let source = tmp.path().join("failure.z");
+    let source = tmp.path().join("failure.hydro");
     fs::write(
         &source,
         r#"Use "std:SwiftAPI" as web.
@@ -614,7 +615,7 @@ Call serve from web with (list of dependency, hooks, route), 0.
     .unwrap();
     let exe = tmp.path().join("failure.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .args(["build"])
             .arg(&source)
             .arg("-o")
@@ -635,7 +636,7 @@ Call serve from web with (list of dependency, hooks, route), 0.
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn request_dependency_failure_returns_503() {
     let tmp = tempfile::tempdir().unwrap();
-    let source = tmp.path().join("request_failure.z");
+    let source = tmp.path().join("request_failure.hydro");
     fs::write(
         &source,
         r#"Use "std:SwiftAPI" as web.
@@ -654,7 +655,7 @@ Call serve from web with (list of dependency, guarded), 0.
     .unwrap();
     let exe = tmp.path().join("request_failure.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .args(["build"])
             .arg(&source)
             .arg("-o")
@@ -679,7 +680,7 @@ Call serve from web with (list of dependency, guarded), 0.
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn secondary_startup_failure_stops_primary() {
     let tmp = tempfile::tempdir().unwrap();
-    let source = tmp.path().join("cluster_failure.z");
+    let source = tmp.path().join("cluster_failure.hydro");
     fs::write(
         &source,
         r#"Use "std:SwiftAPI" as web.
@@ -709,7 +710,7 @@ Call serve from web with cluster, 0, nothing.
     .unwrap();
     let exe = tmp.path().join("cluster_failure.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg("build")
             .arg(&source)
             .arg("-o")
@@ -730,15 +731,15 @@ Call serve from web with cluster, 0, nothing.
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn incoming_stream_processes_before_body_completes() {
     let tmp = tempfile::tempdir().unwrap();
-    let src = tmp.path().join("stream.z");
+    let src = tmp.path().join("stream.hydro");
     fs::write(
         &src,
-        include_str!("../examples/swiftapi/incoming_stream.z").replace("8000.", "0."),
+        include_str!("../examples/swiftapi/incoming_stream.hydro").replace("8000.", "0."),
     )
     .unwrap();
     let exe = tmp.path().join("stream.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg("build")
             .arg(&src)
             .arg("-o")
@@ -828,9 +829,9 @@ fn incoming_stream_processes_before_body_completes() {
 fn relational_storage() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("relations.exe");
-    let src = tmp.path().join("relations.z");
-    let mut source = include_str!("../examples/swiftapi/relations.z").to_owned();
-    if std::env::var_os("ZPP_TEST_POSTGRES").is_some() {
+    let src = tmp.path().join("relations.hydro");
+    let mut source = include_str!("../examples/swiftapi/relations.hydro").to_owned();
+    if std::env::var_os("HYDRO_TEST_POSTGRES").is_some() {
         let suffix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -848,7 +849,7 @@ fn relational_storage() {
     }
     fs::write(&src, source).unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg("build")
             .arg(&src)
             .arg("-o")
@@ -862,7 +863,7 @@ fn relational_storage() {
         let mut server = Server(
             Command::new(&exe)
                 .current_dir(tmp.path())
-                .env("ZPP_SWIFT_PORT", "0")
+                .env("HYDRO_SWIFT_PORT", "0")
                 .stderr(Stdio::piped())
                 .spawn()
                 .unwrap(),
@@ -883,7 +884,7 @@ fn relational_storage() {
             let created: serde_json::Value =
                 serde_json::from_str(&request(addr, "POST", "/tasks", task, 201)).unwrap();
             task_id = created["id"].as_u64().unwrap() as usize;
-            if std::env::var_os("ZPP_TEST_POSTGRES").is_none() {
+            if std::env::var_os("HYDRO_TEST_POSTGRES").is_none() {
                 assert_eq!(task_id, 1);
             }
         }
@@ -950,8 +951,8 @@ fn concurrent_streams_are_bounded_and_shutdown_releases_readers() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("concurrent.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
-            .args(["build", "examples/swiftapi/concurrent_streams.z", "-o"])
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
+            .args(["build", "examples/swiftapi/concurrent_streams.hydro", "-o"])
             .arg(&exe)
             .status()
             .unwrap()
@@ -959,8 +960,8 @@ fn concurrent_streams_are_bounded_and_shutdown_releases_readers() {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
-            .env("ZPP_SWIFT_DRAIN_SECONDS", "2")
+            .env("HYDRO_SWIFT_CONTROL", tmp.path())
+            .env("HYDRO_SWIFT_DRAIN_SECONDS", "2")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -1067,8 +1068,8 @@ fn multipart_network_fragmentation_and_binary_uploads() {
     fs::create_dir_all(&work_dir).unwrap();
     let exe = build_dir.join("multipart.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
-            .args(["build", "examples/swiftapi/multipart.z", "-o"])
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
+            .args(["build", "examples/swiftapi/multipart.hydro", "-o"])
             .arg(&exe)
             .status()
             .unwrap()
@@ -1150,7 +1151,7 @@ fn multipart_network_fragmentation_and_binary_uploads() {
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn transient_budget_rolls_back_before_route_dispatch() {
     let tmp = tempfile::tempdir().unwrap();
-    let source = tmp.path().join("budget.z");
+    let source = tmp.path().join("budget.hydro");
     let exe = tmp.path().join("budget.exe");
     let mut program = String::from(
         r#"Use "std:SwiftAPI" as web.
@@ -1187,7 +1188,7 @@ Call serve from web with (list of {}, work), 0."#,
     ));
     fs::write(&source, program).unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg("build")
             .arg(source)
             .arg("-o")
@@ -1199,7 +1200,7 @@ Call serve from web with (list of {}, work), 0."#,
     let log = tmp.path().join("events");
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("HYDRO_SWIFT_CONTROL", tmp.path())
             .stdout(fs::File::create(&log).unwrap())
             .stderr(Stdio::piped())
             .spawn()
@@ -1226,7 +1227,7 @@ Call serve from web with (list of {}, work), 0."#,
 fn postgres_query() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("offers.exe");
-    let src = tmp.path().join("offers.z");
+    let src = tmp.path().join("offers.hydro");
     let collection = format!(
         "postgres:offers_{}",
         std::time::SystemTime::now()
@@ -1236,12 +1237,12 @@ fn postgres_query() {
     );
     fs::write(
         &src,
-        include_str!("../examples/swiftapi/postgres_query.z")
+        include_str!("../examples/swiftapi/postgres_query.hydro")
             .replace("postgres:offers", &collection),
     )
     .unwrap();
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .arg("build")
             .arg(&src)
             .arg("-o")
@@ -1305,8 +1306,8 @@ fn request_deadline_cancels_input_and_releases_admission() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("deadline.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
-            .args(["build", "examples/swiftapi/concurrent_streams.z", "-o"])
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
+            .args(["build", "examples/swiftapi/concurrent_streams.hydro", "-o"])
             .arg(&exe)
             .status()
             .unwrap()
@@ -1314,8 +1315,8 @@ fn request_deadline_cancels_input_and_releases_admission() {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_REQUEST_SECONDS", "1")
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("HYDRO_SWIFT_REQUEST_SECONDS", "1")
+            .env("HYDRO_SWIFT_CONTROL", tmp.path())
             .stderr(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -1359,8 +1360,8 @@ fn admission_saturation_disconnect_and_buffered_shutdown() {
     let tmp = tempfile::tempdir().unwrap();
     let exe = tmp.path().join("catalog.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
-            .args(["build", "examples/swiftapi/catalog.z", "-o"])
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
+            .args(["build", "examples/swiftapi/catalog.hydro", "-o"])
             .arg(&exe)
             .status()
             .unwrap()
@@ -1368,9 +1369,9 @@ fn admission_saturation_disconnect_and_buffered_shutdown() {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
-            .env("ZPP_SWIFT_PORT", "0")
-            .env("ZPP_SWIFT_DRAIN_SECONDS", "2")
+            .env("HYDRO_SWIFT_CONTROL", tmp.path())
+            .env("HYDRO_SWIFT_PORT", "0")
+            .env("HYDRO_SWIFT_DRAIN_SECONDS", "2")
             .stderr(Stdio::piped())
             .spawn()
             .unwrap(),
@@ -1421,11 +1422,11 @@ fn admission_saturation_disconnect_and_buffered_shutdown() {
 fn named_table_migration_is_transactional_and_idempotent() {
     let tmp = tempfile::tempdir().unwrap();
     let run = |name: &str, source: &str| {
-        let file = tmp.path().join(format!("{name}.z"));
+        let file = tmp.path().join(format!("{name}.hydro"));
         let exe = tmp.path().join(format!("{name}.exe"));
         fs::write(&file, source).unwrap();
         assert!(
-            Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+            Command::new(env!("CARGO_BIN_EXE_hydro"))
                 .arg("build")
                 .arg(file)
                 .arg("-o")
@@ -1443,7 +1444,7 @@ Let store be call openStore from web with "tasks.db", model.
 Call insert from web with store, (new OldTask with "First").
 Call insert from web with store, (new OldTask with "Second").
 "#;
-    let postgres = std::env::var_os("ZPP_TEST_POSTGRES").is_some();
+    let postgres = std::env::var_os("HYDRO_TEST_POSTGRES").is_some();
     let path = if postgres {
         format!("postgres:tasks_{}", std::process::id())
     } else {
@@ -1457,7 +1458,7 @@ Call insert from web with store, (new OldTask with "Second").
     };
     let init = source(init);
     assert!(run("initialize", &init).status.success());
-    let migration = source(include_str!("../examples/swiftapi/table_migration.z"));
+    let migration = source(include_str!("../examples/swiftapi/table_migration.hydro"));
     let broken = migration.replace("    Return new Task", "    If field title of prior is equal to \"Second\".\n        Return nothing.\n    End if.\n    Return new Task");
     let failed = run("invalid", &broken);
     assert!(!failed.status.success());
@@ -1496,7 +1497,7 @@ Call insert from web with store, (new OldTask with "Second").
 fn stream_server(tmp: &tempfile::TempDir, example: &str) -> (Server, String) {
     let exe = tmp.path().join("streams.exe");
     assert!(
-        Command::new(env!("CARGO_BIN_EXE_zpp-driver"))
+        Command::new(env!("CARGO_BIN_EXE_hydro"))
             .args(["build", example, "-o"])
             .arg(&exe)
             .status()
@@ -1505,7 +1506,7 @@ fn stream_server(tmp: &tempfile::TempDir, example: &str) -> (Server, String) {
     );
     let mut server = Server(
         Command::new(exe)
-            .env("ZPP_SWIFT_CONTROL", tmp.path())
+            .env("HYDRO_SWIFT_CONTROL", tmp.path())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -1539,7 +1540,7 @@ fn binary_request(addr: &str, path: &str, body: &[u8]) -> serde_json::Value {
 fn strict_utf8_streams_preserve_scalars_and_latch_errors() {
     use serde_json::json;
     let tmp = tempfile::tempdir().unwrap();
-    let (_server, addr) = stream_server(&tmp, "examples/swiftapi/text_stream.z");
+    let (_server, addr) = stream_server(&tmp, "examples/swiftapi/text_stream.hydro");
     let text = "\u{feff}a\0é中😀";
     assert_eq!(
         binary_request(&addr, "/text", text.as_bytes()),
@@ -1567,7 +1568,7 @@ fn strict_utf8_streams_preserve_scalars_and_latch_errors() {
 fn streaming_parts_are_incremental_bounded_and_cancelled_together() {
     use serde_json::json;
     let tmp = tempfile::tempdir().unwrap();
-    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/stream_parts.z");
+    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/stream_parts.hydro");
     let output = server.0.stdout.take().unwrap();
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -1661,7 +1662,7 @@ fn stream_events(server: &mut Server) -> std::sync::mpsc::Receiver<String> {
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn async_input_suspends_and_resumes_without_occupying_workers() {
     let tmp = tempfile::tempdir().unwrap();
-    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/async_input.z");
+    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/async_input.hydro");
     let receive = stream_events(&mut server);
     let event = || receive.recv_timeout(Duration::from_secs(5)).unwrap();
     let mut clients = Vec::new();
@@ -1718,7 +1719,7 @@ fn async_input_suspends_and_resumes_without_occupying_workers() {
 #[ignore = "requires SwiftAPI runtime and native linker"]
 fn mixed_input_reserves_a_worker_for_unrelated_requests() {
     let tmp = tempfile::tempdir().unwrap();
-    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/mixed_input.z");
+    let (mut server, addr) = stream_server(&tmp, "examples/swiftapi/mixed_input.hydro");
     let receive = stream_events(&mut server);
     let event = || receive.recv_timeout(Duration::from_secs(5)).unwrap();
     let mut clients = Vec::new();

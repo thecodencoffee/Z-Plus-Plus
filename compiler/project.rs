@@ -47,35 +47,39 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
     };
     if graph.errors.is_empty() {
         for &id in &graph.order {
-            let mut program = graph.programs[id].clone().unwrap();
-            reject_module_returns(&program.statements, &mut graph.errors);
-            for function in &program.functions {
+            // Later importers and editor bindings still need the original export
+            // spans. Move the AST bodies once and leave that metadata in place.
+            let program = graph.programs[id].as_mut().unwrap();
+            let mut functions = std::mem::take(&mut program.functions);
+            let mut structures = std::mem::take(&mut program.structures);
+            let mut statements = std::mem::take(&mut program.statements);
+            reject_module_returns(&statements, &mut graph.errors);
+            for function in &functions {
                 if crate::abi::Builtin::from_name(&function.name).is_some() {
                     graph.errors.push(Diagnostic::new(
-                        "Z2002",
+                        "H2002",
                         "builtin function names are reserved",
                         function.span,
                     ));
                 }
             }
-            let local: HashSet<_> = program
-                .functions
+            let local: HashSet<_> = functions
                 .iter()
                 .map(|f| f.name.clone())
-                .chain(program.structures.iter().map(|s| s.name.clone()))
+                .chain(structures.iter().map(|s| s.name.clone()))
                 .collect();
             let mut exports = HashSet::new();
             for (name, span) in &program.exports {
                 if !local.contains(name) {
                     graph.errors.push(Diagnostic::new(
-                        "Z2103",
+                        "H2103",
                         format!("cannot export unknown function '{name}'"),
                         *span,
                     ));
                 }
                 if !exports.insert(name) {
                     graph.errors.push(Diagnostic::new(
-                        "Z2103",
+                        "H2103",
                         format!("duplicate export '{name}'"),
                         *span,
                     ));
@@ -85,7 +89,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
             let resolver = |name: &str, span: Span| -> Result<String, Diagnostic> {
                 if let Some((alias, function)) = name.split_once("::") {
                     let target = *aliases.get(alias).ok_or_else(|| {
-                        Diagnostic::new("Z2103", format!("unknown module alias '{alias}'"), span)
+                        Diagnostic::new("H2103", format!("unknown module alias '{alias}'"), span)
                     })?;
                     if target == UI {
                         return Ok(format!("!ui:{function}"));
@@ -104,7 +108,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                                 Ok(format!("!swift:{function}"))
                             }
                             _ => Err(Diagnostic::new(
-                                "Z2103",
+                                "H2103",
                                 "unknown SwiftAPI export (see docs/SWIFTAPI.md)",
                                 span,
                             )),
@@ -113,7 +117,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                     let target_program = graph.programs[target].as_ref().unwrap();
                     if !target_program.exports.iter().any(|(n, _)| n == function) {
                         return Err(Diagnostic::new(
-                            "Z2103",
+                            "H2103",
                             format!("module '{alias}' does not export '{function}'"),
                             span,
                         ));
@@ -125,18 +129,18 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                     Ok(name.into())
                 }
             };
-            for function in &mut program.functions {
+            for function in &mut functions {
                 rewrite(&mut function.body, &resolver, &mut graph.errors);
                 function.name = format!("@{id}:{}", function.name);
             }
-            rewrite(&mut program.statements, &resolver, &mut graph.errors);
-            for structure in &mut program.structures {
+            rewrite(&mut statements, &resolver, &mut graph.errors);
+            for structure in &mut structures {
                 structure.name = format!("@{id}:{}", structure.name);
             }
-            combined.structures.extend(program.structures);
-            combined.functions.extend(program.functions);
+            combined.structures.extend(structures);
+            combined.functions.extend(functions);
             if id == 0 {
-                combined.statements.extend(program.statements);
+                combined.statements.extend(statements);
             } else {
                 let span = graph.sources[id].span(0, 0);
                 let name = format!("@{id}:!initializer");
@@ -144,7 +148,7 @@ pub fn compile_with_overlays(mut root: SourceFile, overlays: &HashMap<PathBuf, S
                     asynchronous: false,
                     name: name.clone(),
                     parameters: Vec::new(),
-                    body: program.statements,
+                    body: statements,
                     span,
                 });
                 combined.statements.push(Statement {
@@ -220,14 +224,14 @@ impl Graph<'_> {
         let source = &self.sources[id];
         if source.text.len() > MAX_SOURCE_BYTES {
             self.errors.push(Diagnostic::new(
-                "Z0003",
+                "H0003",
                 "source exceeds 1 MiB limit",
                 source.span(0, 0),
             ));
             return;
         }
         let (tokens, mut errors) = crate::lexer::lex(source);
-        let (program, parse_errors) = crate::parser::parse(source, &tokens);
+        let (mut program, parse_errors) = crate::parser::parse(source, &tokens);
         errors.extend(parse_errors);
         self.errors.extend(errors);
         if id == 0 {
@@ -236,13 +240,14 @@ impl Graph<'_> {
         if self.programs.len() <= id {
             self.programs.resize_with(id + 1, || None);
         }
-        self.programs[id] = Some(program.clone());
+        let imports = std::mem::take(&mut program.imports);
+        self.programs[id] = Some(program);
         let parent = source.path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let mut aliases = HashMap::new();
-        for import in program.imports {
+        for import in imports {
             if aliases.contains_key(&import.alias) {
                 self.errors.push(Diagnostic::new(
-                    "Z2103",
+                    "H2103",
                     format!("duplicate module alias '{}'", import.alias),
                     import.span,
                 ));
@@ -266,16 +271,16 @@ impl Graph<'_> {
                     .any(|c| matches!(c, std::path::Component::Prefix(_)))
             {
                 self.errors.push(Diagnostic::new(
-                    "Z2101",
+                    "H2101",
                     "module paths must be relative",
                     import.span,
                 ));
                 continue;
             }
-            if requested.extension().and_then(|s| s.to_str()) != Some("z") {
+            if requested.extension().and_then(|s| s.to_str()) != Some("hydro") {
                 self.errors.push(Diagnostic::new(
-                    "Z2101",
-                    "module paths must end in .z",
+                    "H2101",
+                    "module paths must end in .hydro",
                     import.span,
                 ));
                 continue;
@@ -285,7 +290,7 @@ impl Graph<'_> {
                 Err(_) if self.overlays.contains_key(&requested) => requested,
                 Err(e) => {
                     self.errors.push(Diagnostic::new(
-                        "Z2101",
+                        "H2101",
                         format!("cannot load module '{}': {e}", import.path),
                         import.span,
                     ));
@@ -297,7 +302,7 @@ impl Graph<'_> {
             } else {
                 if self.sources.len() >= 256 {
                     self.errors.push(Diagnostic::new(
-                        "Z2101",
+                        "H2101",
                         "project exceeds 256 modules",
                         import.span,
                     ));
@@ -312,7 +317,7 @@ impl Graph<'_> {
                 {
                     Ok(s) => s,
                     Err(e) => {
-                        self.errors.push(Diagnostic::new("Z2101", e, import.span));
+                        self.errors.push(Diagnostic::new("H2101", e, import.span));
                         continue;
                     }
                 };
@@ -323,7 +328,7 @@ impl Graph<'_> {
             };
             if self.active.contains(&target) {
                 self.errors.push(Diagnostic::new(
-                    "Z2102",
+                    "H2102",
                     format!("cyclic import through '{}'", import.path),
                     import.span,
                 ));
@@ -341,7 +346,7 @@ fn reject_module_returns(body: &[Statement], errors: &mut Vec<Diagnostic>) {
     for statement in body {
         match &statement.kind {
             StatementKind::Return(_) => errors.push(Diagnostic::new(
-                "Z2003",
+                "H2003",
                 "Return requires a function",
                 statement.span,
             )),

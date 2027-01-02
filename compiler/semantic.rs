@@ -104,7 +104,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
                 && !program.structures.iter().any(|s| &s.name == name))
         {
             errors.push(Diagnostic::new(
-                "Z2103",
+                "H2103",
                 "duplicate export or unknown exported name",
                 *span,
             ));
@@ -118,7 +118,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
                 .is_some()
         {
             errors.push(Diagnostic::new(
-                "Z2002",
+                "H2002",
                 "duplicate structure or field",
                 structure.span,
             ));
@@ -132,7 +132,7 @@ pub fn analyze(program: &ast::Program) -> Result<Module, Vec<Diagnostic>> {
                 .is_some()
         {
             errors.push(Diagnostic::new(
-                "Z2002",
+                "H2002",
                 format!("function '{}' is already defined or reserved", f.name),
                 f.span,
             ));
@@ -254,7 +254,7 @@ impl<'a> Resolver<'a> {
             .iter()
             .rev()
             .find_map(|s| s.get(name).copied())
-            .ok_or_else(|| Diagnostic::new("Z2001", format!("unknown variable '{name}'"), span))?;
+            .ok_or_else(|| Diagnostic::new("H2001", format!("unknown variable '{name}'"), span))?;
         self.bindings.borrow_mut().push(Binding {
             name: name.into(),
             span,
@@ -268,7 +268,7 @@ impl<'a> Resolver<'a> {
         let scope = self.scopes.last_mut().unwrap();
         if scope.contains_key(name) {
             return Err(Diagnostic::new(
-                "Z2002",
+                "H2002",
                 format!("name '{name}' is already declared or reserved"),
                 span,
             ));
@@ -375,7 +375,7 @@ impl<'a> Resolver<'a> {
                 ast::StatementKind::Return(e) => {
                     if !self.in_function {
                         return Err(Diagnostic::new(
-                            "Z2004",
+                            "H2004",
                             "Return is only valid inside a function",
                             span,
                         ));
@@ -385,7 +385,7 @@ impl<'a> Resolver<'a> {
                 ast::StatementKind::Break | ast::StatementKind::Continue => {
                     if self.loops == 0 {
                         return Err(Diagnostic::new(
-                            "Z2004",
+                            "H2004",
                             "Break and Continue require an enclosing While loop",
                             span,
                         ));
@@ -422,11 +422,11 @@ impl<'a> Resolver<'a> {
                     .as_ref()
                     .or_else(|| self.structures.get(name))
                     .ok_or_else(|| {
-                        Diagnostic::new("Z2003", format!("unknown structure '{name}'"), e.span)
+                        Diagnostic::new("H2003", format!("unknown structure '{name}'"), e.span)
                     })?;
                 if fields.len() != args.len() {
                     return Err(Diagnostic::new(
-                        "Z2003",
+                        "H2003",
                         format!(
                             "structure '{name}' expects {} fields, received {}",
                             fields.len(),
@@ -505,7 +505,7 @@ impl<'a> Resolver<'a> {
                             .join("/");
                         if !routes.insert((method.clone(), shape)) {
                             return Err(Diagnostic::new(
-                                "Z2204",
+                                "H2204",
                                 format!("duplicate {method} route pattern {path} in this list"),
                                 item.span,
                             ));
@@ -521,14 +521,14 @@ impl<'a> Resolver<'a> {
             ast::ExprKind::Await(operand) => {
                 if !self.asynchronous {
                     return Err(Diagnostic::new(
-                        "Z2300",
+                        "H2300",
                         "await requires an async function",
                         e.span,
                     ));
                 }
                 let invalid = || {
                     Diagnostic::new(
-                        "Z2301",
+                        "H2301",
                         "await requires an immediate async call",
                         operand.span,
                     )
@@ -546,7 +546,7 @@ impl<'a> Resolver<'a> {
                 };
                 if args.len() != count {
                     return Err(Diagnostic::new(
-                        "Z2003",
+                        "H2003",
                         format!(
                             "'{name}' expects {count} arguments, received {}",
                             args.len()
@@ -566,7 +566,7 @@ impl<'a> Resolver<'a> {
                     || self.functions.get(name).is_some_and(|(_, _, a)| *a)
                 {
                     return Err(Diagnostic::new(
-                        "Z2302",
+                        "H2302",
                         "async calls must be immediately awaited",
                         e.span,
                     ));
@@ -614,7 +614,7 @@ impl<'a> Resolver<'a> {
                         });
                     }
                     return Err(Diagnostic::new(
-                        "Z2205",
+                        "H2205",
                         "pass a local function name accepting one argument",
                         e.span,
                     ));
@@ -622,7 +622,7 @@ impl<'a> Resolver<'a> {
                     let ([method, path, handler] | [method, path, handler, _]) = args.as_slice()
                     else {
                         return Err(Diagnostic::new(
-                            "Z2200",
+                            "H2200",
                             "route expects a method, path and function name",
                             e.span,
                         ));
@@ -630,28 +630,28 @@ impl<'a> Resolver<'a> {
                     if !matches!(&method.kind,ast::ExprKind::Text(m) if matches!(m.as_str(),"GET"|"POST"|"PUT"|"DELETE"|"PATCH"|"HEAD"|"OPTIONS"))
                     {
                         return Err(Diagnostic::new(
-                            "Z2201",
+                            "H2201",
                             "use an uppercase HTTP method such as GET",
                             method.span,
                         ));
                     }
                     if !matches!(&path.kind,ast::ExprKind::Text(p) if valid_path(p)) {
                         return Err(Diagnostic::new(
-                            "Z2202",
+                            "H2202",
                             "use a literal path like /users/{id} with unique parameter names",
                             path.span,
                         ));
                     }
                     let ast::ExprKind::Name(n) = &handler.kind else {
                         return Err(Diagnostic::new(
-                            "Z2203",
+                            "H2203",
                             "pass a handler name without calling it",
                             handler.span,
                         ));
                     };
                     let Some(&(id, 1, asynchronous)) = self.functions.get(n) else {
                         return Err(Diagnostic::new(
-                            "Z2203",
+                            "H2203",
                             format!("define handler '{n}' with one request parameter"),
                             handler.span,
                         ));
@@ -681,14 +681,14 @@ impl<'a> Resolver<'a> {
                     (Callee::User(*id), *count)
                 } else {
                     return Err(Diagnostic::new(
-                        "Z2003",
+                        "H2003",
                         format!("unknown function '{name}'"),
                         e.span,
                     ));
                 };
                 if args.len() != arity {
                     return Err(Diagnostic::new(
-                        "Z2003",
+                        "H2003",
                         format!(
                             "'{name}' expects {arity} arguments, received {}",
                             args.len()

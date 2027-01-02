@@ -12,10 +12,10 @@ the earlier unapproved proposals. Accepted semantics live in accepted/language.m
 | Iteration | One internal interface for lists, Unicode text, lazy ascending integer ranges |
 | Functions | Arguments, forward calls, direct/mutual recursion, return, arity checking |
 | Collections | Lists with value semantics, indexing, replacement, append; maps/sets planned |
-| Modules | Relative .z imports, aliases, explicit exports, cycle detection, once-only initialization |
+| Modules | Relative .hydro imports, aliases, explicit exports, cycle detection, once-only initialization |
 | User types | Named records, constructor arity, field access/replacement, nominal identity |
 | Error handling | Explicit result/error values, propagation through returns, recoverable file/conversion APIs |
-| Native execution | Windows x86-64 executable plus native ABI 2 runtime DLL |
+| Native execution | Windows x86-64 executable plus native ABI 4 runtime DLL |
 | Tooling | CLI check/build/dumps, shared project diagnostics LSP, VS Code highlighting/run command |
 | Compatibility | Original exact affine inequality subset, frozen |
 
@@ -34,3 +34,7 @@ No parser-only experimental feature is advertised as executable. Future work
 must maintain the native gates and extend general primitives rather than add
 application-specific compiler commands. Production hardening, performance work,
 long-running fuzzing, signed releases, and broad external use are still required.
+
+---
+
+[Hydrogen CLI](../docs/CLI.md) · [Accepted Hydrogen syntax](accepted/language.md)
