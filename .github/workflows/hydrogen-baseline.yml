@@ -1,0 +1,39 @@
+name: Hydrogen compiler baseline
+on:
+  push:
+    branches: ['codex/hydrogen-baseline']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1a69e8df7fcd51491b791c8143aff7386e54d6dc
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and record runner details
+        run: |
+          git rev-parse HEAD
+          uname -a
+          lscpu
+          rustc -Vv
+          cargo -V
+          cargo test --locked
+          cargo build --locked --release
+          wc -c target/release/zpp-driver target/release/zpp-lsp
+          cargo bench --locked --bench frontend --no-run
+      - name: Measure release-mode frontend and report raw data
+        run: |
+          set -euo pipefail
+          benchmark=$(find target/release/deps -maxdepth 1 -type f -executable -name 'frontend-*')
+          test -x "$benchmark"
+          wc -c "$benchmark"
+          "$benchmark"
+          "$benchmark"
+          for sample in $(seq 1 15); do
+            echo "Sample $sample"
+            /usr/bin/time -f 'Elapsed seconds: %e; peak RSS KiB: %M' "$benchmark"
+          done
