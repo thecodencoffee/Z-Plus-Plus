@@ -1,5 +1,6 @@
 //! LLVM native backend for Z++ control-flow IR and runtime ABI 2.
 use crate::{ir::*, semantic::Callee};
+use std::fmt::Write;
 mod future;
 pub trait Backend {
     fn emit(&self, module: &Module) -> String;
@@ -14,6 +15,15 @@ pub struct LinuxLlvm;
 impl Backend for LinuxLlvm {
     fn emit(&self, module: &Module) -> String {
         emit_native(module, false)
+    }
+}
+
+fn append_llvm_bytes(text: &mut String, bytes: &[u8]) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for &byte in bytes {
+        text.push('\\');
+        text.push(char::from(HEX[usize::from(byte >> 4)]));
+        text.push(char::from(HEX[usize::from(byte & 0x0f)]));
     }
 }
 
@@ -102,14 +112,14 @@ fn emit_native(module: &Module, windows: bool) -> String {
                     instruction
                 {
                     let bytes = s.as_bytes();
-                    let escaped = bytes
-                        .iter()
-                        .map(|b| format!("\\{b:02X}"))
-                        .collect::<String>();
-                    text.push_str(&format!(
-                        "@c{f}_{r} = private unnamed_addr constant [{} x i8] c\"{escaped}\"\n",
+                    write!(
+                        text,
+                        "@c{f}_{r} = private unnamed_addr constant [{} x i8] c\"",
                         bytes.len()
-                    ));
+                    )
+                    .expect("writing to String cannot fail");
+                    append_llvm_bytes(&mut text, bytes);
+                    text.push_str("\"\n");
                 }
             }
         }
@@ -263,5 +273,21 @@ fn emit_value(
                 Instruction::Boolean(r,a,line)=>{text.push_str(&format!("  %s{scratch} = call i32 @z_truth(ptr {}, i32 {line})\n  %r{r} = call ptr @z_bool(i32 %s{scratch})\n",reg(*a)));*scratch+=1;},
                     Instruction::Iterator(r,value,line)=>text.push_str(&format!("  %r{r} = call ptr @z_iterator(ptr {}, i32 {line})\n",reg(*value))),
         _=>unreachable!("ownership instruction handled by the function emitter"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::append_llvm_bytes;
+
+    #[test]
+    fn llvm_byte_escapes_match_the_previous_format_for_every_byte() {
+        let bytes: Vec<u8> = (u8::MIN..=u8::MAX).collect();
+        let expected: String = bytes.iter().map(|byte| format!("\\{byte:02X}")).collect();
+        let mut output = String::from("prefix");
+        append_llvm_bytes(&mut output, &[]);
+        assert_eq!(output, "prefix");
+        append_llvm_bytes(&mut output, &bytes);
+        assert_eq!(&output["prefix".len()..], expected);
     }
 }
