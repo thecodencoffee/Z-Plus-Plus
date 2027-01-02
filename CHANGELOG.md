@@ -1,8 +1,15 @@
 # Hydrogen changelog
 
-## Unreleased · toolchain migration
+## Unreleased · Hydrogen
+
+### Project name and license
+
+- The language and toolchain are now called **Hydrogen**. The [MIT license](LICENSE) names Hydrogen contributors. The license terms are unchanged.
+
+### Breaking changes
 
 - Source files now use `.hydro`. Run them with `hydro` and configure editors to use `hydro-lsp`.
+- Update environment variables to use the `HYDRO_` prefix and VS Code settings to use `hydro.*`. Diagnostic codes now start with `H`, as in `H1001`.
 - Rebuild native applications for ABI 4. Follow the [migration guide](docs/MIGRATION.md) to move named SQLite and PostgreSQL tables safely.
 
 ## 0.2.0-alpha.1 — 2026-12-17 (unreleased update)
