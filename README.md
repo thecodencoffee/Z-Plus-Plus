@@ -1,72 +1,124 @@
 <div align="center">
 
-<picture>
-  <source type="image/svg+xml" srcset="branding/red-h.svg" />
-  <img src="branding/red-h.png" alt="Hydrogen red H logo" width="100" height="100" />
-</picture>
-
 # Hydrogen
 
-<a href="docs/INSTALLATION.md"><img src="branding/platforms/windows11.svg" alt="Windows installation" width="32" height="32" /></a>&nbsp;&nbsp;&nbsp;
-<a href="docs/EDITOR.md"><img src="branding/platforms/vscode.svg" alt="VS Code setup" width="32" height="32" /></a>&nbsp;&nbsp;&nbsp;
-<a href="https://discord.gg/zTd5um68Js"><img src="branding/platforms/discord.svg" alt="Hydrogen Discord" width="40" height="32" /></a>
+**Write it in English. Run it as native code.**
 
-**Hydrogen compiles English-like statements into native programs.**
-
-Use the `hydro` command with `.hydro` source files.
-
-**Project leader: thecodencoffee** · **Compiler: 0.2.0-alpha.1** · [MIT License](LICENSE)
-
-[Migration](docs/MIGRATION.md) · [Install](docs/INSTALLATION.md) · [Language guide](spec/accepted/language.md) · [Changelog](CHANGELOG.md) · [Official Discord](https://discord.gg/zTd5um68Js)
+[Get started](#get-started) · [Language guide](spec/accepted/language.md) · [Examples](#examples) · [Standard library](docs/STANDARD_LIBRARY.md) · [VS Code](docs/EDITOR.md)
 
 </div>
 
-## Run your first program
+> [!WARNING]
+> Hydrogen is in **alpha**. Language features and the native runtime can change between releases. If you’re upgrading, read the [migration guide](docs/MIGRATION.md) before rebuilding applications or moving databases.
 
-If you are upgrading, follow the [migration guide](docs/MIGRATION.md) before opening an existing database or deploying a rebuilt program. This alpha uses **runtime ABI 4**.
+Hydrogen is a general-purpose programming language that compiles to native code through LLVM. You write statements in English, use familiar math operators and end each statement with a period.
 
-Hydrogen supports functions, loops, records, modules and exact arithmetic. Install the [Windows x64 toolchain](docs/INSTALLATION.md) or [build from source](docs/BUILDING.md). Save this as `hello.hydro`.
+- **Exact arithmetic.** Divide 1 by 3, multiply it by 3 and get exactly 1. Hydrogen represents numbers as arbitrary-precision fractions.
+- **One loop for lists, text and ranges.** Iterate over a billion numbers without allocating a billion-element list.
+- **Explicit modules.** Import a file by its relative path. Choose which functions and structures other files can use.
+- **Compiler diagnostics in your editor.** The [language server](docs/EDITOR.md) checks unsaved edits with the same compiler that runs your program.
+- **HTTP applications.** The experimental [SwiftAPI](docs/SWIFTAPI.md) runtime includes routing, request validation, OpenAPI generation and a development server.
+
+## Get started
+
+| Platform | Setup |
+| --- | --- |
+| Windows x64 | [Install the packaged toolchain](docs/INSTALLATION.md) or [build from source](docs/BUILDING.md#windows-x64) |
+| Linux x86-64 | [Build from source](docs/BUILDING.md#linux-x86-64) with Rust, LLVM and a C compiler |
+
+Save this as `hello.hydro`.
 
 ```text
 Let name be "World".
-Print "Hello, " + name.
+Print "Hello, " + name + "!".
 ```
 
-From the folder containing the file, run:
+Run these commands from the same folder.
 
 ```sh
 hydro check hello.hydro
 hydro hello.hydro
 ```
 
-The check succeeds silently. The second command prints `Hello, World`. Each statement ends with a period.
+The first command checks your program without running it. The second compiles it and prints `Hello, World!`.
 
-## Compiler commands
+To keep the executable, run `hydro build hello.hydro -o hello.exe` on Windows or `hydro build hello.hydro -o hello` on Linux. The executable needs the [matching native runtime](docs/RUNTIME_AND_FFI.md).
 
-| Command | What it does |
-| --- | --- |
-| `hydro hello.hydro` | Compile and run the program |
-| `hydro check hello.hydro` | Check for errors without running |
-| `hydro build hello.hydro -o hello.exe` | Build a Windows executable with its runtime DLL |
-| `hydro --version` | Show the compiler version |
-| `hydro --help` | List commands |
+## Examples
 
-## Explore the language
+### Split a bill exactly
 
-- [Accepted syntax](spec/accepted/language.md) covers functions, modules and control flow.
-- [Exact arithmetic](spec/semantics/mathematics.md) explains how numbers and inequalities work.
-- [Diagnostic codes](spec/diagnostics/README.md) explain compiler errors such as `H1001`, a missing period.
-- [Compiler architecture](docs/COMPILER_ARCHITECTURE.md) follows a source file through native code generation.
+```text
+Let share be 10 / 3.
+Print share * 3.
+```
 
-## SwiftAPI · experimental
+This prints `10`. The division keeps the full fraction until you use it.
 
-Build HTTP APIs and interactive pages in Hydrogen. With a [SwiftAPI-enabled runtime](docs/SWIFTAPI.md), create and run a sample API.
+### Find the largest value
+
+```text
+Function largest using values.
+    Let best be item 0 of values.
+    For each value in values.
+        If value is greater than best.
+            Set best to value.
+        End if.
+    End for.
+    Return best.
+End function.
+
+Let scores be list of 17, 42, 8.
+Print call largest with scores.
+```
+
+This prints `42`. The function expects a nonempty list and uses its first item as the starting value.
+
+### Start an HTTP server
+
+With a [SwiftAPI-enabled runtime](docs/SWIFTAPI.md), a single function can handle a request.
+
+```text
+Use "std:SwiftAPI" as web.
+
+Function home using request.
+    Return "Hello from Hydrogen".
+End function.
+
+Let app be list of (call route from web with "GET", "/", home).
+Call serve from web with app, 8000.
+```
+
+Save this as `server.hydro` and run `hydro server.hydro`. A `GET /` request on port `8000` returns `Hello from Hydrogen`. Press Ctrl+C to stop the server.
+
+For a project with routes and HTTP tests, start with the catalog template.
 
 ```sh
 hydro new demo --template swiftapi
-hydro demo/main.hydro
+cd demo
+hydro test
+hydro dev
 ```
 
-Open `http://127.0.0.1:8000/docs` to try the routes. Press Ctrl+C to stop.
+## Batteries included
 
-[Examples](examples/) · [CLI reference](docs/CLI.md) · [Standard library](docs/STANDARD_LIBRARY.md) · [VS Code](docs/EDITOR.md) · [Testing](docs/VERIFICATION.md)
+| What you want to do | Where to start |
+| --- | --- |
+| Read files, work with text or handle errors | [Standard library](docs/STANDARD_LIBRARY.md) |
+| Solve linear inequalities | [Mathematics example](examples/mathematics.hydro) |
+| Validate incoming JSON | [Catalog API](examples/swiftapi/catalog.hydro) |
+| Build a form with live calculations | [Estimate form](examples/swiftapi/estimate.hydro) |
+| Store records in SQLite | [Task list](examples/swiftapi/tasks.hydro) |
+| Read an incoming request in chunks | [Streaming example](examples/swiftapi/incoming_stream.hydro) |
+
+## Repository
+
+The [compiler](compiler/) parses source files, resolves modules and lowers programs to LLVM IR. The [runtime](runtime/) implements values, arithmetic, I/O and SwiftAPI. The [CLI](cli/) and [language server](lsp/) share the compiler.
+
+- [Compiler architecture](docs/COMPILER_ARCHITECTURE.md) · [Language status](spec/STATUS.md) · [Diagnostic codes](spec/diagnostics/README.md)
+- [Build instructions](docs/BUILDING.md) · [Run the tests](docs/VERIFICATION.md) · [CLI reference](docs/CLI.md)
+- [Changelog](CHANGELOG.md) · [Contributor agreement](CLA.md) · [Security policy](SECURITY.md)
+
+## License
+
+Hydrogen is released under the [MIT License](LICENSE).
